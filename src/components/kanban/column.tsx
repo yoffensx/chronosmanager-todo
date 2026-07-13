@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { memo, useCallback, useMemo, useState } from "react"
 import { motion } from "motion/react"
 import { useDroppable } from "@dnd-kit/core"
 import {
@@ -18,7 +18,7 @@ import { Input } from "@/components/ui/input"
 import { useUndo } from "@/lib/undo"
 import { useI18n } from "@/lib/i18n"
 
-export function Column({
+export const Column = memo(function Column({
   column,
   tasks,
   onOpenTask,
@@ -52,7 +52,7 @@ export function Column({
   const [editingName, setEditingName] = useState(false)
   const [name, setName] = useState(column.name)
 
-  const sorted = [...tasks].sort((a, b) => a.position - b.position)
+  const sorted = useMemo(() => [...tasks].sort((a, b) => a.position - b.position), [tasks])
 
   const handleAdd = () => {
     const title = newTitle.trim()
@@ -169,38 +169,39 @@ export function Column({
             items={sorted.map((t) => t.id)}
             strategy={verticalListSortingStrategy}
           >
-            {sorted.map((task) => (
-              // Stop the gesture here so grabbing a card swipes/drags the CARD,
-              // not the column. dnd-kit's TouchSensor listens on `touchstart`
-              // and MouseSensor on `mousedown`, so stopping only `pointerdown`
-              // is not enough — we must stop those exact event types too.
-              <div
-                key={task.id}
-                onTouchStart={(e) => e.stopPropagation()}
-                onMouseDown={(e) => e.stopPropagation()}
-                onPointerDown={(e) => e.stopPropagation()}
-              >
-              <SwipeableCard
-                completedAt={task.completedAt}
-                onSwipeRight={() => {
-                  store.toggleTaskComplete(task.id)
-                  pushUndo({
-                    label: task.completedAt ? t("taskReopened") : t("taskCompleted"),
-                    undo: () => store.toggleTaskComplete(task.id),
-                  })
-                }}
-                onSwipeLeft={() => {
-                  store.archiveTask(task.id)
-                  pushUndo({
-                    label: `«${task.title}» ${t("taskArchivedSuffix")}`,
-                    undo: () => store.restoreTask(task.id),
-                  })
-                }}
-              >
-                <TaskCard task={task} onOpen={onOpenTask} />
-              </SwipeableCard>
-              </div>
-            ))}
+            {sorted.map((task) => {
+              const handleSwipeRight = () => {
+                store.toggleTaskComplete(task.id)
+                pushUndo({
+                  label: task.completedAt ? t("taskReopened") : t("taskCompleted"),
+                  undo: () => store.toggleTaskComplete(task.id),
+                })
+              }
+              const handleSwipeLeft = () => {
+                store.archiveTask(task.id)
+                pushUndo({
+                  label: `«${task.title}» ${t("taskArchivedSuffix")}`,
+                  undo: () => store.restoreTask(task.id),
+                })
+              }
+              return (
+                <div
+                  key={task.id}
+                  onTouchStart={(e) => e.stopPropagation()}
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onPointerDown={(e) => e.stopPropagation()}
+                >
+                  <SwipeableCard
+                    completedAt={task.completedAt}
+                    onSwipeRight={handleSwipeRight}
+                    onSwipeLeft={handleSwipeLeft}
+                  >
+                    <TaskCard task={task} onOpen={onOpenTask} />
+                  </SwipeableCard>
+                </div>
+              )
+            })}
+
           </SortableContext>
 
           {adding && (
@@ -245,4 +246,4 @@ export function Column({
       </motion.div>
     </div>
   )
-}
+})

@@ -131,7 +131,7 @@ export function SmartViewsPage() {
 
   return (
     <div className="ambient-glow flex h-full flex-col overflow-hidden">
-      <header className="pt-safe flex min-h-header shrink-0 items-center gap-3 border-b border-border/60 px-4 md:px-6">
+      <header data-tauri-drag-region className="pt-safe flex min-h-header shrink-0 items-center gap-3 border-b border-border/60 px-4 md:px-6">
         <h1 className="text-base font-bold tracking-tight">Todo</h1>
         <Button
           size="sm"

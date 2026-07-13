@@ -151,6 +151,15 @@ function applySettings(s: Settings) {
   root.setAttribute("data-bg", s.background)
   root.style.fontSize = FONT_SIZE_PX[s.fontSize]
   root.setAttribute("lang", s.locale)
+
+  // Detect if we are inside Tauri on Linux
+  const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window
+  const isLinux = typeof navigator !== "undefined" && /linux/i.test(navigator.userAgent)
+  if (isTauri && isLinux) {
+    root.classList.add("tauri-linux")
+  } else {
+    root.classList.remove("tauri-linux")
+  }
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {

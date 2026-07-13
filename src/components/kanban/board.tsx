@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   DndContext,
   DragOverlay,
@@ -33,7 +33,15 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 
 export function Board({ board }: { board: BoardType }) {
-  const store = useStore()
+  const columnsState = useStore((s) => s.columns)
+  const activeTasks = useStore((s) => s.activeTasks)
+  const moveTasks = useStore((s) => s.moveTasks)
+  const moveTasksLocally = useStore((s) => s.moveTasksLocally)
+  const reorderColumns = useStore((s) => s.reorderColumns)
+  const addColumn = useStore((s) => s.addColumn)
+  const renameColumn = useStore((s) => s.renameColumn)
+  const deleteColumn = useStore((s) => s.deleteColumn)
+  const renameBoard = useStore((s) => s.renameBoard)
   const { t } = useI18n()
   const [activeTask, setActiveTask] = useState<Task | null>(null)
   const [activeColumn, setActiveColumn] = useState<ColumnType | null>(null)
@@ -86,72 +94,65 @@ export function Board({ board }: { board: BoardType }) {
 
   const columns = useMemo(
     () =>
-      store.columns
+      columnsState
         .filter((c) => c.boardId === board.id)
         .sort((a, b) => a.position - b.position),
-    [store.columns, board.id],
+    [columnsState, board.id],
   )
 
   const tasksByColumn = useMemo(() => {
     const map = new Map<string, Task[]>()
     for (const col of columns) map.set(col.id, [])
-    for (const t of applyFilters(store.activeTasks, filters)) {
+    for (const t of applyFilters(activeTasks, filters)) {
       const arr = map.get(t.columnId)
       if (arr) arr.push(t)
     }
     return map
-  }, [store.activeTasks, columns, filters])
+  }, [activeTasks, columns, filters])
 
   const active_is_column = (event: DragEndEvent) =>
     event.active.data.current?.type === "column"
 
-  const findColumnId = (id: string): string | null => {
+  const findColumnId = useCallback((id: string): string | null => {
     if (columns.some((c) => c.id === id)) return id
-    const task = store.activeTasks.find((t) => t.id === id)
+    const task = activeTasks.find((t) => t.id === id)
     return task ? task.columnId : null
-  }
+  }, [columns, activeTasks])
 
-  const handleDragStart = (event: DragStartEvent) => {
+  const handleDragStart = useCallback((event: DragStartEvent) => {
     document.body.classList.add("is-dragging")
     if (event.active.data.current?.type === "column") {
       const col = columns.find((c) => c.id === event.active.id)
       if (col) setActiveColumn(col)
       return
     }
-    const task = store.activeTasks.find((t) => t.id === event.active.id)
+    const task = activeTasks.find((t) => t.id === event.active.id)
     if (task) setActiveTask(task)
-  }
+  }, [columns, activeTasks])
 
-  const handleDragOver = (event: DragOverEvent) => {
+  const handleDragOver = useCallback((event: DragOverEvent) => {
     const { active, over } = event
     if (!over) return
-    // Column reordering is resolved on drop, not during hover.
     if (active.data.current?.type === "column") return
     const activeId = String(active.id)
     const overId = String(over.id)
-
     const activeCol = findColumnId(activeId)
     const overCol = findColumnId(overId)
     if (!activeCol || !overCol || activeCol === overCol) return
-
-    // Move task to the new column optimistically (position fixed on drop).
-    const moving = store.activeTasks.find((t) => t.id === activeId)
+    const moving = activeTasks.find((t) => t.id === activeId)
     if (!moving) return
-    store.moveTasks([{ ...moving, columnId: overCol }])
-  }
+    moveTasksLocally([{ ...moving, columnId: overCol }])
+  }, [findColumnId, activeTasks, moveTasksLocally])
 
-  const handleDragEnd = (event: DragEndEvent) => {
+  const handleDragEnd = useCallback((event: DragEndEvent) => {
     const wasColumn = active_is_column(event)
     setActiveTask(null)
     setActiveColumn(null)
     document.body.classList.remove("is-dragging")
     const { active, over } = event
     if (!over) return
-
     const activeId = String(active.id)
     const overId = String(over.id)
-
-    // Column reordering
     if (wasColumn) {
       const overColId = columns.some((c) => c.id === overId)
         ? overId
@@ -160,36 +161,30 @@ export function Board({ board }: { board: BoardType }) {
       const newIndex = columns.findIndex((c) => c.id === overColId)
       if (oldIndex !== -1 && newIndex !== -1 && oldIndex !== newIndex) {
         const reordered = arrayMove(columns, oldIndex, newIndex)
-        store.reorderColumns(reordered.map((c, i) => ({ ...c, position: i })))
+        reorderColumns(reordered.map((c, i) => ({ ...c, position: i })))
       }
       return
     }
-
     const overCol = findColumnId(overId)
     if (!overCol) return
-
-    // Rebuild ordered list within the target column.
-    const columnTasks = store.activeTasks
+    const columnTasks = activeTasks
       .filter((t) => t.columnId === overCol)
       .sort((a, b) => a.position - b.position)
-
     const oldIndex = columnTasks.findIndex((t) => t.id === activeId)
     let newIndex = columnTasks.findIndex((t) => t.id === overId)
     if (newIndex === -1) newIndex = columnTasks.length - 1
-
     const reordered = [...columnTasks]
     if (oldIndex !== -1) {
       const [moved] = reordered.splice(oldIndex, 1)
       reordered.splice(newIndex, 0, moved)
     }
-
     const updates = reordered.map((t, i) => ({ ...t, columnId: overCol, position: i }))
-    store.moveTasks(updates)
-  }
+    moveTasks(updates)
+  }, [columns, findColumnId, activeTasks, moveTasks, reorderColumns])
 
   return (
     <div className="ambient-glow flex h-full flex-col">
-      <header className="pt-safe flex min-h-header shrink-0 items-center gap-2 border-b border-border/60 px-4 md:gap-3 md:px-6">
+      <header data-tauri-drag-region className="pt-safe flex min-h-header shrink-0 items-center gap-2 border-b border-border/60 px-4 md:gap-3 md:px-6">
         <span
           className="h-3 w-3 shrink-0 rounded-full"
           style={{
@@ -200,7 +195,7 @@ export function Board({ board }: { board: BoardType }) {
         <BoardTitle
           key={board.id}
           name={board.name}
-          onRename={(name) => store.renameBoard(board.id, name)}
+          onRename={(name) => renameBoard(board.id, name)}
         />
         <span className="ml-1 hidden shrink-0 rounded-full border border-border bg-accent/50 px-2 py-0.5 font-mono text-[11px] text-muted-foreground sm:inline">
           {columns.reduce((n, c) => n + (tasksByColumn.get(c.id)?.length ?? 0), 0)} {t("tasksCount")}
@@ -241,7 +236,7 @@ export function Board({ board }: { board: BoardType }) {
             <AddColumn
               adding={addingColumn}
               setAdding={setAddingColumn}
-              onAdd={(name) => store.addColumn(board.id, name)}
+              onAdd={(name) => addColumn(board.id, name)}
             />
           </div>
 

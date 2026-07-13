@@ -1,3 +1,4 @@
+import { memo } from "react"
 import { useSortable } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
 import { CalendarClock, CheckSquare, Repeat } from "lucide-react"
@@ -10,7 +11,7 @@ import type { Task } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { PriorityBadge } from "@/components/priority-badge"
 
-export function TaskCard({
+export const TaskCard = memo(function TaskCard({
   task,
   onOpen,
   overlay = false,
@@ -19,7 +20,8 @@ export function TaskCard({
   onOpen?: (id: string) => void
   overlay?: boolean
 }) {
-  const { labels } = useStore()
+  // Fine-grained selector: only re-renders when the labels list changes
+  const labels = useStore((s) => s.labels)
   const { t } = useI18n()
   const isTouch = useIsTouch()
   const {
@@ -156,4 +158,4 @@ export function TaskCard({
       )}
     </div>
   )
-}
+})

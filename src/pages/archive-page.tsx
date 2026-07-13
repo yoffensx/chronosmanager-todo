@@ -26,7 +26,7 @@ export function ArchivePage() {
 
   return (
     <div className="ambient-glow flex flex-1 flex-col overflow-hidden">
-      <header className="pt-safe flex min-h-header shrink-0 items-center gap-4 border-b border-border/60 px-6">
+      <header data-tauri-drag-region className="pt-safe flex min-h-header shrink-0 items-center gap-4 border-b border-border/60 px-6">
         <h1 className="text-lg font-bold tracking-tight">{t("archive")}</h1>
         <span className="flex items-center gap-1.5 rounded-md border border-border bg-surface px-3 py-1 text-sm font-medium text-muted-foreground">
           <Archive className="h-3.5 w-3.5" />

@@ -8,7 +8,7 @@ export function isTauri(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window
 }
 
-let instance: Storage | null = null
+let storagePromise: Promise<Storage> | null = null
 
 /**
  * Returns the appropriate storage backend:
@@ -18,35 +18,39 @@ let instance: Storage | null = null
  *
  * Pass `forceReset = true` to tear down the cached instance (used on login/logout).
  */
-export async function getStorage(forceReset = false): Promise<Storage> {
-  if (forceReset) instance = null
-  if (instance) return instance
+export function getStorage(forceReset = false): Promise<Storage> {
+  if (forceReset) storagePromise = null
+  if (storagePromise) return storagePromise
 
-  if (isTauri()) {
-    const { TauriSqlStorage } = await import("./tauri-sql")
-    instance = new TauriSqlStorage()
+  storagePromise = (async () => {
+    let instance: Storage
+
+    if (isTauri()) {
+      const { TauriSqlStorage } = await import("./tauri-sql")
+      instance = new TauriSqlStorage()
+    } else {
+      // Check for an active Supabase session (only when Supabase is configured)
+      const { supabase, supabaseConfigured } = await import("@/lib/supabase")
+
+      if (supabaseConfigured) {
+        const {
+          data: { session },
+        } = await supabase.auth.getSession()
+
+        if (session?.user) {
+          const { SupabaseSyncStorage } = await import("./supabase-sync")
+          instance = new SupabaseSyncStorage()
+        } else {
+          instance = new WebFallbackStorage()
+        }
+      } else {
+        instance = new WebFallbackStorage()
+      }
+    }
+
     await instance.init()
     return instance
-  }
+  })()
 
-  // Check for an active Supabase session (only when Supabase is configured)
-  const { supabase, supabaseConfigured } = await import("@/lib/supabase")
-
-  if (supabaseConfigured) {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession()
-
-    if (session?.user) {
-      const { SupabaseSyncStorage } = await import("./supabase-sync")
-      instance = new SupabaseSyncStorage()
-    } else {
-      instance = new WebFallbackStorage()
-    }
-  } else {
-    instance = new WebFallbackStorage()
-  }
-
-  await instance.init()
-  return instance
+  return storagePromise
 }

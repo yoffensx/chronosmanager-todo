@@ -5,18 +5,8 @@
   "windows": ["main"],
   "permissions": [
     "core:default",
-    {
-      "identifier": "sql:allow-load",
-      "allow": [{ "path": "sqlite:todo.db" }]
-    },
-    {
-      "identifier": "sql:allow-execute",
-      "allow": [{ "path": "sqlite:todo.db" }]
-    },
-    {
-      "identifier": "sql:allow-select",
-      "allow": [{ "path": "sqlite:todo.db" }]
-    },
+    "sql:default",
+    "sql:allow-execute",
     {
       "identifier": "http:default",
       "allow": [{ "url": "https://**" }, { "url": "http://**" }]

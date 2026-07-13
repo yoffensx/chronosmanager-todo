@@ -153,7 +153,7 @@ export function CalendarPage() {
 
   return (
     <div className="ambient-glow flex flex-1 flex-col overflow-hidden">
-      <header className="pt-safe flex flex-col gap-2 border-b border-border/60 px-4 py-3 md:flex-row md:flex-wrap md:items-center md:justify-between md:px-6 md:py-4">
+      <header data-tauri-drag-region className="pt-safe flex flex-col gap-2 border-b border-border/60 px-4 py-3 md:flex-row md:flex-wrap md:items-center md:justify-between md:px-6 md:py-4">
         <div className="flex items-center gap-2">
           <MonthYearPicker
             cursor={cursor}

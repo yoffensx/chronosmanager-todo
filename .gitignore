@@ -19,4 +19,4 @@ node_modules
 
 # Rust/Tauri build artifacts
 src-tauri/target/
-
+dist/

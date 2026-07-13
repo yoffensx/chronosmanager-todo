@@ -103,7 +103,7 @@ export function StatsPage() {
 
   return (
     <div className="ambient-glow flex flex-1 flex-col overflow-y-auto">
-      <header className="pt-safe flex min-h-header shrink-0 items-center border-b border-border/60 px-4 md:px-6">
+      <header data-tauri-drag-region className="pt-safe flex min-h-header shrink-0 items-center border-b border-border/60 px-4 md:px-6">
         <h1 className="text-lg font-bold tracking-tight">{t("stats")}</h1>
       </header>
 

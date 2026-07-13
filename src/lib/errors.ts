@@ -10,13 +10,18 @@
 const ERROR_EVENT = "app:error"
 
 export function reportError(message: string, cause?: unknown): void {
+  let displayMessage = message
   if (cause !== undefined) {
     console.error(`[app] ${message}`, cause)
+    const errString = cause && typeof cause === "object" && "message" in cause
+      ? String((cause as { message: unknown }).message)
+      : String(cause)
+    displayMessage = `${message} (${errString})`
   } else {
     console.error(`[app] ${message}`)
   }
   if (typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent(ERROR_EVENT, { detail: message }))
+    window.dispatchEvent(new CustomEvent(ERROR_EVENT, { detail: displayMessage }))
   }
 }
 

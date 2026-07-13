@@ -1,3 +1,4 @@
+import { useMemo } from "react"
 import { useParams } from "react-router-dom"
 import { LayoutGrid } from "lucide-react"
 import { useStore } from "@/lib/store"
@@ -6,11 +7,11 @@ import { Board } from "@/components/kanban/board"
 
 export function BoardPage() {
   const { boardId } = useParams()
-  const { boards } = useStore()
+  const boards = useStore((s) => s.boards)
   const { t } = useI18n()
 
-  const sorted = [...boards].sort((a, b) => a.position - b.position)
-  const board = boardId ? boards.find((b) => b.id === boardId) : sorted[0]
+  const sorted = useMemo(() => [...boards].sort((a, b) => a.position - b.position), [boards])
+  const board = useMemo(() => (boardId ? boards.find((b) => b.id === boardId) : sorted[0]), [boardId, boards, sorted])
 
   if (!board) {
     return (

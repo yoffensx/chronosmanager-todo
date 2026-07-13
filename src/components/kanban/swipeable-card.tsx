@@ -11,7 +11,7 @@
  *     press-and-hold then move = drag between columns (we bail out here).
  * Desktop is untouched: no touch events fire, dnd-kit mouse drag works.
  */
-import { useRef } from "react"
+import { memo, useRef } from "react"
 import { useDndContext } from "@dnd-kit/core"
 import { motion, useMotionValue, useTransform, animate } from "motion/react"
 import { Archive, Check, Trash2 } from "lucide-react"
@@ -30,7 +30,7 @@ interface Props {
   children: React.ReactNode
 }
 
-export function SwipeableCard({
+export const SwipeableCard = memo(function SwipeableCard({
   onSwipeRight,
   onSwipeLeft,
   completedAt,
@@ -159,4 +159,4 @@ export function SwipeableCard({
       </motion.div>
     </div>
   )
-}
+})
