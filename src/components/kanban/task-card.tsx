@@ -41,7 +41,7 @@ export const TaskCard = memo(function TaskCard({
 
   const style = {
     transform: CSS.Translate.toString(transform),
-    transition: isDragging || overlay ? "none" : transition,
+    transition,
   }
 
   const taskLabels = labels.filter((l) => task.labelIds.includes(l.id))
@@ -60,7 +60,7 @@ export const TaskCard = memo(function TaskCard({
       {...dragListeners}
       onClick={() => onOpen?.(task.id)}
       className={cn(
-        "card-elevated animate-in-up group relative overflow-hidden rounded-xl border border-border p-3 pl-4 text-card-foreground transition-[border-color,box-shadow,background-color,opacity] duration-150 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-[0_8px_24px_var(--glow)]",
+        "card-elevated animate-in-up group relative overflow-hidden rounded-xl border border-border p-3 pl-4 text-card-foreground transition-all duration-150 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-[0_8px_24px_var(--glow)]",
         !isTouch && "cursor-grab active:cursor-grabbing",
         // While dragging, the source card vanishes from the column, leaving only
         // a faint dashed drop slot; the floating overlay is the visible card.

@@ -195,13 +195,23 @@ function isTauri(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window
 }
 
+function isElectron(): boolean {
+  return typeof window !== "undefined" && typeof window.electronAPI !== "undefined"
+}
+
 /**
  * Fetch ICS text from a URL.
  * In the native Tauri build this uses the HTTP plugin (no CORS restrictions).
+ * In Electron, standard fetch is used (webSecurity: false bypasses CORS).
  * In the browser preview it falls back to plain fetch, which requires the
  * remote server to send CORS headers.
  */
 export async function fetchICS(url: string): Promise<string> {
+  if (isElectron()) {
+    const res = await fetch(url)
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    return res.text()
+  }
   if (isTauri()) {
     const { fetch: tauriFetch } = await import("@tauri-apps/plugin-http")
     const res = await tauriFetch(url)

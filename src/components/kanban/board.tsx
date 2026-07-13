@@ -114,6 +114,10 @@ export function Board({ board }: { board: BoardType }) {
     event.active.data.current?.type === "column"
 
   const findColumnId = useCallback((id: string): string | null => {
+    if (id.startsWith("body:")) {
+      const colId = id.slice(5)
+      if (columns.some((c) => c.id === colId)) return colId
+    }
     if (columns.some((c) => c.id === id)) return id
     const task = activeTasks.find((t) => t.id === id)
     return task ? task.columnId : null

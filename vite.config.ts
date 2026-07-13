@@ -2,10 +2,38 @@ import { defineConfig } from "vite"
 import react from "@vitejs/plugin-react"
 import tailwindcss from "@tailwindcss/vite"
 import path from "node:path"
+import electron from "vite-plugin-electron"
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    electron([
+      {
+        entry: "electron/main.ts",
+        vite: {
+          build: {
+            outDir: "dist-electron",
+            rollupOptions: {
+              external: ["better-sqlite3"],
+            },
+          },
+        },
+      },
+      {
+        entry: "electron/preload.ts",
+        onclean(options) {
+          // Keep it clean
+        },
+        vite: {
+          build: {
+            outDir: "dist-electron",
+          },
+        },
+      },
+    ]),
+  ],
   // Supabase credentials are read from .env (VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY)
   // via Vite's built-in import.meta.env support — no explicit define needed.
   resolve: {

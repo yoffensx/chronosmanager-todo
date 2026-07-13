@@ -19,4 +19,8 @@ node_modules
 
 # Rust/Tauri build artifacts
 src-tauri/target/
+
+# Electron/Vite build artifacts
 dist/
+dist-electron/
+
