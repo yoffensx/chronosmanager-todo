@@ -65,7 +65,7 @@ export const Column = memo(function Column({
 
   const style = {
     transform: CSS.Translate.toString(transform),
-    transition,
+    transition: isDragging ? "none" : transition,
   }
 
   return (
@@ -160,9 +160,9 @@ export const Column = memo(function Column({
           data-column-body=""
           {...listeners}
           className={cn(
-            "m-1.5 mt-0 flex min-h-0 flex-1 cursor-grab flex-col gap-2 overflow-y-auto rounded-xl border border-transparent p-1.5 transition-all duration-150 active:cursor-grabbing",
+            "m-1.5 mt-0 flex min-h-0 flex-1 cursor-grab flex-col gap-2 overflow-y-auto rounded-xl border border-transparent p-1.5 transition-[border-color,background-color,box-shadow] duration-150 active:cursor-grabbing",
             isOver &&
-              "scale-[1.01] border-primary/60 bg-primary/[0.08] shadow-[inset_0_0_24px_var(--glow)]",
+              "border-primary/60 bg-primary/[0.08] shadow-[inset_0_0_24px_var(--glow)]",
           )}
         >
           <SortableContext
