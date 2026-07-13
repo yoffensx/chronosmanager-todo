@@ -23,4 +23,5 @@ src-tauri/target/
 # Electron/Vite build artifacts
 dist/
 dist-electron/
+release/
 

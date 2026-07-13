@@ -42,11 +42,12 @@ function lazyRoute(Page: ComponentType) {
   )
 }
 
-// Hash routing is only needed inside Tauri (custom protocol has no SPA fallback).
+// Hash routing is needed inside desktop environments like Tauri and Electron (local file/protocol has no SPA fallback).
 // In the browser we use normal history routing: hash hrefs like "#/board" break
 // the preview runtime, which treats them as CSS selectors.
 const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window
-const createRouter = isTauri ? createHashRouter : createBrowserRouter
+const isElectron = typeof window !== "undefined" && "electronAPI" in window
+const createRouter = (isTauri || isElectron) ? createHashRouter : createBrowserRouter
 
 const router = createRouter([
   {
