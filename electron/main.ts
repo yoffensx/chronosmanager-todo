@@ -39,6 +39,16 @@ function createWindow() {
     minHeight: 600,
   })
 
+  // Enable F12/Ctrl+Shift+I to toggle devtools in production
+  win.webContents.on("before-input-event", (event, input) => {
+    if (input.key === "F12" || (input.control && input.shift && input.key.toLowerCase() === "i")) {
+      win?.webContents.toggleDevTools()
+      event.preventDefault()
+    }
+  })
+
+  win.webContents.openDevTools()
+
   // Test active push message to Renderer-process.
   win.webContents.on("did-finish-load", () => {
     win?.webContents.send("main-process-message", new Date().toLocaleString())
