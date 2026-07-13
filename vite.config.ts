@@ -1,0 +1,44 @@
+import { defineConfig } from "vite"
+import react from "@vitejs/plugin-react"
+import tailwindcss from "@tailwindcss/vite"
+import path from "node:path"
+
+// https://vite.dev/config/
+export default defineConfig({
+  plugins: [react(), tailwindcss()],
+  // Supabase credentials are read from .env (VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY)
+  // via Vite's built-in import.meta.env support — no explicit define needed.
+  resolve: {
+    alias: {
+      "@": path.resolve(__dirname, "./src"),
+    },
+  },
+  // Tauri expects a fixed port and clear error output
+  clearScreen: false,
+  server: {
+    port: 3000,
+    strictPort: false,
+    host: true,
+    // Allow the app to be served through v0's proxied preview host.
+    // Without this, Vite 6+ rejects external hosts with
+    // "Blocked request. This host is not allowed." even though
+    // localhost works fine.
+    allowedHosts: true,
+  },
+  build: {
+    target: "esnext",
+    outDir: "dist",
+    rollupOptions: {
+      output: {
+        // Split large, stable vendor libraries into their own long-term-cached
+        // chunks so the main bundle stays small and app updates don't bust them.
+        manualChunks: {
+          react: ["react", "react-dom", "react-router-dom"],
+          motion: ["motion"],
+          markdown: ["react-markdown"],
+          supabase: ["@supabase/supabase-js"],
+        },
+      },
+    },
+  },
+})

@@ -1,0 +1,664 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-surface: var(--surface);
+  --color-surface-foreground: var(--surface-foreground);
+
+  --color-priority-high: var(--priority-high);
+  --color-priority-medium: var(--priority-medium);
+  --color-priority-low: var(--priority-low);
+
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent: var(--sidebar-accent);
+
+  --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, monospace;
+  --font-serif: "Instrument Serif", ui-serif, Georgia, "Times New Roman", serif;
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+/* Dark theme (default) — deep warm black / white / vivid orange */
+:root,
+.dark {
+  color-scheme: dark;
+  --radius: 0.75rem;
+
+  /* Deep near-black with a warm undertone */
+  --background: oklch(0.13 0.005 60);
+  --foreground: oklch(0.985 0.002 80);
+
+  --surface: oklch(0.165 0.006 60);
+  --surface-foreground: oklch(0.985 0.002 80);
+
+  --card: oklch(0.195 0.007 60);
+  --card-foreground: oklch(0.985 0.002 80);
+
+  --popover: oklch(0.18 0.007 60);
+  --popover-foreground: oklch(0.985 0.002 80);
+
+  /* Vivid, juicy orange */
+  --primary: oklch(0.72 0.21 45);
+  --primary-foreground: oklch(0.13 0.01 60);
+
+  --secondary: oklch(0.26 0.008 60);
+  --secondary-foreground: oklch(0.985 0.002 80);
+
+  --muted: oklch(0.26 0.008 60);
+  --muted-foreground: oklch(0.68 0.012 70);
+
+  --accent: oklch(0.26 0.01 55);
+  --accent-foreground: oklch(0.985 0.002 80);
+
+  --destructive: oklch(0.62 0.22 25);
+  --destructive-foreground: oklch(0.985 0.002 80);
+
+  --border: oklch(1 0.01 70 / 11%);
+  --input: oklch(1 0.01 70 / 15%);
+  --ring: oklch(0.72 0.21 45);
+
+  --priority-high: oklch(0.68 0.23 32);
+  --priority-medium: oklch(0.8 0.15 75);
+  --priority-low: oklch(0.62 0.02 70);
+
+  --sidebar: oklch(0.115 0.005 60);
+  --sidebar-foreground: oklch(0.985 0.002 80);
+  --sidebar-border: oklch(1 0.01 70 / 8%);
+  --sidebar-accent: oklch(0.22 0.01 58);
+
+  --glow: oklch(0.72 0.21 45 / 22%);
+}
+
+/* Light theme — warm paper white / ink / vivid orange */
+.light {
+  color-scheme: light;
+
+  --background: oklch(0.985 0.004 80);
+  --foreground: oklch(0.17 0.008 60);
+
+  --surface: oklch(0.965 0.005 80);
+  --surface-foreground: oklch(0.17 0.008 60);
+
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.17 0.008 60);
+
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.17 0.008 60);
+
+  --primary: oklch(0.66 0.21 42);
+  --primary-foreground: oklch(1 0 0);
+
+  --secondary: oklch(0.945 0.006 80);
+  --secondary-foreground: oklch(0.17 0.008 60);
+
+  --muted: oklch(0.945 0.006 80);
+  --muted-foreground: oklch(0.48 0.012 65);
+
+  --accent: oklch(0.94 0.01 70);
+  --accent-foreground: oklch(0.17 0.008 60);
+
+  --destructive: oklch(0.56 0.23 25);
+  --destructive-foreground: oklch(1 0 0);
+
+  --border: oklch(0.2 0.02 60 / 11%);
+  --input: oklch(0.2 0.02 60 / 14%);
+  --ring: oklch(0.66 0.21 42);
+
+  --priority-high: oklch(0.6 0.23 32);
+  --priority-medium: oklch(0.68 0.15 75);
+  --priority-low: oklch(0.55 0.02 70);
+
+  --sidebar: oklch(0.965 0.005 80);
+  --sidebar-foreground: oklch(0.17 0.008 60);
+  --sidebar-border: oklch(0.2 0.02 60 / 9%);
+  --sidebar-accent: oklch(0.915 0.01 75);
+
+  --glow: oklch(0.66 0.21 42 / 15%);
+}
+
+/* iOS-подобная стеклянная тема — прохладный тёмный фон + полупрозрачные
+   размытые поверхности. Класс glass добавляется поверх .dark. */
+.glass {
+  color-scheme: dark;
+
+  --background: oklch(0.16 0.03 265);
+  --foreground: oklch(0.98 0.005 260);
+
+  --surface: oklch(0.28 0.03 265 / 45%);
+  --surface-foreground: oklch(0.98 0.005 260);
+
+  --card: oklch(0.32 0.035 265 / 42%);
+  --card-foreground: oklch(0.98 0.005 260);
+
+  --popover: oklch(0.22 0.03 265 / 78%);
+  --popover-foreground: oklch(0.98 0.005 260);
+
+  --secondary: oklch(0.4 0.03 265 / 35%);
+  --secondary-foreground: oklch(0.98 0.005 260);
+
+  --muted: oklch(0.4 0.03 265 / 30%);
+  --muted-foreground: oklch(0.78 0.02 265);
+
+  --accent: oklch(0.5 0.04 265 / 30%);
+  --accent-foreground: oklch(0.98 0.005 260);
+
+  --border: oklch(1 0 0 / 14%);
+  --input: oklch(1 0 0 / 18%);
+
+  --sidebar: oklch(0.2 0.03 265 / 55%);
+  --sidebar-foreground: oklch(0.98 0.005 260);
+  --sidebar-border: oklch(1 0 0 / 12%);
+  --sidebar-accent: oklch(0.45 0.04 265 / 40%);
+}
+
+/* Размытие для главных стеклянных поверхностей */
+.glass .card-elevated,
+.glass .panel,
+.glass aside,
+.glass [role="dialog"],
+.glass [data-radix-popper-content-wrapper] > * {
+  backdrop-filter: blur(20px) saturate(1.6);
+  -webkit-backdrop-filter: blur(20px) saturate(1.6);
+}
+.glass .card-elevated {
+  box-shadow:
+    inset 0 1px 0 oklch(1 0 0 / 10%),
+    0 8px 32px oklch(0 0 0 / 30%);
+}
+
+/* -------- Глобальный фоновый слой (управляется data-bg) -------- */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  transition: opacity 0.5s ease;
+}
+
+html[data-bg="solid"] body::before {
+  opacity: 0;
+}
+
+html[data-bg="ambient"] body::before {
+  background:
+    radial-gradient(ellipse 60% 45% at 15% -10%, var(--glow), transparent 60%),
+    radial-gradient(
+      ellipse 50% 40% at 88% -6%,
+      color-mix(in oklch, var(--accent-color, oklch(0.72 0.21 45)) 12%, transparent),
+      transparent 60%
+    );
+}
+
+/* «Переливание» — плавно дрейфующие акцентные пятна */
+html[data-bg="aurora"] body::before {
+  background:
+    radial-gradient(
+      38% 40% at 20% 22%,
+      color-mix(in oklch, var(--accent-color, oklch(0.72 0.21 45)) 26%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      42% 44% at 82% 28%,
+      color-mix(in oklch, var(--accent-color, oklch(0.72 0.21 45)) 16%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      44% 46% at 50% 92%,
+      color-mix(in oklch, var(--accent-color, oklch(0.72 0.21 45)) 18%, transparent),
+      transparent 72%
+    );
+  background-size: 200% 200%;
+  filter: blur(48px) saturate(1.25);
+  animation: aurora-shift 20s ease-in-out infinite alternate;
+}
+
+@keyframes aurora-shift {
+  0% {
+    background-position: 0% 0%, 100% 0%, 50% 100%;
+  }
+  50% {
+    background-position: 45% 55%, 35% 65%, 65% 25%;
+  }
+  100% {
+    background-position: 100% 100%, 0% 100%, 40% 0%;
+  }
+}
+
+/* «Пульс» — дышащее акцентное свечение из угла */
+html[data-bg="pulse"] body::before {
+  background:
+    radial-gradient(
+      55% 50% at 18% 0%,
+      color-mix(in oklch, var(--accent-color, oklch(0.72 0.21 45)) 22%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      45% 42% at 90% 100%,
+      color-mix(in oklch, var(--accent-color, oklch(0.72 0.21 45)) 12%, transparent),
+      transparent 68%
+    );
+  animation: bg-pulse 7s ease-in-out infinite;
+}
+
+@keyframes bg-pulse {
+  0%,
+  100% {
+    opacity: 0.5;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+/* «Сетка» — медленно дрейфующая точечная сетка с мягким свечением сверху */
+html[data-bg="grid"] body::before {
+  background-image:
+    radial-gradient(
+      ellipse 70% 45% at 50% -12%,
+      color-mix(in oklch, var(--accent-color, oklch(0.72 0.21 45)) 14%, transparent),
+      transparent 65%
+    ),
+    radial-gradient(
+      color-mix(in oklch, var(--foreground) 14%, transparent) 1px,
+      transparent 1.5px
+    );
+  background-size:
+    100% 100%,
+    26px 26px;
+  animation: bg-grid-drift 60s linear infinite;
+}
+
+@keyframes bg-grid-drift {
+  from {
+    background-position:
+      0 0,
+      0 0;
+  }
+  to {
+    background-position:
+      0 0,
+      260px 260px;
+  }
+}
+
+/* «Сферы» — два плавающих размытых шара в цвет акцента */
+html[data-bg="orbs"] body::before {
+  background:
+    radial-gradient(
+      closest-side circle at 25% 30%,
+      color-mix(in oklch, var(--accent-color, oklch(0.72 0.21 45)) 30%, transparent),
+      transparent
+    ),
+    radial-gradient(
+      closest-side circle at 75% 72%,
+      color-mix(in oklch, var(--accent-color, oklch(0.72 0.21 45)) 20%, transparent),
+      transparent
+    );
+  background-size:
+    46% 46%,
+    52% 52%;
+  background-repeat: no-repeat;
+  filter: blur(56px) saturate(1.2);
+  animation: bg-orbs-float 26s ease-in-out infinite alternate;
+}
+
+@keyframes bg-orbs-float {
+  0% {
+    background-position:
+      12% 18%,
+      82% 78%;
+  }
+  33% {
+    background-position:
+      30% 60%,
+      60% 30%;
+  }
+  66% {
+    background-position:
+      65% 35%,
+      25% 65%;
+  }
+  100% {
+    background-position:
+      80% 75%,
+      10% 15%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-bg="aurora"] body::before,
+  html[data-bg="pulse"] body::before,
+  html[data-bg="grid"] body::before,
+  html[data-bg="orbs"] body::before {
+    animation: none;
+  }
+}
+
+* {
+  border-color: var(--border);
+}
+
+/* Pointer cursor for all interactive controls */
+button:not(:disabled),
+[role="button"]:not([aria-disabled="true"]),
+a,
+label[for],
+select,
+summary {
+  cursor: pointer;
+}
+
+/* Global grabbing cursor while a kanban card is being dragged */
+body.is-dragging,
+body.is-dragging * {
+  cursor: grabbing !important;
+}
+
+/* Immersive focus while dragging: mute the board so the lifted card stands out */
+body.is-dragging .ambient-glow > header {
+  opacity: 0.55;
+  transition: opacity 0.2s ease;
+}
+body.is-dragging .ambient-glow {
+  --glow-strength: 1;
+}
+
+/* Tactile press feedback on every native button (kanban cards excluded — they are divs) */
+button:not(:disabled) {
+  transition:
+    transform 0.09s ease,
+    background-color 0.15s ease,
+    color 0.15s ease,
+    border-color 0.15s ease,
+    opacity 0.15s ease,
+    box-shadow 0.15s ease;
+}
+button:not(:disabled):active {
+  transform: scale(0.96);
+}
+/* Opt-out for buttons that shouldn't shrink (drag handles, sheet grabber) */
+button.no-press:active {
+  transform: none;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow: hidden;
+}
+
+/* Disable text selection across the UI (feels like a native app) and
+   remove the tap-highlight flash on mobile. */
+* {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* Re-enable selection only where the user actually edits/reads text:
+   inputs, textareas, editable regions and rendered markdown. */
+input,
+textarea,
+[contenteditable="true"],
+[contenteditable=""],
+.markdown-body,
+.allow-select,
+.allow-select * {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* Custom scrollbars */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--muted-foreground);
+  background-clip: padding-box;
+}
+
+@layer utilities {
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  /* Safe-area helpers so app chrome can extend edge-to-edge (under the
+     iPhone Dynamic Island / notch and down to the home indicator) while
+     keeping their content clear of those regions. */
+  .pt-safe {
+    padding-top: env(safe-area-inset-top);
+  }
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .min-h-header {
+    min-height: 3.5rem;
+  }
+
+  /* Ambient accent glow radiating from the top of the workspace.
+     Suppressed when the user picks the solid background. */
+  .ambient-glow {
+    background:
+      radial-gradient(ellipse 60% 40% at 18% -8%, var(--glow), transparent 65%),
+      radial-gradient(
+        ellipse 40% 30% at 85% -12%,
+        color-mix(in oklch, var(--accent-color, oklch(0.72 0.21 45)) 8%, transparent),
+        transparent 60%
+      );
+  }
+  html[data-bg="solid"] .ambient-glow {
+    background: none;
+  }
+
+  /* Elevated card with a soft top-light gradient */
+  .card-elevated {
+    background: linear-gradient(
+      165deg,
+      oklch(1 0.01 70 / 5%) 0%,
+      transparent 45%
+    );
+    background-color: var(--card);
+    box-shadow:
+      0 1px 2px oklch(0 0 0 / 25%),
+      0 4px 12px oklch(0 0 0 / 18%);
+  }
+  .light .card-elevated {
+    background: var(--card);
+    box-shadow:
+      0 1px 2px oklch(0.2 0.02 60 / 6%),
+      0 4px 14px oklch(0.2 0.02 60 / 7%);
+  }
+
+  /* Orange glow ring for hovers / drag states */
+  .glow-primary {
+    box-shadow:
+      0 0 0 1px oklch(0.72 0.21 45 / 45%),
+      0 4px 24px var(--glow);
+  }
+
+  /* Column panel surface */
+  .panel {
+    background-color: var(--surface);
+    box-shadow: inset 0 1px 0 oklch(1 0.01 70 / 4%);
+  }
+  .light .panel {
+    box-shadow: inset 0 1px 0 oklch(1 0 0 / 60%);
+  }
+
+  /* Fast entrance for cards and list items */
+  .animate-in-up {
+    animation: in-up 0.22s cubic-bezier(0.21, 1.02, 0.73, 1) both;
+  }
+
+  /* Punchy pop for elements that just landed (drag drop, task added) */
+  .animate-pop {
+    animation: pop 0.28s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  }
+
+  /* Quick pulse used for impactful state changes (complete, drop target) */
+  .animate-pulse-once {
+    animation: pulse-once 0.35s ease-out both;
+  }
+
+  /* Subtle press feedback on any clickable element */
+  .press {
+    transition: transform 0.1s ease;
+  }
+  .press:active {
+    transform: scale(0.97);
+  }
+}
+
+@keyframes in-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes pop {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.6;
+  }
+  60% {
+    transform: scale(1.03);
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes pulse-once {
+  0% {
+    box-shadow: 0 0 0 0 var(--glow);
+  }
+  70% {
+    box-shadow: 0 0 0 10px transparent;
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+/* Markdown rendering inside task descriptions */
+.markdown-body :is(p, ul, ol, pre, blockquote) {
+  margin: 0 0 0.5rem;
+}
+.markdown-body :is(p, ul, ol, pre, blockquote):last-child {
+  margin-bottom: 0;
+}
+.markdown-body ul {
+  list-style: disc;
+  padding-left: 1.25rem;
+}
+.markdown-body ol {
+  list-style: decimal;
+  padding-left: 1.25rem;
+}
+.markdown-body code {
+  background: var(--accent);
+  border-radius: 4px;
+  padding: 0.1em 0.35em;
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+}
+.markdown-body pre {
+  background: var(--accent);
+  border-radius: 8px;
+  padding: 0.6rem 0.8rem;
+  overflow-x: auto;
+}
+.markdown-body pre code {
+  background: transparent;
+  padding: 0;
+}
+.markdown-body blockquote {
+  border-left: 3px solid var(--primary);
+  padding-left: 0.75rem;
+  color: var(--muted-foreground);
+}
+.markdown-body :is(h1, h2, h3) {
+  font-weight: 600;
+  margin: 0.5rem 0 0.25rem;
+}
+.markdown-body h1 {
+  font-size: 1.1rem;
+}
+.markdown-body h2 {
+  font-size: 1rem;
+}
+.markdown-body h3 {
+  font-size: 0.9rem;
+}
+.markdown-body input[type="checkbox"] {
+  accent-color: var(--primary);
+  margin-right: 0.35rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-in-up,
+  .animate-pop,
+  .animate-pulse-once {
+    animation: none;
+  }
+}
