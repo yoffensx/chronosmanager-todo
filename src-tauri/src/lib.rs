@@ -23,37 +23,8 @@ pub fn run() {
             sql: include_str!("../migrations/0001_init.sql"),
             kind: MigrationKind::Up,
         },
-        Migration {
-            version: 2,
-            description: "external calendars and events",
-            sql: include_str!("../migrations/0002_calendars.sql"),
-            kind: MigrationKind::Up,
-        },
-        Migration {
-            version: 3,
-            description: "task due time, recurrence, archive and trash",
-            sql: include_str!("../migrations/0003_task_extras.sql"),
-            kind: MigrationKind::Up,
-        },
-        Migration {
-            version: 4,
-            description: "subtask due dates",
-            sql: include_str!("../migrations/0004_subtask_due.sql"),
-            kind: MigrationKind::Up,
-        },
-        Migration {
-            version: 5,
-            description: "pomodoro focus time",
-            sql: include_str!("../migrations/0005_focus_time.sql"),
-            kind: MigrationKind::Up,
-        },
-        Migration {
-            version: 6,
-            description: "task and board templates",
-            sql: include_str!("../migrations/0006_templates.sql"),
-            kind: MigrationKind::Up,
-        },
     ];
+
 
     let mut builder = tauri::Builder::default()
         .plugin(tauri_plugin_http::init())
