@@ -20,7 +20,17 @@ dotenv.config({ path: path.join(process.cwd(), "../.env") });
 // Define interfaces for our Unified DB Client
 interface DbClient {
   listBoards(): Promise<any[]>;
+  createBoard(input: {
+    name: string;
+    color?: string;
+    position?: number;
+  }): Promise<any>;
   listColumns(boardId?: string): Promise<any[]>;
+  createColumn(input: {
+    boardId: string;
+    name: string;
+    position?: number;
+  }): Promise<any>;
   listTasks(columnId?: string): Promise<any[]>;
   createTask(input: {
     boardId: string;
@@ -58,6 +68,26 @@ class SupabaseDbClient implements DbClient {
     return data || [];
   }
 
+  async createBoard(input: any) {
+    const id = crypto.randomUUID();
+    const now = new Date().toISOString();
+    const payload = {
+      id,
+      user_id: this.userId,
+      name: input.name,
+      color: input.color || "#4f46e5",
+      position: input.position ?? 0,
+      created_at: now,
+    };
+    const { data, error } = await this.client
+      .from("boards")
+      .insert(payload)
+      .select()
+      .single();
+    if (error) throw error;
+    return data;
+  }
+
   async listColumns(boardId?: string) {
     let query = this.client.from("columns").select("*").order("position");
     if (boardId) {
@@ -66,6 +96,24 @@ class SupabaseDbClient implements DbClient {
     const { data, error } = await query;
     if (error) throw error;
     return data || [];
+  }
+
+  async createColumn(input: any) {
+    const id = crypto.randomUUID();
+    const payload = {
+      id,
+      board_id: input.boardId,
+      user_id: this.userId,
+      name: input.name,
+      position: input.position ?? 0,
+    };
+    const { data, error } = await this.client
+      .from("columns")
+      .insert(payload)
+      .select()
+      .single();
+    if (error) throw error;
+    return data;
   }
 
   async listTasks(columnId?: string) {
@@ -160,6 +208,17 @@ class SqliteDbClient implements DbClient {
     return this.db.prepare("SELECT * FROM boards ORDER BY position").all();
   }
 
+  async createBoard(input: any) {
+    const id = crypto.randomUUID();
+    const now = new Date().toISOString();
+    const stmt = this.db.prepare(`
+      INSERT INTO boards (id, name, color, position, created_at)
+      VALUES (?, ?, ?, ?, ?)
+    `);
+    stmt.run(id, input.name, input.color || "#4f46e5", input.position ?? 0, now);
+    return this.db.prepare("SELECT * FROM boards WHERE id = ?").get(id);
+  }
+
   async listColumns(boardId?: string) {
     if (boardId) {
       return this.db
@@ -167,6 +226,16 @@ class SqliteDbClient implements DbClient {
         .all(boardId);
     }
     return this.db.prepare("SELECT * FROM columns ORDER BY position").all();
+  }
+
+  async createColumn(input: any) {
+    const id = crypto.randomUUID();
+    const stmt = this.db.prepare(`
+      INSERT INTO columns (id, board_id, name, position)
+      VALUES (?, ?, ?, ?)
+    `);
+    stmt.run(id, input.boardId, input.name, input.position ?? 0);
+    return this.db.prepare("SELECT * FROM columns WHERE id = ?").get(id);
   }
 
   async listTasks(columnId?: string) {
@@ -296,7 +365,7 @@ if (supabaseUrl && supabaseKey) {
 // Create MCP Server
 const server = new Server(
   {
-    name: "chronosmanager-mcp-server",
+    name: "chronosmanager-todo-mcp-server",
     version: "1.0.0",
   },
   {
@@ -319,6 +388,19 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
         },
       },
       {
+        name: "create_board",
+        description: "Create a new Kanban board",
+        inputSchema: {
+          type: "object",
+          properties: {
+            name: { type: "string", description: "The name of the board" },
+            color: { type: "string", description: "Color hex code or class name (optional)" },
+            position: { type: "number", description: "Position index for sorting (optional)" },
+          },
+          required: ["name"],
+        },
+      },
+      {
         name: "list_columns",
         description: "Retrieve columns. Optionally filter by board ID.",
         inputSchema: {
@@ -329,6 +411,19 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
               description: "Optional board ID to filter columns",
             },
           },
+        },
+      },
+      {
+        name: "create_column",
+        description: "Create a new Kanban column under a board",
+        inputSchema: {
+          type: "object",
+          properties: {
+            boardId: { type: "string", description: "The board ID to place this column in" },
+            name: { type: "string", description: "The name of the column" },
+            position: { type: "number", description: "Sorting position (optional)" },
+          },
+          required: ["boardId", "name"],
         },
       },
       {
@@ -433,11 +528,35 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         };
       }
 
+      case "create_board": {
+        const board = await dbClient.createBoard(args as any);
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Successfully created board: ${JSON.stringify(board, null, 2)}`,
+            },
+          ],
+        };
+      }
+
       case "list_columns": {
         const { boardId } = (args || {}) as { boardId?: string };
         const columns = await dbClient.listColumns(boardId);
         return {
           content: [{ type: "text", text: JSON.stringify(columns, null, 2) }],
+        };
+      }
+
+      case "create_column": {
+        const col = await dbClient.createColumn(args as any);
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Successfully created column: ${JSON.stringify(col, null, 2)}`,
+            },
+          ],
         };
       }
 
