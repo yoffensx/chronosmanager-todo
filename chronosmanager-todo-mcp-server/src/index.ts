@@ -327,10 +327,14 @@ class SqliteDbClient implements DbClient {
 function findDefaultSqlite(): string {
   const home = os.homedir();
   const paths = [
-    path.join(home, ".local/share/com.chronosmanager.todo/todo.db"), // Tauri default on Linux
-    path.join(home, ".config/Chronosmanager/chronosmanager.db"),   // Electron default on Linux
-    path.join(home, "Library/Application Support/com.chronosmanager.todo/todo.db"), // macOS Tauri
-    path.join(home, "Library/Application Support/Chronosmanager/chronosmanager.db"), // macOS Electron
+    path.join(home, ".config/com.kanbantodo.app/todo.db"), // Tauri default on Linux (com.kanbantodo.app identifier)
+    path.join(home, ".config/chronosmanager/todo.db"),     // Electron default on Linux
+    path.join(home, ".local/share/com.chronosmanager.todo/todo.db"), 
+    path.join(home, ".config/Chronosmanager/chronosmanager.db"),
+    path.join(home, "Library/Application Support/com.kanbantodo.app/todo.db"), 
+    path.join(home, "Library/Application Support/chronosmanager/todo.db"),
+    path.join(home, "Library/Application Support/com.chronosmanager.todo/todo.db"), 
+    path.join(home, "Library/Application Support/Chronosmanager/chronosmanager.db"),
     path.join(process.cwd(), "todo.db"),
     path.join(process.cwd(), "chronosmanager.db"),
   ];
@@ -348,11 +352,19 @@ const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const supabaseKey = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_KEY;
 const supabaseUserId = process.env.VITE_SUPABASE_USER_ID || process.env.SUPABASE_USER_ID;
 
-if (supabaseUrl && supabaseKey) {
+if (process.env.SQLITE_PATH) {
+  console.error(`[MCP] Explicit SQLITE_PATH provided, using local database: ${process.env.SQLITE_PATH}`);
+  const sqlitePath = process.env.SQLITE_PATH;
+  const dir = path.dirname(sqlitePath);
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+  dbClient = new SqliteDbClient(sqlitePath);
+} else if (supabaseUrl && supabaseKey) {
   console.error("[MCP] Initializing Supabase cloud sync DB client...");
   dbClient = new SupabaseDbClient(supabaseUrl, supabaseKey, supabaseUserId);
 } else {
-  const sqlitePath = process.env.SQLITE_PATH || findDefaultSqlite();
+  const sqlitePath = findDefaultSqlite();
   console.error(`[MCP] Initializing local SQLite DB client at: ${sqlitePath}...`);
   // Ensure directory exists
   const dir = path.dirname(sqlitePath);

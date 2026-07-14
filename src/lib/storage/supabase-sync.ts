@@ -154,6 +154,8 @@ function rowToTask(
 // ── SupabaseSyncStorage ──────────────────────────────────────────────────────
 
 export class SupabaseSyncStorage implements Storage {
+  type = "supabase"
+
   async init(): Promise<void> {
     // Warm the cached user id so subsequent synchronous userId() calls succeed.
     try {

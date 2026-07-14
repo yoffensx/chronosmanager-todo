@@ -178,10 +178,10 @@ const DICT = {
   connectedImported: { ru: "Подключено. Импортировано событий:", en: "Connected. Events imported:", es: "Conectado. Eventos importados:", de: "Verbunden. Importierte Ereignisse:", fr: "Connecté. Événements importés :", pl: "Połączono. Zaimportowane wydarzenia:" },
 
   // --- Доска / колонки ---
-  noBoardsHint: { ru: "Нет досок. Создайте первую доску в боковой па��ели.", en: "No boards. Create your first board in the sidebar.", es: "Sin tableros. Crea tu primer tablero en la barra lateral.", de: "Keine Boards. Erstelle dein erstes Board in der Seitenleiste.", fr: "Aucun tableau. Créez votre premier tableau dans la barre latérale.", pl: "Brak tablic. Utwórz pierwszą tablicę na pasku bocznym." },
+  noBoardsHint: { ru: "Нет досок. Создайте первую доску в боковой панели.", en: "No boards. Create your first board in the sidebar.", es: "Sin tableros. Crea tu primer tablero en la barra lateral.", de: "Keine Boards. Erstelle dein erstes Board in der Seitenleiste.", fr: "Aucun tableau. Créez votre premier tableau dans la barre latérale.", pl: "Brak tablic. Utwórz pierwszą tablicę na pasku bocznym." },
   tasksCount: { ru: "задач", en: "tasks", es: "tareas", de: "Aufgaben", fr: "tâches", pl: "zadań" },
   renameHint: { ru: "Долгое нажатие или двойной клик — переименовать", en: "Long-press or double-click to rename", es: "Mantén pulsado o doble clic para renombrar", de: "Lange drücken oder Doppelklick zum Umbenennen", fr: "Appui long ou double-clic pour renommer", pl: "Przytrzymaj lub kliknij dwukrotnie, aby zmienić nazwę" },
-  addColumn: { ru: "Доб��вить колонку", en: "Add column", es: "Añadir columna", de: "Spalte hinzufügen", fr: "Ajouter une colonne", pl: "Dodaj kolumnę" },
+  addColumn: { ru: "Добавить колонку", en: "Add column", es: "Añadir columna", de: "Spalte hinzufügen", fr: "Ajouter une colonne", pl: "Dodaj kolumnę" },
   columnNamePlaceholder: { ru: "Название колонки…", en: "Column name…", es: "Nombre de la columna…", de: "Spaltenname…", fr: "Nom de la colonne…", pl: "Nazwa kolumny…" },
   dragColumn: { ru: "Перетащить колонку", en: "Drag column", es: "Arrastrar columna", de: "Spalte ziehen", fr: "Déplacer la colonne", pl: "Przeciągnij kolumnę" },
   columnMenu: { ru: "Меню колонки", en: "Column menu", es: "Menú de columna", de: "Spaltenmenü", fr: "Menu de colonne", pl: "Menu kolumny" },

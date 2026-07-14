@@ -969,15 +969,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     let mounted = true
     let unsubscribe: (() => void) | undefined
     let realtimeChannel: any = null
+    let pollInterval: any = null
 
     const setupRealtime = (s: Storage) => {
       if (realtimeChannel) {
         realtimeChannel.unsubscribe()
         realtimeChannel = null
       }
+      if (pollInterval) {
+        clearInterval(pollInterval)
+        pollInterval = null
+      }
       import("@/lib/supabase").then(({ supabase, supabaseConfigured }) => {
         if (!supabaseConfigured || !mounted) return
-        if (s.constructor.name !== "SupabaseSyncStorage") return
+        if (s.constructor.name !== "SupabaseSyncStorage" && s.type !== "supabase") return
 
         console.info("[Realtime] Subscribing to Supabase table changes...")
         realtimeChannel = supabase
@@ -1052,6 +1057,29 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             }
           )
           .subscribe()
+
+        pollInterval = setInterval(async () => {
+          try {
+            const snapshot = await s.load()
+            if (!mounted) return
+            const currentState = useStore.getState()
+            
+            const tasksChanged = JSON.stringify(snapshot.tasks) !== JSON.stringify(currentState.tasks)
+            const boardsChanged = JSON.stringify(snapshot.boards) !== JSON.stringify(currentState.boards)
+            const columnsChanged = JSON.stringify(snapshot.columns) !== JSON.stringify(currentState.columns)
+            const labelsChanged = JSON.stringify(snapshot.labels) !== JSON.stringify(currentState.labels)
+            
+            if (tasksChanged || boardsChanged || columnsChanged || labelsChanged) {
+              console.log("[Polling] Changes detected, updating store state")
+              useStore.setState({
+                ...snapshot,
+                activeTasks: snapshot.tasks.filter((t) => !t.archivedAt && !t.deletedAt),
+              })
+            }
+          } catch (e) {
+            console.error("[Polling] Failed to reload Supabase data:", e)
+          }
+        }, 3000)
       })
     }
 
@@ -1123,6 +1151,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       mounted = false
       unsubscribe?.()
       realtimeChannel?.unsubscribe()
+      if (pollInterval) clearInterval(pollInterval)
     }
   }, [])
 

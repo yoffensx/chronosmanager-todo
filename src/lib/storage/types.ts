@@ -63,6 +63,7 @@ export interface UpdateTaskInput {
  *  - Web fallback (browser / v0 preview, localStorage)
  */
 export interface Storage {
+  type?: string
   init(): Promise<void>
   load(): Promise<StorageSnapshot>
 
