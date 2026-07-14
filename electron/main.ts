@@ -26,7 +26,7 @@ const isDev = !app.isPackaged
 
 function createWindow() {
   win = new BrowserWindow({
-    icon: path.join(process.env.VITE_PUBLIC, "favicon.ico"),
+    icon: path.join(process.env.VITE_PUBLIC!, "favicon.ico"),
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
       contextIsolation: true,
@@ -55,7 +55,7 @@ function createWindow() {
   if (isDev) {
     win.loadURL("http://localhost:3000")
   } else {
-    win.loadFile(path.join(process.env.DIST, "index.html"))
+    win.loadFile(path.join(process.env.DIST!, "index.html"))
   }
 
   win.on("close", (event) => {
@@ -70,7 +70,7 @@ function createWindow() {
 
 // System Tray Setup
 function createTray() {
-  const iconPath = path.join(process.env.VITE_PUBLIC, "favicon.ico")
+  const iconPath = path.join(process.env.VITE_PUBLIC!, "favicon.ico")
   if (!fs.existsSync(iconPath)) {
     return
   }
@@ -122,7 +122,7 @@ function initDb(dbPath: string) {
   // We can locate the migration file or embed it. Let's look for it in the workspace or app resources.
   let migrationSql = ""
   const workspaceMigrationPath = path.join(__dirname, "../src-tauri/migrations/0001_init.sql")
-  const packagedMigrationPath = path.join(process.env.VITE_PUBLIC, "migrations/0001_init.sql")
+  const packagedMigrationPath = path.join(process.env.VITE_PUBLIC!, "migrations/0001_init.sql")
 
   if (fs.existsSync(workspaceMigrationPath)) {
     migrationSql = fs.readFileSync(workspaceMigrationPath, "utf-8")
