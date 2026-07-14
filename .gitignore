@@ -25,3 +25,6 @@ dist/
 dist-electron/
 release/
 
+# Supabase local configuration & CLI temp files
+supabase/.temp/
+.supabase/

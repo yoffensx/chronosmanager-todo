@@ -21,6 +21,7 @@ import {
   GripVertical,
   LayoutList,
   LogOut,
+  LogIn,
   MoreHorizontal,
   Plus,
   Settings,
@@ -29,6 +30,9 @@ import {
 import { useStore } from "@/lib/store"
 import { useAuth } from "@/lib/auth"
 import { useI18n } from "@/lib/i18n"
+import { supabaseConfigured } from "@/lib/supabase"
+import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog"
+import { AuthPage } from "@/pages/auth-page"
 import { BOARD_COLORS, type Board } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -51,6 +55,7 @@ export function Sidebar({
   const { boardId } = useParams()
   const [adding, setAdding] = useState(false)
   const [newName, setNewName] = useState("")
+  const [authOpen, setAuthOpen] = useState(false)
   // Number of open board menus. While any menu (or the add-board input) is
   // active we keep the sidebar pinned open, otherwise moving the mouse toward
   // the portalled popover would leave the hover zone and collapse the rail.
@@ -240,7 +245,7 @@ export function Sidebar({
       </div>
 
       <div className="flex flex-col gap-1 border-t border-sidebar-border p-3">
-        {user && (
+        {user ? (
           <div className="mt-1 flex items-center gap-2 rounded-lg border border-border/50 bg-muted/30 px-2 py-1.5">
             <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/20 text-[11px] font-semibold text-primary uppercase">
               {(user.user_metadata?.full_name as string || user.email || "?").charAt(0)}
@@ -256,6 +261,22 @@ export function Sidebar({
               <LogOut className="h-3.5 w-3.5" />
             </button>
           </div>
+        ) : (
+          supabaseConfigured && (
+            <Dialog open={authOpen} onOpenChange={setAuthOpen}>
+              <DialogTrigger asChild>
+                <button
+                  className="press mt-1 flex w-full items-center justify-center gap-2 rounded-lg border border-border/50 bg-muted/10 px-2 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted/30 hover:text-foreground"
+                >
+                  <LogIn className="h-3.5 w-3.5 text-primary" />
+                  <span>{t("signIn")}</span>
+                </button>
+              </DialogTrigger>
+              <DialogContent className="sm:max-w-sm border-border bg-card p-6 shadow-2xl rounded-2xl">
+                <AuthPage modal onSuccess={() => setAuthOpen(false)} />
+              </DialogContent>
+            </Dialog>
+          )
         )}
       </div>
       </aside>

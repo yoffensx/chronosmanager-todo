@@ -19,7 +19,7 @@ import {
 import { uid } from "@/lib/utils"
 import { getDefaultColumnNames, translate } from "@/lib/i18n"
 import { getStoredLocale } from "@/lib/theme"
-import { getStorage, type Storage } from "@/lib/storage"
+import { getStorage, type Storage, isElectron, isTauri } from "@/lib/storage"
 import { fetchICS, parseICS } from "@/lib/ics"
 import { googleSignIn, pullGoogleEvents } from "@/lib/google"
 import { guard, reportError } from "@/lib/errors"
@@ -981,10 +981,40 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             activeTasks: snapshot.tasks.filter((t) => !t.archivedAt && !t.deletedAt),
           })
         })
-        .catch((err) => {
+        .catch(async (err) => {
           if (!mounted) return
-          useStore.setState({ ready: true })
+          console.error("Failed to load preferred storage, falling back to local database:", err)
           reportError(translate("errLoadData", getStoredLocale()), err)
+
+          try {
+            let fallbackStore: Storage
+            if (isElectron()) {
+              const { ElectronSqlStorage } = await import("@/lib/storage/electron-sql")
+              fallbackStore = new ElectronSqlStorage()
+            } else if (isTauri()) {
+              const { TauriSqlStorage } = await import("@/lib/storage/tauri-sql")
+              fallbackStore = new TauriSqlStorage()
+            } else {
+              const { WebFallbackStorage } = await import("@/lib/storage/web-fallback")
+              fallbackStore = new WebFallbackStorage()
+            }
+
+            await fallbackStore.init()
+            const snapshot = await fallbackStore.load()
+
+            if (!mounted) return
+            useStore.setState({
+              storage: fallbackStore,
+              ready: true,
+              ...snapshot,
+              activeTasks: snapshot.tasks.filter((t) => !t.archivedAt && !t.deletedAt),
+            })
+          } catch (fallbackErr) {
+            console.error("Critical: Fallback storage failed as well", fallbackErr)
+            if (mounted) {
+              useStore.setState({ ready: true })
+            }
+          }
         })
     }
 

@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { ApiTokensSection } from "@/components/settings/api-tokens-section"
 import { HotkeysSection } from "@/components/settings/hotkeys-section"
+import { CloudSyncSection } from "@/components/settings/cloud-sync-section"
 
 interface Preset {
   id: string
@@ -250,6 +251,9 @@ export function SettingsPage() {
             <p className="-mt-1 text-sm text-muted-foreground">{t("hotkeysDesc")}</p>
             <HotkeysSection />
           </Section>
+
+          {/* Облачная синхронизация */}
+          <CloudSyncSection />
 
           {/* API для ИИ-агентов */}
           <ApiTokensSection />

@@ -118,10 +118,7 @@ function AppInner() {
     )
   }
 
-  // If Supabase is configured and no user — show auth page
-  if (supabaseConfigured && !user) {
-    return <AuthPage />
-  }
+  // We no longer force show AuthPage here. The user can use the app offline/locally by default.
 
   return (
     <PomodoroProvider>

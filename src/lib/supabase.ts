@@ -34,9 +34,10 @@ if (!supabaseConfigured) {
 // Cache the authenticated user id from a supported public API instead of
 // reaching into the client's private `_session` field (which breaks on upgrade
 // and can be null during races). Kept in sync via onAuthStateChange.
-let currentUserId: string | null = null
+const envUserId = import.meta.env.VITE_SUPABASE_USER_ID as string | undefined
+let currentUserId: string | null = envUserId || null
 
-if (supabaseConfigured) {
+if (supabaseConfigured && !envUserId) {
   supabase.auth
     .getSession()
     .then(({ data }) => {
@@ -58,6 +59,7 @@ export function getCurrentUserId(): string | null {
 /** Awaitable accessor that resolves the current user id, refreshing if needed. */
 export async function requireUserId(): Promise<string> {
   if (currentUserId) return currentUserId
+  if (envUserId) return envUserId
   const { data } = await supabase.auth.getSession()
   currentUserId = data.session?.user?.id ?? null
   if (!currentUserId) {

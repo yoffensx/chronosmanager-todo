@@ -23,9 +23,9 @@ function L() {
     minHeight: 600
   }), t.webContents.on("before-input-event", (T, e) => {
     (e.key === "F12" || e.control && e.shift && e.key.toLowerCase() === "i") && (t == null || t.webContents.toggleDevTools(), T.preventDefault());
-  }), t.webContents.openDevTools(), t.webContents.on("did-finish-load", () => {
+  }), t.webContents.on("did-finish-load", () => {
     t == null || t.webContents.send("main-process-message", (/* @__PURE__ */ new Date()).toLocaleString());
-  }), S ? (t.loadURL("http://localhost:3000"), t.webContents.openDevTools()) : t.loadFile(a.join(process.env.DIST, "index.html")), t.on("close", (T) => {
+  }), S ? t.loadURL("http://localhost:3000") : t.loadFile(a.join(process.env.DIST, "index.html")), t.on("close", (T) => {
     process.platform !== "linux" && (T.preventDefault(), t == null || t.hide());
   });
 }

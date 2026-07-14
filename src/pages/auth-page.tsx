@@ -1,14 +1,20 @@
 import { useState } from "react"
 import { motion, AnimatePresence } from "motion/react"
-import { Eye, EyeOff, Loader2, LogIn, UserPlus } from "lucide-react"
+import { Eye, EyeOff, Loader2, LogIn, UserPlus, Github, Fingerprint } from "lucide-react"
 import { useAuth } from "@/lib/auth"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { cn } from "@/lib/utils"
 import { useI18n, type TranslationFn } from "@/lib/i18n"
+import { supabase } from "@/lib/supabase"
 
-export function AuthPage() {
+export interface AuthPageProps {
+  modal?: boolean
+  onSuccess?: () => void
+}
+
+export function AuthPage({ modal = false, onSuccess }: AuthPageProps) {
   const { signIn, signUp } = useAuth()
   const { t } = useI18n()
   const [mode, setMode] = useState<"sign-in" | "sign-up">("sign-in")
@@ -20,6 +26,45 @@ export function AuthPage() {
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState(false)
 
+  const handleGitHubSignIn = async () => {
+    setError(null)
+    setLoading(true)
+    try {
+      const { error: err } = await supabase.auth.signInWithOAuth({
+        provider: "github",
+        options: {
+          redirectTo: window.location.origin,
+        },
+      })
+      if (err) {
+        setError(err.message)
+      } else {
+        onSuccess?.()
+      }
+    } catch (e) {
+      setError(String((e as Error).message ?? e))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleAnonymousSignIn = async () => {
+    setError(null)
+    setLoading(true)
+    try {
+      const { error: err } = await supabase.auth.signInAnonymously()
+      if (err) {
+        setError(err.message)
+      } else {
+        onSuccess?.()
+      }
+    } catch (e) {
+      setError(String((e as Error).message ?? e))
+    } finally {
+      setLoading(false)
+    }
+  }
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(null)
@@ -27,7 +72,11 @@ export function AuthPage() {
     try {
       if (mode === "sign-in") {
         const err = await signIn(email, password)
-        if (err) setError(err)
+        if (err) {
+          setError(err)
+        } else {
+          onSuccess?.()
+        }
       } else {
         const err = await signUp(email, password, name)
         if (err) {
@@ -47,31 +96,17 @@ export function AuthPage() {
     setSuccess(false)
   }
 
-  return (
-    <div className="flex h-screen w-screen items-center justify-center bg-background p-4">
-      {/* Background glow */}
-      <div className="pointer-events-none absolute inset-0 overflow-hidden">
-        <div
-          className="absolute left-1/2 top-1/3 h-[500px] w-[500px] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-20 blur-[120px]"
-          style={{ background: "var(--accent-color, #4c9aff)" }}
-        />
+  const formContent = (
+    <div className={cn("w-full", !modal && "relative w-full max-w-sm rounded-2xl border border-border bg-card p-8 shadow-2xl")}>
+      {/* Logo / title */}
+      <div className="mb-8 text-center">
+        <h1 className="font-serif text-3xl italic tracking-tight">
+          Chronosmanager
+        </h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {mode === "sign-in" ? t("signInToAccount") : t("createAccount")}
+        </p>
       </div>
-
-      <motion.div
-        initial={{ opacity: 0, y: 24 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-        className="relative w-full max-w-sm rounded-2xl border border-border bg-card p-8 shadow-2xl"
-      >
-        {/* Logo / title */}
-        <div className="mb-8 text-center">
-          <h1 className="font-serif text-3xl italic tracking-tight">
-            Chronosmanager
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {mode === "sign-in" ? t("signInToAccount") : t("createAccount")}
-          </p>
-        </div>
 
         <AnimatePresence mode="wait">
           {success ? (
@@ -180,6 +215,38 @@ export function AuthPage() {
                 )}
                 {mode === "sign-in" ? t("signIn") : t("signUp")}
               </Button>
+
+              {mode === "sign-in" && (
+                <>
+                  <div className="relative flex py-1 items-center">
+                    <div className="flex-grow border-t border-border/50"></div>
+                    <span className="flex-shrink mx-3 text-[10px] text-muted-foreground uppercase">{t("dividerOr")}</span>
+                    <div className="flex-grow border-t border-border/50"></div>
+                  </div>
+
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={handleGitHubSignIn}
+                    disabled={loading}
+                    className="w-full gap-2 press bg-muted/5 hover:bg-muted/10 border-border/50"
+                  >
+                    <Github className="h-4 w-4 text-foreground" />
+                    {t("signInWithGithub")}
+                  </Button>
+
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={handleAnonymousSignIn}
+                    disabled={loading}
+                    className="w-full gap-2 press bg-muted/5 hover:bg-muted/10 border-border/50 mt-2"
+                  >
+                    <Fingerprint className="h-4 w-4 text-foreground" />
+                    {t("signInAnonymously")}
+                  </Button>
+                </>
+              )}
             </motion.form>
           )}
         </AnimatePresence>
@@ -201,6 +268,30 @@ export function AuthPage() {
         <p className="mt-4 text-center text-xs text-muted-foreground/50">
           {t("cloudSyncNote")}
         </p>
+      </div>
+    )
+
+  if (modal) {
+    return formContent
+  }
+
+  return (
+    <div className="flex h-screen w-screen items-center justify-center bg-background p-4">
+      {/* Background glow */}
+      <div className="pointer-events-none absolute inset-0 overflow-hidden">
+        <div
+          className="absolute left-1/2 top-1/3 h-[500px] w-[500px] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-20 blur-[120px]"
+          style={{ background: "var(--accent-color, #4c9aff)" }}
+        />
+      </div>
+
+      <motion.div
+        initial={{ opacity: 0, y: 24 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+        className="w-full max-w-sm"
+      >
+        {formContent}
       </motion.div>
     </div>
   )

@@ -1,4 +1,4 @@
-import type { Storage } from "./types"
+import type { Storage, StorageSnapshot } from "./types"
 import { WebFallbackStorage } from "./web-fallback"
 
 export type { Storage, StorageSnapshot } from "./types"
@@ -30,27 +30,45 @@ export function getStorage(forceReset = false): Promise<Storage> {
   storagePromise = (async () => {
     let instance: Storage
 
-    if (isElectron()) {
-      const { ElectronSqlStorage } = await import("./electron-sql")
-      instance = new ElectronSqlStorage()
-    } else if (isTauri()) {
-      const { TauriSqlStorage } = await import("./tauri-sql")
-      instance = new TauriSqlStorage()
+    const hasCloudflare = !!(
+      import.meta.env.VITE_CLOUDFLARE_ACCOUNT_ID &&
+      import.meta.env.VITE_CLOUDFLARE_DATABASE_ID &&
+      import.meta.env.VITE_CLOUDFLARE_API_TOKEN
+    )
+
+    if (hasCloudflare) {
+      const { CloudflareD1SyncStorage } = await import("./cloudflare-d1-sync")
+      instance = new CloudflareD1SyncStorage()
     } else {
-      // Check for an active Supabase session (only when Supabase is configured)
       const { supabase, supabaseConfigured } = await import("@/lib/supabase")
-
+      const envUserId = import.meta.env.VITE_SUPABASE_USER_ID as string | undefined
+      let hasSupabaseUser = false
       if (supabaseConfigured) {
-        const {
-          data: { session },
-        } = await supabase.auth.getSession()
-
-        if (session?.user) {
-          const { SupabaseSyncStorage } = await import("./supabase-sync")
-          instance = new SupabaseSyncStorage()
+        if (envUserId) {
+          hasSupabaseUser = true
         } else {
-          instance = new WebFallbackStorage()
+          try {
+            const {
+              data: { session },
+            } = await supabase.auth.getSession()
+            if (session?.user) {
+              hasSupabaseUser = true
+            }
+          } catch (e) {
+            console.warn("Failed to check Supabase session, using local fallback:", e)
+          }
         }
+      }
+
+      if (hasSupabaseUser) {
+        const { SupabaseSyncStorage } = await import("./supabase-sync")
+        instance = new SupabaseSyncStorage()
+      } else if (isElectron()) {
+        const { ElectronSqlStorage } = await import("./electron-sql")
+        instance = new ElectronSqlStorage()
+      } else if (isTauri()) {
+        const { TauriSqlStorage } = await import("./tauri-sql")
+        instance = new TauriSqlStorage()
       } else {
         instance = new WebFallbackStorage()
       }
@@ -61,4 +79,24 @@ export function getStorage(forceReset = false): Promise<Storage> {
   })()
 
   return storagePromise
+}
+
+export async function getLocalSnapshot(): Promise<StorageSnapshot | null> {
+  try {
+    let instance: Storage
+    if (isElectron()) {
+      const { ElectronSqlStorage } = await import("./electron-sql")
+      instance = new ElectronSqlStorage()
+    } else if (isTauri()) {
+      const { TauriSqlStorage } = await import("./tauri-sql")
+      instance = new TauriSqlStorage()
+    } else {
+      instance = new WebFallbackStorage()
+    }
+    await instance.init()
+    return await instance.load()
+  } catch (e) {
+    console.error("Failed to load local offline snapshot", e)
+    return null
+  }
 }

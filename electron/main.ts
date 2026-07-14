@@ -47,8 +47,6 @@ function createWindow() {
     }
   })
 
-  win.webContents.openDevTools()
-
   // Test active push message to Renderer-process.
   win.webContents.on("did-finish-load", () => {
     win?.webContents.send("main-process-message", new Date().toLocaleString())
@@ -56,7 +54,6 @@ function createWindow() {
 
   if (isDev) {
     win.loadURL("http://localhost:3000")
-    win.webContents.openDevTools()
   } else {
     win.loadFile(path.join(process.env.DIST, "index.html"))
   }
