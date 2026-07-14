@@ -1,5 +1,5 @@
 {
-  "name": "chronosmanager-mcp-server",
+  "name": "chronosmanager-todo-mcp-server",
   "version": "1.0.0",
   "description": "MCP Server for Chronosmanager",
   "main": "dist/index.js",

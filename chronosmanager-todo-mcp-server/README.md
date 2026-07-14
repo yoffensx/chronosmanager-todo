@@ -20,7 +20,7 @@ Make sure to replace `/path/to/chronosmanager-todo` with the actual absolute pat
   "mcpServers": {
     "chronosmanager": {
       "command": "node",
-      "args": ["/path/to/chronosmanager-todo/mcp-server/dist/index.js"],
+      "args": ["/path/to/chronosmanager-todo/chronosmanager-todo-mcp-server/dist/index.js"],
       "env": {
         "SQLITE_PATH": "/home/YOUR_USER/.local/share/com.chronosmanager.todo/todo.db"
       }
@@ -41,7 +41,7 @@ If you want the AI agent to sync tasks through Supabase:
   "mcpServers": {
     "chronosmanager": {
       "command": "node",
-      "args": ["/path/to/chronosmanager-todo/mcp-server/dist/index.js"],
+      "args": ["/path/to/chronosmanager-todo/chronosmanager-todo-mcp-server/dist/index.js"],
       "env": {
         "SUPABASE_URL": "https://mejqrqafdjtsqhmvtpdk.supabase.co",
         "SUPABASE_KEY": "YOUR_SUPABASE_ANON_KEY",
@@ -59,7 +59,7 @@ If you want the AI agent to sync tasks through Supabase:
 ### Prerequisites
 Make sure you have built the MCP server:
 ```bash
-cd mcp-server
+cd chronosmanager-todo-mcp-server
 npm install
 npm run build
 ```
