@@ -218,7 +218,7 @@ export class ElectronSqlStorage implements Storage {
     ] = await Promise.all([
       this.api.dbSelect<BoardRow[]>("SELECT * FROM boards ORDER BY position"),
       this.api.dbSelect<ColumnRow[]>("SELECT * FROM columns ORDER BY position"),
-      this.api.dbSelect<TaskRow[]>("SELECT * FROM tasks ORDER BY position"),
+      this.api.dbSelect<TaskRow[]>("SELECT * FROM tasks WHERE deleted_at IS NULL ORDER BY position"),
       this.api.dbSelect<LabelRow[]>("SELECT * FROM labels"),
       this.api.dbSelect<TaskLabelRow[]>("SELECT * FROM task_labels"),
       this.api.dbSelect<SubtaskRow[]>("SELECT * FROM subtasks ORDER BY position"),

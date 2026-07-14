@@ -226,7 +226,7 @@ export class TauriSqlStorage implements Storage {
     ] = await Promise.all([
       this.db.select<BoardRow[]>("SELECT * FROM boards ORDER BY position"),
       this.db.select<ColumnRow[]>("SELECT * FROM columns ORDER BY position"),
-      this.db.select<TaskRow[]>("SELECT * FROM tasks ORDER BY position"),
+      this.db.select<TaskRow[]>("SELECT * FROM tasks WHERE deleted_at IS NULL ORDER BY position"),
       this.db.select<LabelRow[]>("SELECT * FROM labels"),
       this.db.select<TaskLabelRow[]>("SELECT * FROM task_labels"),
       this.db.select<SubtaskRow[]>("SELECT * FROM subtasks ORDER BY position"),

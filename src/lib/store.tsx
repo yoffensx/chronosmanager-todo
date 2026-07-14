@@ -968,6 +968,92 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let mounted = true
     let unsubscribe: (() => void) | undefined
+    let realtimeChannel: any = null
+
+    const setupRealtime = (s: Storage) => {
+      if (realtimeChannel) {
+        realtimeChannel.unsubscribe()
+        realtimeChannel = null
+      }
+      import("@/lib/supabase").then(({ supabase, supabaseConfigured }) => {
+        if (!supabaseConfigured || !mounted) return
+        if (s.constructor.name !== "SupabaseSyncStorage") return
+
+        console.info("[Realtime] Subscribing to Supabase table changes...")
+        realtimeChannel = supabase
+          .channel("supabase-realtime-sync")
+          .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "tasks" },
+            async (payload) => {
+              console.log("[Realtime] Tasks change detected:", payload)
+              try {
+                const snapshot = await s.load()
+                if (!mounted) return
+                useStore.setState({
+                  ...snapshot,
+                  activeTasks: snapshot.tasks.filter((t) => !t.archivedAt && !t.deletedAt),
+                })
+              } catch (e) {
+                console.error("[Realtime] Failed to reload tasks on change:", e)
+              }
+            }
+          )
+          .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "boards" },
+            async () => {
+              try {
+                const snapshot = await s.load()
+                if (!mounted) return
+                useStore.setState({ ...snapshot })
+              } catch (e) {
+                console.error("[Realtime] Failed to reload boards on change:", e)
+              }
+            }
+          )
+          .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "columns" },
+            async () => {
+              try {
+                const snapshot = await s.load()
+                if (!mounted) return
+                useStore.setState({ ...snapshot })
+              } catch (e) {
+                console.error("[Realtime] Failed to reload columns on change:", e)
+              }
+            }
+          )
+          .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "labels" },
+            async () => {
+              try {
+                const snapshot = await s.load()
+                if (!mounted) return
+                useStore.setState({ ...snapshot })
+              } catch (e) {
+                console.error("[Realtime] Failed to reload labels on change:", e)
+              }
+            }
+          )
+          .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "subtasks" },
+            async () => {
+              try {
+                const snapshot = await s.load()
+                if (!mounted) return
+                useStore.setState({ ...snapshot })
+              } catch (e) {
+                console.error("[Realtime] Failed to reload subtasks on change:", e)
+              }
+            }
+          )
+          .subscribe()
+      })
+    }
 
     const loadStorage = (forceReset = false) => {
       getStorage(forceReset)
@@ -980,6 +1066,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             ...snapshot,
             activeTasks: snapshot.tasks.filter((t) => !t.archivedAt && !t.deletedAt),
           })
+          setupRealtime(s)
         })
         .catch(async (err) => {
           if (!mounted) return
@@ -1035,6 +1122,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => {
       mounted = false
       unsubscribe?.()
+      realtimeChannel?.unsubscribe()
     }
   }, [])
 

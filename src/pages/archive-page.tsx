@@ -17,7 +17,7 @@ export function ArchivePage() {
   const archived = useMemo(
     () =>
       tasks
-        .filter((t) => t.archivedAt)
+        .filter((t) => t.archivedAt && !t.deletedAt)
         .sort((a, b) => (b.archivedAt ?? "").localeCompare(a.archivedAt ?? "")),
     [tasks],
   )
