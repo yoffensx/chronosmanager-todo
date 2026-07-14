@@ -19,6 +19,7 @@ node_modules
 
 # Rust/Tauri build artifacts
 src-tauri/target/
+src-tauri/versoview/versoview-*
 
 # Electron/Vite build artifacts
 dist/
