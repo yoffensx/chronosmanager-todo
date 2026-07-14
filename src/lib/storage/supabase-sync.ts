@@ -250,8 +250,14 @@ export class SupabaseSyncStorage implements Storage {
   }
 
   async deleteBoard(id: string): Promise<void> {
-    const { error } = await supabase.from("boards").delete().eq("id", id)
-    check(error, "deleteBoard")
+    const [tasksRes, colsRes, boardRes] = await Promise.all([
+      supabase.from("tasks").delete().eq("board_id", id),
+      supabase.from("columns").delete().eq("board_id", id),
+      supabase.from("boards").delete().eq("id", id),
+    ])
+    check(tasksRes.error, "deleteBoard (tasks)")
+    check(colsRes.error, "deleteBoard (columns)")
+    check(boardRes.error, "deleteBoard")
   }
 
   async reorderBoards(boards: Board[]): Promise<void> {

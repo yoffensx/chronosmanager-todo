@@ -338,7 +338,11 @@ export class TauriSqlStorage implements Storage {
     await this.db.execute("UPDATE boards SET color = $1 WHERE id = $2", [color, id])
   }
   async deleteBoard(id: string): Promise<void> {
-    await this.db.execute("DELETE FROM boards WHERE id = $1", [id])
+    await this.tx(async () => {
+      await this.db.execute("DELETE FROM tasks WHERE board_id = $1", [id])
+      await this.db.execute("DELETE FROM columns WHERE board_id = $1", [id])
+      await this.db.execute("DELETE FROM boards WHERE id = $1", [id])
+    })
   }
   async reorderBoards(boards: Board[]): Promise<void> {
     await this.tx(async () => {

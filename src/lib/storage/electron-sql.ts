@@ -330,7 +330,11 @@ export class ElectronSqlStorage implements Storage {
     await this.api.dbExecute("UPDATE boards SET color = $1 WHERE id = $2", [color, id])
   }
   async deleteBoard(id: string): Promise<void> {
-    await this.api.dbExecute("DELETE FROM boards WHERE id = $1", [id])
+    await this.tx(async () => {
+      await this.api.dbExecute("DELETE FROM tasks WHERE board_id = $1", [id])
+      await this.api.dbExecute("DELETE FROM columns WHERE board_id = $1", [id])
+      await this.api.dbExecute("DELETE FROM boards WHERE id = $1", [id])
+    })
   }
   async reorderBoards(boards: Board[]): Promise<void> {
     await this.tx(async () => {
