@@ -1180,10 +1180,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     let pollInterval: any = null
 
     const setupRealtime = (s: Storage) => {
-      if (realtimeChannel) {
-        realtimeChannel.unsubscribe()
-        realtimeChannel = null
-      }
       if (pollInterval) {
         clearInterval(pollInterval)
         pollInterval = null
@@ -1191,6 +1187,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       import("@/features/auth/lib/supabase").then(({ supabase, supabaseConfigured }) => {
         if (!supabaseConfigured || !mounted) return
         if (s.constructor.name !== "SupabaseSyncStorage" && s.type !== "supabase") return
+
+        if (realtimeChannel) {
+          console.info("[Realtime] Removing existing subscription...")
+          supabase.removeChannel(realtimeChannel)
+          realtimeChannel = null
+        }
 
         console.info("[Realtime] Subscribing to Supabase table changes...")
         realtimeChannel = supabase
@@ -1344,12 +1346,26 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     loadStorage(false)
 
     import("@/features/auth/lib/supabase")
-      .then(({ supabase }) => {
+      .then(({ supabase, supabaseConfigured, getCurrentUserId }) => {
         if (!mounted) return
-        const { data: listener } = supabase.auth.onAuthStateChange(() => {
+
+        const envUserId = import.meta.env.VITE_SUPABASE_USER_ID as string | undefined
+        if (envUserId) {
+          console.info("[Store] Static user ID configured. Bypassing auth events.")
+          return
+        }
+
+        let lastUserId: string | null = getCurrentUserId()
+
+        const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
           if (!mounted) return
-          useStore.setState({ ready: false })
-          loadStorage(true)
+          const currentId = session?.user?.id ?? null
+          if (currentId !== lastUserId) {
+            console.log(`[Store] Auth state changed (${event}): ${lastUserId} -> ${currentId}. Reloading storage.`)
+            lastUserId = currentId
+            useStore.setState({ ready: false })
+            loadStorage(true)
+          }
         })
         unsubscribe = () => listener.subscription.unsubscribe()
       })
@@ -1358,7 +1374,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => {
       mounted = false
       unsubscribe?.()
-      realtimeChannel?.unsubscribe()
+      if (realtimeChannel) {
+        import("@/features/auth/lib/supabase").then(({ supabase }) => {
+          supabase.removeChannel(realtimeChannel)
+        })
+      }
       if (pollInterval) clearInterval(pollInterval)
     }
   }, [])

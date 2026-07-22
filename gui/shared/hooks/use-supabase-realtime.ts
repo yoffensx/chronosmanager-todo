@@ -39,6 +39,11 @@ export function useSupabaseRealtime() {
       )
       .on(
         'postgres_changes',
+        { event: '*', schema: 'public', table: 'labels' },
+        (payload) => handlePayload("labels", payload)
+      )
+      .on(
+        'postgres_changes',
         { event: '*', schema: 'public', table: 'subtasks' },
         (payload) => handlePayload("subtasks", payload)
       )

@@ -5,6 +5,7 @@
   "description": "Desktop Kanban board application",
   "author": "Chronosmanager Team <team@chronosmanager.com>",
   "homepage": "https://github.com/chronosmanager-todo",
+  "desktopName": "chronosmanager.desktop",
   "type": "module",
   "main": "dist-electron/main.js",
   "scripts": {
@@ -70,6 +71,8 @@
       "dist-electron/**/*"
     ],
     "linux": {
+      "syncDesktopName": true,
+      "icon": "backend/icons/icon.png",
       "target": [
         "AppImage",
         "deb"
