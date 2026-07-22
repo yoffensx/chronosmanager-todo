@@ -23,9 +23,6 @@ export default defineConfig({
       },
       {
         entry: "electron/preload.ts",
-        onclean(options) {
-          // Keep it clean
-        },
         vite: {
           build: {
             outDir: "dist-electron",
@@ -49,7 +46,7 @@ export default defineConfig({
   // via Vite's built-in import.meta.env support — no explicit define needed.
   resolve: {
     alias: {
-      "@": path.resolve(__dirname, "./src"),
+      "@": path.resolve(__dirname, "./gui"),
     },
   },
   // Tauri expects a fixed port and clear error output

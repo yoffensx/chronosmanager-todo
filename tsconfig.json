@@ -18,8 +18,8 @@
     "noFallthroughCasesInSwitch": true,
     "baseUrl": ".",
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./gui/*"]
     }
   },
-  "include": ["src", "vite-env.d.ts"]
+  "include": ["gui", "vite-env.d.ts"]
 }
