@@ -24,19 +24,35 @@ let db: any = null
 
 const isDev = !app.isPackaged
 
+function getAppIcon(): string | undefined {
+  const candidates = [
+    path.join(process.env.VITE_PUBLIC!, "favicon.ico"),
+    path.join(process.env.VITE_PUBLIC!, "icon.ico"),
+    path.join(process.env.DIST!, "favicon.ico"),
+    path.join(process.env.DIST!, "icon.ico"),
+    path.join(__dirname, "../backend/icons/icon.ico"),
+  ]
+  for (const c of candidates) {
+    if (fs.existsSync(c)) return c
+  }
+  return undefined
+}
+
 function createWindow() {
+  const iconPath = getAppIcon()
   win = new BrowserWindow({
-    icon: path.join(process.env.VITE_PUBLIC!, "favicon.ico"),
+    icon: iconPath,
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
       contextIsolation: true,
       nodeIntegration: false,
       webSecurity: false,
     },
-    width: 1024,
-    height: 768,
+    width: 1280,
+    height: 800,
     minWidth: 800,
     minHeight: 600,
+    show: true,
   })
 
   // Enable F12/Ctrl+Shift+I to toggle devtools in production
@@ -50,6 +66,8 @@ function createWindow() {
   // Test active push message to Renderer-process.
   win.webContents.on("did-finish-load", () => {
     win?.webContents.send("main-process-message", new Date().toLocaleString())
+    win?.show()
+    win?.focus()
   })
 
   if (isDev) {
@@ -70,8 +88,8 @@ function createWindow() {
 
 // System Tray Setup
 function createTray() {
-  const iconPath = path.join(process.env.VITE_PUBLIC!, "favicon.ico")
-  if (!fs.existsSync(iconPath)) {
+  const iconPath = getAppIcon()
+  if (!iconPath) {
     return
   }
   const trayIcon = nativeImage.createFromPath(iconPath).resize({ width: 16, height: 16 })
@@ -121,7 +139,7 @@ function initDb(dbPath: string) {
   // In Tauri, the migration was loaded from migrations/0001_init.sql
   // We can locate the migration file or embed it. Let's look for it in the workspace or app resources.
   let migrationSql = ""
-  const workspaceMigrationPath = path.join(__dirname, "../src-tauri/migrations/0001_init.sql")
+  const workspaceMigrationPath = path.join(__dirname, "../backend/migrations/0001_init.sql")
   const packagedMigrationPath = path.join(process.env.VITE_PUBLIC!, "migrations/0001_init.sql")
 
   if (fs.existsSync(workspaceMigrationPath)) {
@@ -239,14 +257,8 @@ ipcMain.handle("db-load", (_, dbName: string) => {
 ipcMain.handle("db-select", (_, { query, params }: { query: string; params: any[] }) => {
   try {
     if (!db) throw new Error("Database not loaded")
-    const stmt = db.prepare(query)
-    // Replace $1, $2, etc. with ? style parameters if needed, or better-sqlite3 handles positional arguments if passed as an array
-    // Wait, better-sqlite3 expects normal positional params for ? placeholder, but for $1 it can handle it if we translate them,
-    // or we can map them. Wait! tauri-plugin-sql uses $1, $2, etc.
-    // Node better-sqlite3 supports positional parameters but they must be mapped.
-    // Wait! Let's translate $1, $2 style parameters to ? style, or pass them appropriately.
-    // Wait! A simple regex to replace $1, $2, $3 with ? is: query.replace(/\$\d+/g, '?')
     const transformedQuery = query.replace(/\$\d+/g, "?")
+    const stmt = db.prepare(transformedQuery)
     return stmt.all(params || [])
   } catch (err: any) {
     console.error("DB Select Error:", err, "Query:", query)
