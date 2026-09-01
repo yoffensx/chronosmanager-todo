@@ -1,4 +1,4 @@
-import Database from "better-sqlite3";
+import { DatabaseSync } from "node:sqlite";
 import * as crypto from "crypto";
 import * as os from "os";
 import * as path from "path";
@@ -6,12 +6,12 @@ import * as fs from "fs";
 import { DbClient } from "./types.js";
 
 export class SqliteDbClient implements DbClient {
-  private db: Database.Database;
+  private db: DatabaseSync;
 
   constructor(dbPath: string) {
     console.error(`[SQLite] Connecting to database at: ${dbPath}`);
-    this.db = new Database(dbPath);
-    this.db.pragma("foreign_keys = ON");
+    this.db = new DatabaseSync(dbPath);
+    this.db.exec("PRAGMA foreign_keys = ON;");
   }
 
   async listBoards() {
@@ -266,7 +266,11 @@ export class SqliteDbClient implements DbClient {
 // Locate SQLite default fallback directories
 export function findDefaultSqlite(): string {
   const home = os.homedir();
+  const appData = process.env.APPDATA || path.join(home, "AppData/Roaming");
   const paths = [
+    path.join(appData, "chronosmanager/todo.db"),
+    path.join(appData, "Chronosmanager/todo.db"),
+    path.join(appData, "com.kanbantodo.app/todo.db"),
     path.join(home, ".config/com.kanbantodo.app/todo.db"), // Tauri default on Linux (com.kanbantodo.app identifier)
     path.join(home, ".config/chronosmanager/todo.db"),     // Electron default on Linux
     path.join(home, ".local/share/com.chronosmanager.todo/todo.db"), 
