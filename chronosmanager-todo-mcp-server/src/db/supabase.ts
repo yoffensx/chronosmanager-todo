@@ -107,6 +107,8 @@ export class SupabaseDbClient implements DbClient {
 
   async updateTask(id: string, patch: any): Promise<void> {
     const row: Record<string, any> = {};
+    if (patch.boardId !== undefined) row.board_id = patch.boardId;
+    if (patch.columnId !== undefined) row.column_id = patch.columnId;
     if (patch.title !== undefined) row.title = patch.title;
     if (patch.description !== undefined) row.description = patch.description;
     if (patch.priority !== undefined) row.priority = patch.priority;

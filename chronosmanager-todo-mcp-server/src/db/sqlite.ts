@@ -90,6 +90,8 @@ export class SqliteDbClient implements DbClient {
     const values: any[] = [];
 
     const map: Record<string, string> = {
+      boardId: "board_id",
+      columnId: "column_id",
       title: "title",
       description: "description",
       priority: "priority",
