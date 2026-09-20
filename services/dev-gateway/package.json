@@ -6,7 +6,9 @@
   "scripts": {
     "start": "tsx src/index.ts",
     "dev": "tsx watch src/index.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "sync-rules": "tsx scripts/sync-agent-rules.ts",
+    "setup-zcode": "node scripts/setup-zcode-mcp.mjs"
   },
   "dependencies": {
     "@aegis/host-control": "workspace:*",
