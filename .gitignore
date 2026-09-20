@@ -1,0 +1,27 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.coverage
+.venv/
+env/
+
+# Build & Dist
+dist/
+build/
+*.tsbuildinfo
+
+# OS & IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.local
+
+# Runtime Data
+.DATA-AEGIS/
+*.log
