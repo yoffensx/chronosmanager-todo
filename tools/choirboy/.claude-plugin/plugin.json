@@ -1,0 +1,18 @@
+{
+  "name": "choirboy-prompt",
+  "version": "1.5.3",
+  "description": "Persistent agent memory with agent-authored project artifacts, strict validation, inline runtime delivery, upgrade migration, and skill fallback.",
+  "author": {
+    "name": "howdeploy"
+  },
+  "homepage": "https://github.com/howdeploy/choirboy-prompt",
+  "repository": "https://github.com/howdeploy/choirboy-prompt",
+  "license": "MIT",
+  "keywords": [
+    "memory",
+    "lore",
+    "agent-skill",
+    "project-artifacts",
+    "automation"
+  ]
+}

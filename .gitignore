@@ -25,3 +25,7 @@ Thumbs.db
 # Runtime Data
 .DATA-AEGIS/
 *.log
+*.pid
+.state/
+*.db
+*.sqlite

@@ -25,6 +25,7 @@ import {
   type GatewayConfig,
 } from "@aegis/mcp-core";
 import { hostControlTools, handleHostControlToolCall } from "@aegis/host-control";
+import { createChoirboyTool } from "./choirboy-tool.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -93,6 +94,11 @@ async function main(): Promise<void> {
       }
     );
   }
+
+  // Register Choirboy Context Tool into UpstreamManager
+  const choirboyDir = path.resolve(serviceRootDir, "..", "..", "tools", "choirboy");
+  const { definition: choirboyDef, handler: choirboyHandler } = createChoirboyTool(choirboyDir);
+  upstreamManager.registerCustomTool(choirboyDef, choirboyHandler);
 
   // Connect configured upstream servers (chronosmanager, etc.)
   await upstreamManager.init().catch((err) => {

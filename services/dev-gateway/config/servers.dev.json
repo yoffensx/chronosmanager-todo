@@ -1,5 +1,12 @@
 {
   "servers": {
+    "flare": {
+      "transport": "http",
+      "url": "http://127.0.0.1:7345/mcp/aegis-platform",
+      "description": "Flare Architecture & Codebase Graph Inspector (Headless MCP)",
+      "category": "development",
+      "enabled": true
+    },
     "chronosmanager": {
       "transport": "stdio",
       "command": "node",

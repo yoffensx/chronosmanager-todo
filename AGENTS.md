@@ -39,6 +39,8 @@
 * `packages/mcp-core/` — общее ядро: протокол MCP, SSE-транспорт, роутер запросов.
 * `packages/host-control/` — провайдер полного контроля хоста (ФС, bash, docker) для серверного агента.
 * `tools/zaebal/` — протокол самоаудита Z.A.E.B.A.L., адаптеры и скрипт автообновления.
+* `tools/choirboy/` — исследовательский харнесс контекстной памяти и prompt injection via fabricated lore, адаптеры хуков и автообновление.
+* `tools/flare/` — кроссплатформенный headless-демон управления MCP-сервером Flare (Windows & Linux).
 
 ---
 

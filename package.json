@@ -5,11 +5,15 @@
   "description": "Hephaestus Tools — Единая кузница инструментов, Dev/Prod MCP шлюзов, хостового контроля и протоколов дисциплины (Z.A.E.B.A.L.)",
   "type": "module",
   "scripts": {
-    "test": "pnpm tsx --test tests/smoke.test.ts && pnpm --filter @aegis/mcp-core test && python -X utf8 tools/zaebal/tests/test_antigravity_adapter.py",
+    "test": "pnpm tsx --test tests/smoke.test.ts tests/choirboy.test.ts tests/choirboy-gateway.test.ts tests/flare.test.ts && pnpm --filter @aegis/mcp-core test && python -X utf8 tools/zaebal/tests/test_antigravity_adapter.py",
     "typecheck": "pnpm -r run typecheck",
     "start:runtime": "pnpm --filter @aegis/runtime-gateway start",
     "start:dev": "pnpm --filter @aegis/dev-gateway start",
+    "flare:start": "python -X utf8 tools/flare/flare_daemon.py start",
+    "flare:stop": "python -X utf8 tools/flare/flare_daemon.py stop",
+    "flare:status": "python -X utf8 tools/flare/flare_daemon.py status",
     "update:zaebal": "python -X utf8 tools/zaebal/scripts/update.py",
+    "update:choirboy": "python -X utf8 tools/choirboy/scripts/update.py",
     "status": "git status"
   },
   "devDependencies": {
@@ -22,6 +26,7 @@
     "mcp",
     "tools",
     "zaebal",
+    "choirboy",
     "hephaestus",
     "automation"
   ],

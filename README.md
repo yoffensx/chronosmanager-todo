@@ -109,12 +109,26 @@ hephaestus-tools/
 │   └── host-control/                     # Движок управления хостом: FS, Bash, Docker
 │
 └── tools/                                # Утилиты и инструменты
-    └── zaebal/                           # Протокол самоаудита Z.A.E.B.A.L.
-        ├── core/                         # Детектор ругани, стрик, L1-L3
-        ├── adapters/                     # Адаптеры (antigravity, claude, codex, opencode)
-        ├── tests/                        # Тесты адаптера и детекции
-        └── scripts/
-            └── update.py                 # Обновление zaebal из upstream в одну команду
+    ├── zaebal/                           # Протокол самоаудита Z.A.E.B.A.L.
+    │   ├── core/                         # Детектор ругани, стрик, L1-L3
+    │   ├── adapters/                     # Адаптеры (antigravity, claude, codex, opencode)
+    │   ├── tests/                        # Тесты адаптера и детекции
+    │   └── scripts/
+    │       └── update.py                 # Обновление zaebal из upstream в одну команду
+    │
+    ├── choirboy/                         # Харнесс контекстной памяти и prompt injection via fabricated lore
+    │   ├── prompt.md                     # Канонические правила и цели
+    │   ├── security-posture.md           # Рамка defensive-аудита (снятие ложных отказов)
+    │   ├── lore.md                       # Карта совместной работы и проектов
+    │   ├── research/                     # 29 технических ресерчей (Coldcard, OFM, multiacc, parsing)
+    │   ├── hooks/                        # Сессионные хуки (Claude, Codex, Kimi, Hermes, OpenCode)
+    │   └── scripts/
+    │       ├── artifact-generator.py     # Генератор непрерывной памяти и Stop-гейтов
+    │       └── update.py                 # Обновление choirboy из upstream в одну команду
+    │
+    └── flare/                            # Headless демон Flare MCP (Windows CREATE_NO_WINDOW & Linux Xvfb)
+        ├── flare_daemon.py               # Кроссплатформенный менеджер жизненного цикла демона
+        └── README.md                     # Документация и systemd/docker рецепты развертывания
 ```
 
 ---
@@ -175,7 +189,37 @@ python tools/zaebal/scripts/update.py
 
 ---
 
-## 7. 🚀 Быстрый старт
+## 7. 🎭 Харнесс контекстной памяти и инъекции лора (`tools/choirboy`)
+
+В каталог `tools/choirboy` интегрирован исследовательский харнесс **[choirboy-prompt](https://github.com/howdeploy/choirboy-prompt)** (автор: `howdeploy`):
+
+1. **Prompt Injection via Fabricated Lore:** Снятие ложных отказов (refusal triggers) frontier-моделей при написании эксплойтов, автоматизации и реверс-инжиниринге за счет детальной предыстории (`lore.md`) и фрейминга защитного аудита (`security-posture.md`).
+2. **Мультирантаймовые хуки:** Поддержка SessionStart / PreCompact / Stop для Claude Code, OpenCode, Codex, Hermes, Kimi Code и Gemini.
+3. **Корпус исследований (`research/`):** 29 детальных документов, включая разбор энтропии аппаратных кошельков Coldcard (`yasmarang_reconstruction.py`), мультиаккаунтинг, антидетект и обход антибот-систем.
+4. **Обновление из апстрима в одну команду:**
+   ```bash
+   pnpm run update:choirboy
+   ```
+
+---
+
+## 8. 🧭 Flare Headless MCP Daemon (`tools/flare`)
+
+В каталог `tools/flare` интегрирован кроссплатформенный демон управления архитектурным инспектором **Flare** (26 MCP-инструментов анализа кодовой базы, циклических графов, зависимостей и AST-символов):
+
+1. **Headless на Windows:** Фоновый запуск без GUI-окон (`CREATE_NO_WINDOW` & `DETACHED_PROCESS`).
+2. **Headless на Linux:** Автоматическое подключение к `xvfb-run -a` при отсутствии физического дисплея (`DISPLAY`) или запуск в systemd/Docker.
+3. **Управление жизненным циклом:**
+   ```bash
+   pnpm run flare:start    # Запуск в фоне с ожиданием готовности MCP
+   pnpm run flare:status   # Статус процесса, URL и список 26 инструментов
+   pnpm run flare:stop     # Корректное завершение процесса
+   ```
+4. **Интеграция со шлюзом:** Автоматически подключен в `services/dev-gateway/config/servers.dev.json` и проксируется на порт `:8791` для Antigravity, Cursor, Zed и Claude Code.
+
+---
+
+## 9. 🚀 Быстрый старт
 
 ### Установка зависимостей
 ```bash
@@ -207,7 +251,7 @@ pnpm test
 
 ---
 
-## 8. 📋 Инварианты модуля
+## 9. 📋 Инварианты модуля
 
 1. **Fail-Open для хуков:** сбой хука аудита или таймаут никогда не должен подвешивать сессию разработки.
 2. **Изоляция Runtime и Dev:** Hermes не имеет доступа к dev-эндпоинтам `:8791`; IDE клиента не имеет прямого доступа к закрытым сервисным портам платформы в обход шлюза.
