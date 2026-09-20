@@ -1,0 +1,52 @@
+{
+  "servers": {
+    "chronosmanager": {
+      "transport": "stdio",
+      "command": "node",
+      "args": ["${CHRONOS_PATH}"],
+      "description": "Chronosmanager — SSOT управление задачами, канбан-досками и спринтами платформы",
+      "category": "general",
+      "enabled": true
+    },
+    "docker-ops": {
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-docker"],
+      "description": "Docker Ops — инспекция контейнеров (ps), чтение логов (logs), перезапуск сервисов платформы",
+      "category": "development",
+      "enabled": false
+    },
+    "postgres-ops": {
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-postgres", "${DATABASE_URL:-postgresql://postgres:postgres@localhost:5432/aegis}"],
+      "description": "PostgreSQL Ops — инспекция схем, выполнение запросов и запуск EXPLAIN ANALYZE для оптимизации",
+      "category": "development",
+      "enabled": false
+    },
+    "ast-grep": {
+      "transport": "stdio",
+      "command": "ast-grep",
+      "args": ["lsp"],
+      "description": "ast-grep — AST-структурный поиск и рефакторинг кода на Python, Rust, Go и TypeScript",
+      "category": "development",
+      "enabled": false
+    },
+    "context7": {
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "@upstash/context7-mcp"],
+      "description": "Context7 — актуальная техническая документация и примеры библиотек",
+      "category": "development",
+      "enabled": false
+    },
+    "web-fetch": {
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-fetch"],
+      "description": "Web Fetch — скачивание веб-страниц по URL и конвертация в чистый Markdown",
+      "category": "development",
+      "enabled": false
+    }
+  }
+}

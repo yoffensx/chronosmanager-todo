@@ -5,9 +5,17 @@
   "description": "Hephaestus Tools — Единая кузница инструментов, Dev/Prod MCP шлюзов, хостового контроля и протоколов дисциплины (Z.A.E.B.A.L.)",
   "type": "module",
   "scripts": {
-    "test": "node --test tests/**/*.test.js 2>nul || python -X utf8 tools/zaebal/tests/test_antigravity_adapter.py",
+    "test": "pnpm tsx --test tests/smoke.test.ts && python -X utf8 tools/zaebal/tests/test_antigravity_adapter.py",
+    "typecheck": "pnpm -r run typecheck",
+    "start:runtime": "pnpm --filter @aegis/runtime-gateway start",
+    "start:dev": "pnpm --filter @aegis/dev-gateway start",
     "update:zaebal": "python -X utf8 tools/zaebal/scripts/update.py",
     "status": "git status"
+  },
+  "devDependencies": {
+    "@aegis/host-control": "workspace:*",
+    "@aegis/mcp-core": "workspace:*",
+    "tsx": "^4.19.2"
   },
   "keywords": [
     "aegis",
