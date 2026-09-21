@@ -40,7 +40,8 @@
 * `packages/host-control/` — провайдер полного контроля хоста (ФС, bash, docker) для серверного агента.
 * `tools/zaebal/` — протокол самоаудита Z.A.E.B.A.L., адаптеры и скрипт автообновления.
 * `tools/choirboy/` — исследовательский харнесс контекстной памяти и prompt injection via fabricated lore, адаптеры хуков и автообновление.
-* `tools/flare/` — кроссплатформенный headless-демон управления MCP-сервером Flare (Windows & Linux).
+* `tools/flare/` — кроссплатформенный headless-демон управления MCP-сервером Flare (Windows & Linux) и Stdio JSON-RPC мост `flare_mcp_stdio.py`.
+* `tools/client-setup/` — комплексный provisioner клиентского окружения (`connect-client.py --full`) и автономный CLI управления сервером `aegis` (`aegis_cli.py`).
 
 ---
 

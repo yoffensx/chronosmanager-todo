@@ -203,23 +203,71 @@ python tools/zaebal/scripts/update.py
 
 ---
 
-## 8. 🧭 Flare Headless MCP Daemon (`tools/flare`)
+## 8. 🛡️ Контур качества кода и архитектурной безопасности (Code Quality & Security Suite)
 
-В каталог `tools/flare` интегрирован кроссплатформенный демон управления архитектурным инспектором **Flare** (26 MCP-инструментов анализа кодовой базы, циклических графов, зависимостей и AST-символов):
+В платформу интегрирован эшелонированный комплекс инспекторов качества кода, статического анализа, проверки типов и безопасности зависимостей, сгруппированный **по языковым категориям**:
 
-1. **Headless на Windows:** Фоновый запуск без GUI-окон (`CREATE_NO_WINDOW` & `DETACHED_PROCESS`).
-2. **Headless на Linux:** Автоматическое подключение к `xvfb-run -a` при отсутствии физического дисплея (`DISPLAY`) или запуск в systemd/Docker.
-3. **Управление жизненным циклом:**
-   ```bash
-   pnpm run flare:start    # Запуск в фоне с ожиданием готовности MCP
-   pnpm run flare:status   # Статус процесса, URL и список 26 инструментов
-   pnpm run flare:stop     # Корректное завершение процесса
-   ```
-4. **Интеграция со шлюзом:** Автоматически подключен в `services/dev-gateway/config/servers.dev.json` и проксируется на порт `:8791` для Antigravity, Cursor, Zed и Claude Code.
+### 1. 🐍 Python Quality Suite
+* **`ruff_check(path, fix, select)` & `ruff_format(path)`:** Сверхбыстрый линтер и форматтер на Rust. Заменяет `flake8`, `isort`, `black`, `pyupgrade`, `bugbear` (700+ правил). Моментально находит и исправляет ошибки кодстайла.
+* **`mypy_check(path, strict)`:** Строгий статический анализатор типов. Гарантирует Type Safety, валидирует `Protocol`/`ABC`, ловит `None`-ошибки.
+* **`bandit_security_scan(path, severity)`:** SAST-сканирование AST на уязвимости (инъекции команд, опасные вызовы `eval`/`shell=True`, захардкоженные пароли).
+* **`radon_complexity(path)` & `radon_maintainability(path)`:** Замер цикломатической сложности функций (инвариант: CC < 20) и расчет индекса поддерживаемости кода (MI 0–100).
+* **`wily_rank(path)` & `wily_report(path)`:** Анализ эволюции техдолга и сложности файлов по истории коммитов в Git.
+
+### 2. 🦀 Rust Quality & Security Suite
+* **`cargo_clippy(project_path, fix)`:** Педантичный линтер Rust-кода (`-D warnings`). Проверяет идиоматичность, избыточные клонирования, безопасность памяти и производительность.
+* **`cargo_check(project_path)`:** Мгновенная валидация типов, времени жизни ссылок и borrow checker без сборки бинарников.
+* **`cargo_audit(project_path)`:** Аудит зависимостей `Cargo.lock` по базе уязвимостей RustSec Advisory Database.
+
+### 3. 🟨 JavaScript & TypeScript Quality Suite
+* **`biome_check(path, write)` & `biome_lint(path)`:** Сверхбыстрый линтер и форматтер на Rust (`@biomejs/biome`). Заменяет `ESLint + Prettier`, мгновенно чистит неиспользуемые импорты и переменные.
+* **`dependency_cruiser_check(path)`:** Валидация архитектурных границ (Hexagonal/Clean Architecture), предотвращение запрещенных зависимостей между слоями.
+
+### 4. 🌐 Кросс-языковые и архитектурные инспекторы (Multi-Language & Graph)
+* **`flare` (26 инструментов):** Кроссплатформенный headless-демон (`tools/flare`, порт `:7345` и Stdio-мост `flare_mcp_stdio.py`). Анализ архитектурного графа кодовой базы (Python, TypeScript, Rust): поиск циклических связей (`find_path`), расчет радиуса поражения (`impact_of`), аудит рисков (`issues`) и паспорт файлов (`file_info`).
+* **`semgrep_scan(path, ruleset)`:** Семантический SAST-поиск уязвимостей, инъекций и OWASP Top-10 в Python, TypeScript, Rust, Go.
+* **`ast-grep` (7 инструментов):** Структурный поиск и рефакторинг на уровне синтаксического дерева AST.
 
 ---
 
-## 9. 🚀 Быстрый старт
+## 9. 🔌 Подключение удаленных клиентов в одну команду (`tools/client-setup`)
+
+Для мгновенного подключения любого удаленного компьютера (ноутбука, домашнего ПК) ко всем инструментам, Choirboy, Z.A.E.B.A.L., Flare и dev-стеку:
+
+### На удаленной машине выполните одну команду:
+
+**Linux / macOS (быстрая привязка MCP или полный provision):**
+```bash
+# Быстрое подключение MCP в IDE:
+curl -sSf http://<SERVER_IP>:8791/setup.py | python3 -
+
+# Полный provision: Dev-стек (git, uv, pnpm) + CLI aegis + MCP + Choirboy + Z.A.E.B.A.L.:
+curl -sSf http://<SERVER_IP>:8791/setup.py | python3 - --full
+```
+
+**Windows PowerShell:**
+```powershell
+# Быстрое подключение MCP в IDE:
+irm http://<SERVER_IP>:8791/setup.py | python -
+
+# Полный provision: Dev-стек + CLI aegis + MCP + Choirboy + Z.A.E.B.A.L.:
+irm http://<SERVER_IP>:8791/setup.py | python - --full
+```
+
+Скрипт [`tools/client-setup/connect-client.py`](file:///d:/git/aegis-platform/hephaestus-tools/tools/client-setup/connect-client.py):
+1. **Проверка доступности:** Проверяет связь с сервером `http://<SERVER_IP>:8791/health`.
+2. **Провижининг dev-стека (при `--full`):** Проверяет и устанавливает `git`, `uv`, `pnpm`/`node`.
+3. **Клиентский CLI `aegis`:** Устанавливает утилиту управления сервером в `~/.local/bin/aegis` (`aegis.cmd` на Windows), настраивает `~/.aegis/client.json`.
+4. **Автоконфигурация IDE:** Находит установленные среды (Claude Code, Zed, Cursor, OpenCode) и регистрирует MCP-шлюз `http://<SERVER_IP>:8791/sse`.
+5. **Prompt-хуки:** Формирует `~/.claude/CHOIRBOY_HOOK.md` для автоматического вызова `choirboy__get_context` и соблюдения дисциплины Z.A.E.B.A.L.
+6. **Безопасный откат:**
+   ```bash
+   python connect-client.py --uninstall
+   ```
+
+---
+
+## 10. 🚀 Быстрый старт
 
 ### Установка зависимостей
 ```bash
@@ -232,7 +280,7 @@ pnpm install
 pnpm test
 ```
 
-### Подключение клиентской IDE к серверам
+### Подключение клиентской IDE к серверам (вручную)
 В настройках вашей IDE (например, Zed в `settings.json`):
 ```json
 {
@@ -251,7 +299,7 @@ pnpm test
 
 ---
 
-## 9. 📋 Инварианты модуля
+## 11. 📋 Инварианты модуля
 
 1. **Fail-Open для хуков:** сбой хука аудита или таймаут никогда не должен подвешивать сессию разработки.
 2. **Изоляция Runtime и Dev:** Hermes не имеет доступа к dev-эндпоинтам `:8791`; IDE клиента не имеет прямого доступа к закрытым сервисным портам платформы в обход шлюза.
