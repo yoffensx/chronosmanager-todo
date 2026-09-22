@@ -19,6 +19,7 @@ import {
 	SkillsStorage,
 	UpstreamManager,
 } from "@aegis/mcp-core";
+import { resolveWorkspaceRoot } from "@aegis/mcp-core";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { createChoirboyTool } from "./choirboy-tool.js";
 
@@ -30,7 +31,7 @@ const BASE_DATA_DIR =
 	process.env.MCP_GATEWAY_DATA_DIR ||
 	(process.env.AEGIS_DATA
 		? path.join(process.env.AEGIS_DATA, "hephaestus", "dev-gateway")
-		: path.resolve(process.cwd(), ".DATA-AEGIS", "hephaestus", "dev-gateway"));
+		: path.join(resolveWorkspaceRoot(__dirname), ".DATA-AEGIS", "hephaestus", "dev-gateway"));
 
 const SKILLS_DIR = path.join(BASE_DATA_DIR, "skills");
 const BUILTIN_SKILLS_DIR =

@@ -13,10 +13,15 @@ import { getRequestListener } from "@hono/node-server"
 import { Hono } from "hono"
 import { cors } from "hono/cors"
 import { hostControlTools, handleHostControlToolCall } from "@aegis/host-control"
+import { resolveWorkspaceRoot } from "@aegis/mcp-core"
+import { fileURLToPath } from "node:url"
 
 const PORT = Number(process.env.PORT || process.env.RUNTIME_GATEWAY_PORT || 8790)
 const HOST = process.env.HOST || "0.0.0.0"
-const DATA_DIR = process.env.AEGIS_DATA || process.env.ATHENA_DATA || path.join(process.cwd(), ".DATA-AEGIS")
+const DATA_DIR =
+	process.env.AEGIS_DATA ||
+	process.env.ATHENA_DATA ||
+	path.join(resolveWorkspaceRoot(path.dirname(fileURLToPath(import.meta.url))), ".DATA-AEGIS")
 const AUDIT_LOG = path.join(DATA_DIR, "mcp-gateway", "audit.log")
 
 const app = new Hono()
