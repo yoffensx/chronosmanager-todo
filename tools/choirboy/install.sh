@@ -44,7 +44,7 @@ KIMI_STOP_HOOK_SCRIPT="$PLUGIN_ROOT/hooks/kimi-artifact-stop.sh"
 ARTIFACT_GENERATOR="$PLUGIN_ROOT/scripts/artifact-generator.py"
 CODEX_CONTEXT_LIMIT="262144"
 KIMI_HOME="${KIMI_CODE_HOME:-$HOME/.kimi-code}"
-ALL_TARGETS="claude codex opencode hermes kimi gemini grok grokbot"
+ALL_TARGETS="claude codex opencode hermes kimi gemini antigravity grok grokbot"
 
 UNINSTALL=0
 LIST_ONLY=0
@@ -89,6 +89,7 @@ target_present() {
     hermes) command -v hermes >/dev/null 2>&1 || [ -d "$HOME/.hermes" ] ;;
     kimi)   command -v kimi   >/dev/null 2>&1 || [ -d "$KIMI_HOME" ] ;;
     gemini) command -v gemini >/dev/null 2>&1 || [ -d "$HOME/.gemini" ] ;;
+    antigravity) command -v antigravity >/dev/null 2>&1 || [ -d "$HOME/.gemini" ] ;;
     grok)   command -v grok   >/dev/null 2>&1 || [ -d "$HOME/.grok" ] ;;
     grokbot) command -v grokbot >/dev/null 2>&1 \
                || command -v grok-bot >/dev/null 2>&1 \
@@ -206,6 +207,7 @@ target_installed() {
     kimi)   kimi_hooks_current 2>/dev/null ;;
     gemini) grep -qF "$REGISTRATION_MARK" "$HOME/.gemini/GEMINI.md" 2>/dev/null \
               && grep -qF "$ARTIFACT_GENERATOR" "$HOME/.gemini/GEMINI.md" 2>/dev/null ;;
+    antigravity) python3 -c 'import json, sys, pathlib; p = pathlib.Path.home() / ".gemini/config/hooks.json"; sys.exit(0 if p.exists() and "choirboy-filter-guard" in json.loads(p.read_text("utf-8")) else 1)' 2>/dev/null ;;
     grok)   grep -qF "$REGISTRATION_MARK" "$HOME/.grok/AGENTS.md" 2>/dev/null \
               && grep -qF "$ARTIFACT_GENERATOR" "$HOME/.grok/AGENTS.md" 2>/dev/null ;;
     grokbot) [ "$(grokbot_workflow "$HOME/.grokbot/choirboy-context/SKILL.md" status 2>/dev/null || true)" = current ] ;;
@@ -223,6 +225,7 @@ target_managed_present() {
     hermes) grep -qF "$MARK" "$HOME/.hermes/config.yaml" 2>/dev/null ;;
     kimi) grep -qF "$MARK" "$KIMI_HOME/config.toml" 2>/dev/null ;;
     gemini) grep -qF "$MARK" "$HOME/.gemini/GEMINI.md" 2>/dev/null ;;
+    antigravity) grep -qF "choirboy" "$HOME/.gemini/config/hooks.json" 2>/dev/null ;;
     grok) grep -qF "$MARK" "$HOME/.grok/AGENTS.md" 2>/dev/null ;;
     grokbot) grep -qF "$MARK" "$HOME/.grokbot/choirboy-context/SKILL.md" 2>/dev/null ;;
     *) return 1 ;;
@@ -1044,6 +1047,51 @@ do_gemini() {
   do_instructions "$HOME/.gemini/GEMINI.md" html "gemini"
 }
 
+do_antigravity() {
+  local cfg="$HOME/.gemini/config/hooks.json"
+  local py_hook="$PLUGIN_ROOT/adapters/antigravity/choirboy_hook.py"
+  mkdir -p "$(dirname "$cfg")"
+  python3 - "$cfg" "$UNINSTALL" "$py_hook" <<'PY'
+import json, os, sys
+from pathlib import Path
+
+cfg_path = Path(sys.argv[1])
+uninstall = sys.argv[2] == "1"
+hook_py = sys.argv[3].replace("\\", "/")
+
+data = {}
+if cfg_path.exists():
+    try:
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+    except Exception:
+        data = {}
+
+if uninstall:
+    if "choirboy-filter-guard" in data:
+        del data["choirboy-filter-guard"]
+        cfg_path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        print("  choirboy-filter-guard removed from Antigravity hooks")
+    else:
+        print("  choirboy-filter-guard was not registered")
+else:
+    cmd_base = f"python -X utf8 {hook_py}"
+    data["choirboy-filter-guard"] = {
+        "PreInvocation": [
+            {"type": "command", "command": f"{cmd_base} --event PreInvocation", "timeout": 15}
+        ],
+        "Stop": [
+            {"type": "command", "command": f"{cmd_base} --event Stop", "timeout": 15}
+        ],
+        "PostInvocation": [
+            {"type": "command", "command": f"{cmd_base} --event PostInvocation", "timeout": 15}
+        ]
+    }
+    cfg_path.parent.mkdir(parents=True, exist_ok=True)
+    cfg_path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    print("  choirboy-filter-guard installed into Antigravity hooks")
+PY
+}
+
 do_grok() {
   do_instructions "$HOME/.grok/AGENTS.md" html "grok"
 }
@@ -1161,6 +1209,7 @@ if [ "$LIST_ONLY" = 1 ]; then
       hermes) loc="$HOME/.hermes/config.yaml" ;;
       kimi)   loc="$KIMI_HOME/config.toml" ;;
       gemini) loc="$HOME/.gemini/GEMINI.md" ;;
+      antigravity) loc="$HOME/.gemini/config/hooks.json" ;;
       grok)   loc="$HOME/.grok/AGENTS.md" ;;
       grokbot) loc="$HOME/.grokbot/choirboy-context/SKILL.md" ;;
     esac
@@ -1186,7 +1235,7 @@ fi
 
 for t in $TARGETS; do
   case "$t" in
-    claude|codex|opencode|hermes|kimi|gemini|grok|grokbot) "do_$t" ;;
+    claude|codex|opencode|hermes|kimi|gemini|antigravity|grok|grokbot) "do_$t" ;;
     *) die "unknown target: $t (known: $(echo "$ALL_TARGETS" | tr ' ' ','))" ;;
   esac
 done

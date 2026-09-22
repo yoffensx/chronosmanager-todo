@@ -13,6 +13,30 @@
 			"args": ["${CHRONOS_PATH}"],
 			"description": "Chronosmanager — SSOT управление задачами, канбан-досками и спринтами платформы",
 			"category": "general",
+			"enabled": false
+		},
+		"code-quality": {
+			"transport": "stdio",
+			"command": "uv",
+			"args": [
+				"run",
+				"--with",
+				"mcp<2",
+				"--with",
+				"radon",
+				"--with",
+				"bandit",
+				"--with",
+				"ruff",
+				"--with",
+				"mypy",
+				"python",
+				"d:/git/aegis-platform/ops-meta/tools/code-quality-mcp/server.py",
+				"--profile",
+				"all"
+			],
+			"description": "Code Quality — Radon CC/MI, Bandit SAST, Wily hotspots, Semgrep, Ruff, MyPy, Cargo Clippy/audit, Biome, depcruise",
+			"category": "development",
 			"enabled": true
 		},
 		"docker-ops": {
@@ -21,7 +45,7 @@
 			"args": ["-y", "@modelcontextprotocol/server-docker"],
 			"description": "Docker Ops — инспекция контейнеров (ps), чтение логов (logs), перезапуск сервисов платформы",
 			"category": "development",
-			"enabled": false
+			"enabled": true
 		},
 		"postgres-ops": {
 			"transport": "stdio",
@@ -29,7 +53,7 @@
 			"args": [
 				"-y",
 				"@modelcontextprotocol/server-postgres",
-				"${DATABASE_URL:-postgresql://postgres:postgres@localhost:5432/aegis}"
+				"postgresql://postgres:postgres@localhost:5432/aegis"
 			],
 			"description": "PostgreSQL Ops — инспекция схем, выполнение запросов и запуск EXPLAIN ANALYZE для оптимизации",
 			"category": "development",
@@ -41,7 +65,7 @@
 			"args": ["lsp"],
 			"description": "ast-grep — AST-структурный поиск и рефакторинг кода на Python, Rust, Go и TypeScript",
 			"category": "development",
-			"enabled": false
+			"enabled": true
 		},
 		"context7": {
 			"transport": "stdio",
@@ -49,7 +73,7 @@
 			"args": ["-y", "@upstash/context7-mcp"],
 			"description": "Context7 — актуальная техническая документация и примеры библиотек",
 			"category": "development",
-			"enabled": false
+			"enabled": true
 		},
 		"web-fetch": {
 			"transport": "stdio",
@@ -57,7 +81,7 @@
 			"args": ["-y", "@modelcontextprotocol/server-fetch"],
 			"description": "Web Fetch — скачивание веб-страниц по URL и конвертация в чистый Markdown",
 			"category": "development",
-			"enabled": false
+			"enabled": true
 		},
 		"gbrain": {
 			"transport": "stdio",
@@ -65,7 +89,7 @@
 			"args": ["serve", "--surface", "verbs"],
 			"description": "GBrain — долговременная память агента, граф сущностей и договорённостей (Memory Verbs v1)",
 			"category": "general",
-			"enabled": true
+			"enabled": false
 		},
 		"diff-review": {
 			"transport": "stdio",

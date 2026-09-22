@@ -5,7 +5,7 @@
 	"description": "Hephaestus Tools — Единая кузница инструментов, Dev/Prod MCP шлюзов, хостового контроля и протоколов дисциплины (Z.A.E.B.A.L.)",
 	"type": "module",
 	"scripts": {
-		"test": "pnpm tsx --test tests/smoke.test.ts tests/choirboy.test.ts tests/choirboy-gateway.test.ts tests/client-setup.test.ts && pnpm --filter @aegis/mcp-core test && python -X utf8 tools/zaebal/tests/test_antigravity_adapter.py",
+		"test": "pnpm tsx --test tests/smoke.test.ts tests/choirboy.test.ts tests/choirboy-gateway.test.ts tests/client-setup.test.ts && pnpm --filter @aegis/mcp-core test && python -X utf8 tools/zaebal/tests/test_antigravity_adapter.py && python -X utf8 tools/choirboy/tests/test_antigravity_hook.py",
 		"typecheck": "pnpm -r run typecheck",
 		"start:runtime": "pnpm --filter @aegis/runtime-gateway start",
 		"start:dev": "pnpm --filter @aegis/dev-gateway start",

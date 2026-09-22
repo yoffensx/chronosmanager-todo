@@ -41,7 +41,13 @@
    * Динамический поиск схемы конкретного инструмента по ключевому слову (например: `adb`, `docker`, `loki`, `ast-grep`, `postgres`, `qdrant`).
 3. **`gateway__call_tool(tool, arguments)`**  
    * Вызов любого инструмента из {{UPSTREAM_TOTAL}} настроенных upstream-серверов платформы (включено: {{UPSTREAM_ENABLED}}) через единый прокси.
-4. **Встроенные скиллы (`builtin-skills`, всего {{SKILL_COUNT}}):**
+   * Перед вызовом всегда искать инструмент через `gateway__search_tools`; при пустом результате искать по фамилии сервера (`code-quality`, `diff-review`, `ast-grep`, `docker`, `web-fetch`, `shodan`, `crawl4ai`), а не только по действию.
+4. **🛡️ Аудит качества кода (`code-quality-mcp` из `ops-meta/tools/code-quality-mcp`) — ОБЯЗАТЕЛЬНО применять для задач аудита, линта и уязвимостей:**
+   * Доступен через шлюз как upstream `code-quality` (полный профиль `all`) и `diff-review` (профиль git-diff).
+   * Инструменты (канонические имена `code-quality__*`): `radon_complexity` (Cyclomatic CC, порог 20), `radon_maintainability` (MI), `radon_raw_metrics`, `bandit_security_scan` (SAST), `wily_rank`/`wily_report`/`wily_build` (hotspots по git churn), `semgrep_scan`, `ruff_check`/`ruff_format`, `mypy_check`, `cargo_clippy`/`cargo_check`/`cargo_audit`, `biome_check`/`biome_lint`, `dependency_cruiser_check`, `diff_review`.
+   * Поиск в шлюзе: `gateway__search_tools("code-quality")` или `gateway__search_tools("diff")`.
+   * Для god-файлов применять `radon_complexity` + `radon_maintainability`; для диффов перед фиксацией — `diff_review` по каждому грязному репозиторию.
+5. **Встроенные скиллы (`builtin-skills`, всего {{SKILL_COUNT}}):**
    * Регламенты задач запрашиваются по именам: `android-farm-ops`, `ast-refactoring`, `chronos-ops`, `deep-research`, `docker-troubleshooting`, `loki-troubleshooting`, `prompt-optimizer`, `python-development`, `queue-monitoring`, `react-performance`, `reconnaissance`, `rust-development`, `server-hotfix`, `system-design-adr`, `vector-rag-inspection`.
 
 ---
