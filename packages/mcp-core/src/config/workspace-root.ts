@@ -15,27 +15,34 @@ import path from "node:path";
  * исходников репозитория.
  */
 export function resolveWorkspaceRoot(startDir: string): string {
-  const envAliases = [process.env.AEGIS_ROOT, process.env.AEGIS_PLATFORM_DIR, process.env.PLATFORM_ROOT];
-  for (const alias of envAliases) {
-    if (alias && fs.existsSync(alias)) return path.resolve(alias);
-  }
+	const envAliases = [
+		process.env.AEGIS_ROOT,
+		process.env.AEGIS_PLATFORM_DIR,
+		process.env.PLATFORM_ROOT,
+	];
+	for (const alias of envAliases) {
+		if (alias && fs.existsSync(alias)) return path.resolve(alias);
+	}
 
-  let curr = path.resolve(startDir);
-  for (let i = 0; i < 16; i++) {
-    if (fs.existsSync(path.join(curr, "sybil-recon")) || fs.existsSync(path.join(curr, "ops-meta"))) {
-      return curr;
-    }
-    const parent = path.dirname(curr);
-    if (parent === curr) break;
-    curr = parent;
-  }
+	let curr = path.resolve(startDir);
+	for (let i = 0; i < 16; i++) {
+		if (
+			fs.existsSync(path.join(curr, "sybil-recon")) ||
+			fs.existsSync(path.join(curr, "ops-meta"))
+		) {
+			return curr;
+		}
+		const parent = path.dirname(curr);
+		if (parent === curr) break;
+		curr = parent;
+	}
 
-  curr = path.resolve(startDir);
-  for (let i = 0; i < 16; i++) {
-    if (fs.existsSync(path.join(curr, ".git"))) return path.dirname(curr);
-    const parent = path.dirname(curr);
-    if (parent === curr) break;
-    curr = parent;
-  }
-  return curr;
+	curr = path.resolve(startDir);
+	for (let i = 0; i < 16; i++) {
+		if (fs.existsSync(path.join(curr, ".git"))) return path.dirname(curr);
+		const parent = path.dirname(curr);
+		if (parent === curr) break;
+		curr = parent;
+	}
+	return curr;
 }
