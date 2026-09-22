@@ -31,7 +31,7 @@
 				"--with",
 				"mypy",
 				"python",
-				"d:/git/aegis-platform/ops-meta/tools/code-quality-mcp/server.py",
+				"${PLATFORM_ROOT}/ops-meta/tools/code-quality-mcp/server.py",
 				"--profile",
 				"all"
 			],
@@ -53,7 +53,7 @@
 			"args": [
 				"-y",
 				"@modelcontextprotocol/server-postgres",
-				"postgresql://postgres:postgres@localhost:5432/aegis"
+				"${POSTGRES_DSN:-postgresql://postgres:postgres@localhost:5432/aegis}"
 			],
 			"description": "PostgreSQL Ops — инспекция схем, выполнение запросов и запуск EXPLAIN ANALYZE для оптимизации",
 			"category": "development",
@@ -85,7 +85,7 @@
 		},
 		"gbrain": {
 			"transport": "stdio",
-			"command": "C:/Users/yoffens1/.bun/bin/gbrain.exe",
+			"command": "${GBRAIN_BIN:-gbrain}",
 			"args": ["serve", "--surface", "verbs"],
 			"description": "GBrain — долговременная память агента, граф сущностей и договорённостей (Memory Verbs v1)",
 			"category": "general",
@@ -99,7 +99,7 @@
 				"--with",
 				"mcp<2",
 				"python",
-				"d:/git/aegis-platform/ops-meta/tools/code-quality-mcp/server.py",
+				"${PLATFORM_ROOT}/ops-meta/tools/code-quality-mcp/server.py",
 				"--profile",
 				"diff-review"
 			],
@@ -115,7 +115,7 @@
 				"--with",
 				"mcp<2",
 				"python",
-				"d:/git/aegis-platform/ops-meta/tools/shodan-mcp/server.py"
+				"${PLATFORM_ROOT}/ops-meta/tools/shodan-mcp/server.py"
 			],
 			"description": "Shodan — внешняя разведка, поиск хостов, открытых портов, баннеров и CVE",
 			"category": "recon",
@@ -129,7 +129,7 @@
 				"--with",
 				"mcp<2",
 				"python",
-				"d:/git/aegis-platform/ops-meta/tools/crawl4ai-mcp/server.py"
+				"${PLATFORM_ROOT}/ops-meta/tools/crawl4ai-mcp/server.py"
 			],
 			"description": "Crawl4ai — извлечение контента веб-страниц и конвертация в чистый Markdown для RAG",
 			"category": "recon",

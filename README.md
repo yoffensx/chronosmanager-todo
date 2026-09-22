@@ -254,7 +254,7 @@ irm http://<SERVER_IP>:8791/setup.py | python -
 irm http://<SERVER_IP>:8791/setup.py | python - --full
 ```
 
-Скрипт [`tools/client-setup/connect-client.py`](file:///d:/git/aegis-platform/hephaestus-tools/tools/client-setup/connect-client.py):
+Скрипт [`tools/client-setup/connect-client.py`](tools/client-setup/connect-client.py):
 1. **Проверка доступности:** Проверяет связь с сервером `http://<SERVER_IP>:8791/health`.
 2. **Провижининг dev-стека (при `--full`):** Проверяет и устанавливает `git`, `uv`, `pnpm`/`node`.
 3. **Клиентский CLI `aegis`:** Устанавливает утилиту управления сервером в `~/.local/bin/aegis` (`aegis.cmd` на Windows), настраивает `~/.aegis/client.json`.
@@ -296,6 +296,23 @@ pnpm test
   }
 }
 ```
+
+### Переносимость: конфигурация окружения (env-контракт)
+Конфиги upstream-серверов (`servers.*.json`) **не содержат абсолютных путей** — только плейсхолдеры
+(`${PLATFORM_ROOT}`, `${CHRONOS_PATH}`, `${DATA_ROOT}`, `${VAR:-default}`), которые резолвятся при
+коннекте. Платформа не привязана ни к диску, ни к ОС, ни к домашней раскладке пользователя.
+Переменные окружения (приоритет — явная настройка):
+
+| Переменная | Назначение | Если не задана |
+| :--- | :--- | :--- |
+| `AEGIS_ROOT` (алиасы: `AEGIS_PLATFORM_DIR`, `PLATFORM_ROOT`) | Корень aegis-workspace | Автодетект по маркерам `sybil-recon`/`ops-meta` вверх по дереву, затем `process.cwd()` + `console.warn` |
+| `CHRONOS_PATH` | Точка входа MCP chronosmanager (`dist/index.js`) | Кандидаты: рядом с workspace → внутри workspace → сабмодуль → prod `/opt/...`; при промахе — фолбэк + `console.warn` |
+| `AEGIS_DATA` | Корень runtime-данных (логи аудита, стейт) | `<AEGIS_ROOT>/.DATA-AEGIS` |
+| `POSTGRES_DSN` | DSN для upstream `postgres-ops` | Dev-дефолт из конфига |
+| `GBRAIN_BIN` | Бинарь gbrain | `gbrain` из PATH |
+
+Деплой боевого контура — только через `ops-meta` (compose): там все пути канонические и задаются
+окружением контейнера; локальный dev-старт — `pnpm install && pnpm start:dev` из клона workspace.
 
 ---
 
