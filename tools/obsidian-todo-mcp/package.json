@@ -1,0 +1,29 @@
+{
+	"name": "@aegis/obsidian-todo-mcp",
+	"version": "1.0.0",
+	"description": "MCP server for Obsidian-based task management — full replacement for chronosmanager",
+	"type": "module",
+	"bin": {
+		"obsidian-todo-mcp": "./dist/server.js"
+	},
+	"main": "./dist/server.js",
+	"scripts": {
+		"build": "tsc",
+		"dev": "tsc --watch",
+		"start": "node dist/server.js",
+		"typecheck": "tsc --noEmit"
+	},
+	"dependencies": {
+		"@modelcontextprotocol/sdk": "^1.0.0",
+		"gray-matter": "^4.0.3",
+		"yaml": "^2.6.0",
+		"zod": "^3.23.8"
+	},
+	"devDependencies": {
+		"@types/node": "^22.0.0",
+		"typescript": "^5.6.0"
+	},
+	"engines": {
+		"node": ">=20"
+	}
+}

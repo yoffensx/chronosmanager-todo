@@ -13,19 +13,39 @@
 
 1. **Язык общения:**
    - Все ответы, комментарии, анализ и коммуникация с пользователем ведутся **строго на русском языке**.
-2. **Маркер завершения ответа:**
+2. **Маркер завершения ответа (Инвариант «Нет Done — нет ✅»):**
    - Любой финальный ответ агента в самом конце **ОБЯЗАТЕЛЬНО заканчивается символом `✅`**.
+   - **КРИТИЧЕСКИЙ ИНВАРИАНТ («Нет Done — нет ✅»):** Если в рамках сессии или задачи вносились изменения в код, конфигурации или файлы, агенту **СТРОГО ЗАПРЕЩЕНО** завершать диалог символом `✅`, пока активная задача не переведена в `Done` через `obsidian-todo__finalize_task(id, summary)` или `obsidian-todo__update_task(id, column="Done", completed_at=...)`. Ответ с изменениями без закрытия задачи считается невалидным нарушением протокола.
 3. **Обязательное планирование (PLAN):**
    - **Before starting work, make a PLAN!**
    - Перед написанием кода или внесением правок агент обязан сформировать и показать пошаговый план решения.
-4. **Управление задачами в Chronosmanager (Жизненный цикл To Do → Doing → Done):**
-   - **Chronosmanager — единственный источник правды по задачам платформы.**
+4. **Управление задачами в Obsidian Todo MCP (Жизненный цикл To Do → Doing → Done):**
+   - **Obsidian Vault (`D:\STORAGEKIR\Projects`) через `obsidian-todo-mcp` — главный и единственный источник правды по задачам платформы.**
+   - Шаблон новой задачи: `D:\STORAGEKIR\Projects\_template.md`.
+   - Полный регламент ведения задач: `D:\STORAGEKIR\Projects\_RULES.md`.
+   - Каждая задача хранится как отдельный Markdown-файл: `D:\STORAGEKIR\Projects\<Project>\<Column>\<TaskTitle>.md`.
+   - Для полной обратной совместимости `obsidian-todo-mcp` поддерживает все алиасы и параметры Chronosmanager (`boardId`, `columnId`, `completedAt`).
    - **Любая задача обязана проходить полный цикл:**
-     * **1. To Do (Создание):** Создать задачу через `chronosmanager__create_task(boardId, columnId=<To Do ID>, title, description, priority)`.
-     * **2. In Progress / Doing (Взятие в работу):** Перенести задачу в колонку выполнения через `chronosmanager__update_task(id, columnId=<In Progress ID>)`.
-     * **3. Подзадачи (Subtasks):** Декомпозировать на подзадачи через `chronosmanager__create_subtask` и по мере завершения помечать `chronosmanager__update_subtask(id, done=true)`.
-     * **4. Done (Завершение):** По окончании работы ОБЯЗАТЕЛЬНО перенести в `Done` через `chronosmanager__update_task(id, columnId=<Done ID>, completedAt=<ISO 8601 timestamp>)`.
-     * Поле `completedAt` обязательно должно содержать реальную ISO-дату завершения (например, `"2026-09-14T22:55:00.000Z"`).
+     * **0. Discovery (Сбор контекста проекта):** Перед началом работы вызвать `obsidian-todo__get_project_overview(project=<Project Name>, limit_done=5)` и `git log -n 5 --oneline`, чтобы мгновенно узнать, что уже сделано, что в процессе и какие задачи самые горящие. Для поиска прошлых решений использовать `obsidian-todo__search_tasks(query="...")`.
+     * **1. To Do (Создание):** Создать задачу через `obsidian-todo__create_task(project=<Project Name>, column="To Do", title, description, priority)`.
+     * **2. In Progress / Doing (Взятие в работу):** Перенести задачу в колонку выполнения через `obsidian-todo__update_task(id, column="In Progress")`.
+     * **3. Подзадачи (Subtasks):** Декомпозировать на подзадачи через `obsidian-todo__create_subtask(taskId, title)` и по мере завершения помечать `obsidian-todo__update_subtask(id, done=true)`.
+     * **4. Done (Атомарное завершение):** По окончании работы ОБЯЗАТЕЛЬНО вызвать макро-метод `obsidian-todo__finalize_task(id, summary="...")` (автоматически помечает все подзадачи выполненными, ставит `completed_at`, добавляет блок отчёта, переносит файл в `Done/` и синхронизирует канбан) либо вручную через `obsidian-todo__update_task(id, column="Done", completed_at=<ISO 8601 timestamp>)`.
+     * **5. Аудит зависших задач:** В начале сессии или перед коммитом агент может запустить `obsidian-todo__audit_tasks(project)` для проверки наличия незавершённых задач в `In Progress`.
+     * **Git Pre-Commit Hook:** Во всех репозиториях активен хук (`ops-meta/scripts/audit_tasks.py --pre-commit`), предупреждающий об открытых задачах при коммитах.
+5. **Обязательный чеклист выполнения задач (Execution Checklist Invariant):**
+   - **Формирование чеклиста:** В начале работы над любой задачей агент обязан составить чеклист из конкретных шагов (или извлечь подзадачи из карточки Obsidian).
+   - **Отображение в ответах:** В каждом промежуточном отчёте и в финальном ответе агент **ОБЯЗАН** выводить стандартизированный визуальный блок чекбоксов:
+     ```markdown
+     ### 📋 Чеклист выполнения задачи:
+     - [x] Шаг 1: Контекст и карточка задачи в Obsidian (`[task: <id>]`)
+     - [x] Шаг 2: Реализация логики / изменений
+     - [x] Шаг 3: Проверка тестов и гейтов (`make check` / pytest / cargo test / pnpm test)
+     - [x] Шаг 4: Закрытие задачи в Done (`obsidian-todo__finalize_task` / `[closes: <id>]`)
+     - [x] Шаг 5: Проверка инвариантов зонтика Aegis
+     ```
+   - **Запрет `✅` без чеклиста:** Если в финальном ответе отсутствует данный чеклист или хоть один пункт остался неотмеченным `[ ]` — работа считается незавершённой, ставить маркер `✅` **СТРОГО ЗАПРЕЩЕНО**.
+   - **Слэш-команды OpenCode:** Для мгновенного аудита чеклиста в OpenCode доступна команда `/checklist`, а для финализации и закрытия задачи — команда `/done`.
 
 ---
 
@@ -36,7 +56,7 @@
 
 1. **`gateway__get_context(cwd)`**  
    * Вызывается в начале работы в репозитории.
-   * Возвращает имя проекта, стек (Rust/Python/TypeScript), целевую доску Chronosmanager, ограничения и рекомендуемые скиллы.
+   * Возвращает имя проекта, стек (Rust/Python/TypeScript), целевой проект Obsidian Todo (`D:\STORAGEKIR\Projects`), ограничения и рекомендуемые скиллы.
 2. **`gateway__search_tools(query, category)`**  
    * Динамический поиск схемы конкретного инструмента по ключевому слову (например: `adb`, `docker`, `loki`, `ast-grep`, `postgres`, `qdrant`).
 3. **`gateway__call_tool(tool, arguments)`**  
@@ -106,17 +126,19 @@
 
 ---
 
-## 4. Карта досок Chronosmanager для автомаршрутизации задач
+## 4. Карта проектов в Obsidian Vault (`D:\STORAGEKIR\Projects`) для автомаршрутизации задач
 
-| Репозиторий / Модуль | Имя доски в Chronosmanager | Профиль ответственности |
+| Репозиторий / Модуль | Папка проекта в Obsidian | Профиль ответственности / Подмодули |
 | :--- | :--- | :--- |
-| `aegis-platform` | `aegis-platform` | Общеплатформенные, межмодульные и архитектурные задачи |
-| `argus-bot` | `argus-bot` | Фреймворк ботов, control plane, mirage, android-farm, OCR, сценарии |
-| `athena-brain` | `athena-brain` | Hermes-оркестрация, control-api, LLM-шлюз, vault-sync, входы |
-| `sybil-recon` | `sybil-recon` | Разведка: surface-recon (ASM/CVE), totalen-seeker (OSINT), zeroday-seeker |
-| `behemoth-pentest` | `behemoth-pentest` | Offensive-арсенал, эксплойты, брутфорс, killchain |
-| `netfp` | `netfp` | Egress control plane, netns-пулы, stealth netstack, ротация |
-| `ops-meta` | `ops-meta` | Деплой, compose-манифесты, бэкапы, bootstrap, CLI/TUI `aegis` |
-| `chronosmanager` | `Chronosmanager` | Канбан-система и трекер задач платформы |
+| `aegis-platform` | `Projects/aegis-platform` | Общеплатформенные, межмодульные и архитектурные задачи, ops |
+| `argus-bot` | `Projects/argus-bot` | Фреймворк ботов, control plane, сценарии. **Подмодули:** `[android-farm]`, `[identity]`, `[ocr-captcha]` |
+| `athena-brain` | `Projects/athena-brain` | Hermes-оркестрация, control-api, LLM-шлюз. **Подмодули:** `[hermes]`, `[llm-gateway]`, `[bitwarden]` |
+| `sybil-recon` | `Projects/sybil-recon` | Разведка: surface-recon (ASM/CVE), totalen-seeker (OSINT), zeroday-seeker. **Подмодули:** `[surface-recon]`, `[totalen]`, `[zeroday-seeker]` |
+| `behemoth-pentest` | `Projects/behemoth-pentest` | Offensive-арсенал, эксплойты, брутфорс, killchain |
+| `mirage-spoofing-system` | `Projects/mirage-spoofing-system` | Антидетект, рантайм спуфинга, proteus daemon `:8000` |
+| `netfp` | `Projects/netfp` | Egress control plane, netns-пулы, stealth netstack, ротация |
+| `ops-meta` | `Projects/ops-meta` | Деплой, compose-манифесты, бэкапы, bootstrap, CLI/TUI `aegis`, `hephaestus-tools` |
+| `metis-notes-keeper` | `Projects/metis-notes-keeper` | Standalone-система локальных заметок и интервального повторения |
+| `patched-chromium` | `Projects/patched-chromium` | Нативный патченный Chromium (C++ / gn / ninja) |
 
-> Легаси-доски (`naservachok-platform`, `behemoth-attack-system`, `surface-recon-system`, `totalen-seeker`, `argus-bot-system` и др.) — архив; новые задачи туда **не создавать**.
+> Папка `Projects/0ARCHIVE` содержит архивированные проекты; новые задачи туда **не создавать**.

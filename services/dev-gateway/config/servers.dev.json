@@ -15,6 +15,16 @@
 			"category": "general",
 			"enabled": false
 		},
+		"obsidian-todo": {
+			"transport": "stdio",
+			"command": "node",
+			"args": [
+				"d:/git/aegis-platform/hephaestus-tools/tools/obsidian-todo-mcp/dist/server.js"
+			],
+			"description": "Obsidian Todo MCP — управление задачами и проектами в Obsidian Vault D:/STORAGEKIR/Projects",
+			"category": "general",
+			"enabled": true
+		},
 		"code-quality": {
 			"transport": "stdio",
 			"command": "uv",
