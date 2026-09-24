@@ -107,7 +107,7 @@ const TOOLS: Tool[] = [
 	{
 		name: "create_task",
 		description:
-			"Create a new task in a project column. Automatically resolves submodules (hermes, android-farm, etc.) and CWD to the proper Obsidian Vault project folder.",
+			"Create a new task in a project column. 🛑 ИНВАРИАНТ НЕДЕЛИМОСТИ: Категорически запрещено создавать отдельные задачи под фазы плана ('Фаза 1...', 'Фаза 2...'). 1 фича = 1 карточка! Для шагов плана используй create_subtask(taskId, title). Automatically resolves submodules and CWD to the proper Obsidian Vault project folder.",
 		inputSchema: {
 			type: "object",
 			required: ["title"],

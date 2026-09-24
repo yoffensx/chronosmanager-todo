@@ -344,6 +344,21 @@ export class VaultFS {
 		const { project, autoPrefix } = resolved;
 		const cleanTitle = formatTaskTitle(params.title, autoPrefix);
 
+		// Проверка Инварианта неделимости задачи (Anti-Splitting Invariant)
+		if (!params.force) {
+			const phasePattern = /^(\[.*?\]\s*)?(фаза\s*\d+|phase\s*\d+|шаг\s*\d+|step\s*\d+)/i;
+			if (phasePattern.test(params.title) || phasePattern.test(cleanTitle)) {
+				throw new Error(
+					`🛑 ОШИБКА ИНВАРИАНТА НЕДЕЛИМОСТИ ЗАДАЧИ (_RULES.md):\n` +
+					`Запрещено создавать отдельный task-файл под фазу или шаг плана ('${params.title}')!\n` +
+					`1 фича / эпик = СТРОГО 1 карточка в Obsidian Vault.\n` +
+					`Все фазы и этапы оформляются заголовками H3 ('### Фаза X: ...') внутри секции '## Чеклист реализации' единой карточки,\n` +
+					`а подзадачи регистрируются через create_subtask(taskId, title) с отметкой через update_subtask.\n` +
+					`Если создание задачи с таким названием действительно необходимо, передайте force: true.`
+				);
+			}
+		}
+
 		// Check deduplication against active tasks
 		const config = await this.loadConfig();
 		if (!params.force && config.deduplication?.enabled !== false) {
