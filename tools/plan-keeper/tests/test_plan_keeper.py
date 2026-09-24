@@ -357,7 +357,9 @@ class TestInstaller(unittest.TestCase, ZCodeConfigTestMixin):
             self.assertTrue(
                 Path(
                     os.path.expandvars(
-                        (shim.parent / "python.path").read_text(encoding="utf-8").strip()
+                        (shim.parent / "python.path")
+                        .read_text(encoding="utf-8")
+                        .strip()
                     )
                 ).is_file()
             )
@@ -504,6 +506,8 @@ class TestInstaller(unittest.TestCase, ZCodeConfigTestMixin):
             self.assertEqual(len(commands), 1)  # легаси-запись заменена, дублей нет
             self.assertIn(installer.SHIM_MARKER, commands[0]["command"])
             self.assertIn("--client antigravity", commands[0]["command"])
+            # спавнер Antigravity ре-экранирует кавычки: хук с `"cmd.exe"` не запускается
+            self.assertNotIn('"', commands[0]["command"])
             installer.remove_client("antigravity", dry=False)
             data = json.loads(config.read_text(encoding="utf-8"))
             self.assertNotIn("plan-keeper", data)

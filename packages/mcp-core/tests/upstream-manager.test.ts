@@ -360,9 +360,10 @@ describe("UpstreamManager", () => {
         assert.equal(summary.general.connectedServers, 1);
         // general: alpha__echo + gateway__get_context, gateway__search_tools, gateway__call_tool
         assert.equal(summary.general.toolCount, 4);
-        // development: gateway__prompt_enhance, gateway__code_skeleton, gateway__adr_create, gateway__sync_rules
+        // development: gateway__prompt_enhance, gateway__code_skeleton, gateway__adr_create,
+        // gateway__sync_rules, gateway__project_init
         assert.equal(summary.development.serverCount, 0);
-        assert.equal(summary.development.toolCount, 4);
+        assert.equal(summary.development.toolCount, 5);
         assert.equal(summary.process.serverCount, 1);
         assert.equal(summary.process.connectedServers, 1);
         assert.equal(summary.process.toolCount, 1);
@@ -672,9 +673,9 @@ describe("UpstreamManager", () => {
 
         assert.deepEqual(env.mgr.closedClients.sort(), ["alpha", "gamma"]);
         assert.equal(connsOf(env.mgr).size, 0);
-        assert.equal(cacheOf(env.mgr).size, 14, "в кэше остались только 7 internal × 2 ключа");
+        assert.equal(cacheOf(env.mgr).size, 16, "в кэше остались только 8 internal × 2 ключа");
         const remaining = env.mgr.listTools();
-        assert.equal(remaining.length, 7, "в листинге остались только internal (gateway__*)");
+        assert.equal(remaining.length, 8, "в листинге остались только internal (gateway__*)");
         assert.ok(remaining.every((t) => t.serverName === "mcp-gateway-internal"));
 
         // Повторный disconnectAll не падает (идемпотентность очистки).
@@ -775,8 +776,8 @@ describe("UpstreamManager", () => {
         assert.deepEqual(env.mgr.closedClients.sort(), ["alpha", "gamma"], "старые клиенты закрыты");
         assert.ok(env.mgr.getTool("alpha__echo"), "инструменты снова в кэше");
         assert.ok(env.mgr.getTool("prompt_enhance"), "internal не задублированы и на месте");
-        // 14 internal-ключей + alpha__echo + gamma__echo + общий alias echo = 17.
-        assert.equal(cacheOf(env.mgr).size, 17, "14 internal + 2 канонических + 1 общий alias");
+        // 16 internal-ключей + alpha__echo + gamma__echo + общий alias echo = 19.
+        assert.equal(cacheOf(env.mgr).size, 19, "16 internal + 2 канонических + 1 общий alias");
       } finally {
         await env.mgr.disconnectAll();
         cleanupEnv(env);

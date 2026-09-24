@@ -219,8 +219,11 @@ def _hook_invocation(
         returns:
             {"command": str, "args": [str, ...]} для process-типа (без shell) и
             {"command_line": str} для shell-типа. На Windows shim исполняется
-            через `cmd.exe /d /s /c` (классическая устойчивая форма с кавычками),
-            на POSIX — через `sh`.
+            через `cmd.exe /d /s /c`, на POSIX — через `sh`. command_line
+            содержит кавычки и пригоден только хостам, исполняющим строку
+            как есть; спавнер Antigravity ре-экранирует кавычки (токен
+            `"cmd.exe"` превращается в `\"cmd.exe\"` и не находится), поэтому
+            для него command_line собирает `_antigravity_command_line`.
     """
     hook_args = ["--hook", "--client", client, "--event", event]
     if platform.system() == "Windows":
@@ -249,6 +252,23 @@ def _hook_invocation(
         "args": ["-X", "utf8", str(cli), *hook_args],
         "command_line": f'python3 -X utf8 "{cli}" {" ".join(hook_args)}',
     }
+
+
+def _antigravity_command_line(invocation: dict[str, Any]) -> str | None:
+    """Собирает command_line хука для спавнера Antigravity без кавычек.
+
+    Контракт:
+        Спавнер Antigravity ре-экранирует кавычки в строке хука, поэтому
+        безопасная command_line не содержит ни одной кавычки, а токены —
+        ни одного пробела. Возвращает строку `<program> <args...>` либо None,
+        если безопасная сборка невозможна: вызывающий код обязан отказаться
+        от регистрации (fail-safe — хук с кавычками блокирует каждый вызов
+        инструмента).
+    """
+    tokens = [str(invocation["command"]), *[str(a) for a in invocation["args"]]]
+    if any((" " in t) or ("\t" in t) or ('"' in t) for t in tokens):
+        return None
+    return " ".join(tokens)
 
 
 def _plain_command_line(shim: Path | None, cli: Path) -> str:
@@ -452,14 +472,22 @@ def _install_antigravity(config: Path, shim: Path | None, cli: Path, dry: bool) 
         invariant:
             Группы других тулов (zaebal, choirboy) не затрагиваются; наша группа
             заменяется целиком (идемпотентность и миграция с легаси-пути).
+            command_line собирается без кавычек (`_antigravity_command_line`);
+            при невозможности безопасной сборки конфиг не изменяется.
     """
     data = _read_json(config)
     invocation = _hook_invocation("antigravity", "PreInvocation", shim, cli)
+    command_line = _antigravity_command_line(invocation)
+    if command_line is None:
+        return (
+            "ОШИБКА: путь shim/интерпретатора содержит пробел — безопасная "
+            "command_line для Antigravity невозможна, конфиг не изменён"
+        )
     data[ANTIGRAVITY_GROUP] = {
         "PreInvocation": [
             {
                 "type": "command",
-                "command": invocation["command_line"],
+                "command": command_line,
                 "timeout": 15,
             }
         ]

@@ -40,6 +40,10 @@ import {
   syncRulesToolDefinition,
   executeSyncRulesTool,
 } from "../../domain/tools/builtin/sync-rules.js";
+import {
+  projectInitToolDefinition,
+  executeProjectInit,
+} from "../../domain/tools/builtin/project-init/index.js";
 
 /** Минимальная поверхность менеджера, нужная прокси-инструментам. */
 export interface GatewayFacade {
@@ -55,6 +59,7 @@ const INTERNAL_TOOLS: readonly ToolDefinition[] = [
   codeSkeletonToolDefinition,
   adrCreateToolDefinition,
   syncRulesToolDefinition,
+  projectInitToolDefinition,
 ];
 
 export type CustomToolHandler = (
@@ -129,6 +134,8 @@ export class InternalToolRegistry {
         result = executeAdrCreate(args);
       } else if (tool.originalName === "sync_rules") {
         result = executeSyncRulesTool(args);
+      } else if (tool.originalName === "project_init") {
+        result = executeProjectInit(args);
       } else {
         throw new Error(`Unknown internal tool: ${tool.originalName}`);
       }

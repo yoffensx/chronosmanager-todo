@@ -98,14 +98,14 @@ describe("InternalToolRegistry — реестр", () => {
       assert.equal(cache.get(tool.originalName), cache.get(tool.name), "оба ключа указывают на одно определение");
     }
 
-    assert.equal(cache.size, 14, "7 инструментов × 2 ключа (name + originalName)");
-    assert.equal(definitions.length, 7, "определений — 7 (по одному на инструмент)");
+    assert.equal(cache.size, 16, "8 инструментов × 2 ключа (name + originalName)");
+    assert.equal(definitions.length, 8, "определений — 8 (по одному на инструмент)");
     assert.deepEqual(
       definitions
         .filter((t) => t.name.startsWith("gateway__"))
         .map((t) => t.originalName)
         .sort(),
-      ["adr_create", "call_tool", "code_skeleton", "get_context", "prompt_enhance", "search_tools", "sync_rules"]
+      ["adr_create", "call_tool", "code_skeleton", "get_context", "project_init", "prompt_enhance", "search_tools", "sync_rules"]
     );
   });
 
