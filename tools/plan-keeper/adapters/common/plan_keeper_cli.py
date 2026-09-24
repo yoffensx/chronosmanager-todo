@@ -41,11 +41,15 @@ for _dir in (_TOOL_ROOT / "core", _TOOL_ROOT / "adapters" / "common"):
 from formats import (
     antigravity_payload,
     claude_hook_payload,
+    drift_warning_block,
     kimi_payload,
+    session_state_block,
     sticky_banner,
 )
 from plan_detector import infer_project_from_path
 
+import journal
+import session_state
 from vault import (
     load_active_task,
     load_project_routes,
@@ -57,6 +61,9 @@ from vault import (
 CLAUDE_STYLE_CLIENTS = ("zcode", "claude", "codex")
 
 KNOWN_CLIENTS = ("zcode", "claude", "codex", "antigravity", "kimi")
+
+# Порог правок, после которого Stop-хук ставит напоминание об обновлении карточки.
+NUDGE_EDIT_THRESHOLD = 6
 
 
 def read_stdin_payload() -> dict[str, Any]:
@@ -140,16 +147,86 @@ def run_hook(
         hint = cwd_hint or (
             str(payload.get("cwd")) if payload.get("cwd") else os.getcwd()
         )
-        banner = build_banner(vault, project, hint, explicit_vault)
+        projects_dir = vault or resolve_projects_dir(explicit_vault)
+        routes = load_project_routes(projects_dir) if projects_dir else {}
+        if not project and hint:
+            project = infer_project_from_path(hint, routes)
+
         if client == "antigravity":
-            return json.dumps(antigravity_payload(banner), ensure_ascii=False)
+            task = load_active_task(projects_dir, project) if projects_dir else None
+            return json.dumps(
+                antigravity_payload(sticky_banner(task)), ensure_ascii=False
+            )
         if client == "kimi":
-            return kimi_payload(banner)
+            task = load_active_task(projects_dir, project) if projects_dir else None
+            return kimi_payload(sticky_banner(task))
+
         if client in CLAUDE_STYLE_CLIENTS:
-            hook_payload = claude_hook_payload(event, banner)
+            if event not in ("SessionStart", "UserPromptSubmit", "PostToolUse", "Stop"):
+                return ""
+            task = load_active_task(projects_dir, project) if projects_dir else None
+            banner = sticky_banner(task)
+            session_id = str(payload.get("session_id") or "unknown")
+
+            if event == "Stop":
+                # Memory Keeper: детерминированная запись журнала + постановка
+                # напоминания (само напоминание уйдёт в следующем промпте —
+                # additionalContext гарантированно поддержан только там).
+                journal.write_stop_entry(hint, task)
+                journal.mark_nudge_if_stale(session_id, NUDGE_EDIT_THRESHOLD)
+                return ""
+
+            if event == "PostToolUse":
+                # Drift-guard: правка вне проекта активной задачи — мягкое
+                # предупреждение (не блок). Плюс счётчик правок для nudge.
+                task_file = (task or {}).get("file")
+                journal.bump_edit_counter(session_id, task_file)
+                tool_input = payload.get("tool_input")
+                if not isinstance(tool_input, dict):
+                    return ""
+                file_path = str(
+                    tool_input.get("file_path")
+                    or tool_input.get("path")
+                    or tool_input.get("notebook_path")
+                    or ""
+                )
+                if task and file_path:
+                    file_project = infer_project_from_path(file_path, routes)
+                    warning = drift_warning_block(
+                        task.get("title", ""),
+                        task.get("project", ""),
+                        file_project or "",
+                        file_path,
+                    )
+                    hook_payload = claude_hook_payload(event, warning)
+                    if hook_payload:
+                        return json.dumps(hook_payload, ensure_ascii=False)
+                return ""
+
+            # SessionStart / UserPromptSubmit: план + ground-truth репо
+            # (+ журнал и отложенное напоминание на старте сессии).
+            parts = [banner] if banner else []
+            state = session_state.collect(hint)
+            state_block = session_state_block(
+                state, compact=(event == "UserPromptSubmit")
+            )
+            if state_block:
+                parts.append(state_block)
+            if event == "SessionStart" and projects_dir:
+                recent = journal.load_recent(projects_dir, hint)
+                if recent:
+                    parts.append(recent)
+            if event == "UserPromptSubmit":
+                nudge = journal.consume_nudge(session_id)
+                if nudge:
+                    parts.append(nudge)
+            combined = "\n\n".join(part for part in parts if part)
+            hook_payload = claude_hook_payload(event, combined)
             return json.dumps(hook_payload, ensure_ascii=False) if hook_payload else ""
+
         # Неизвестный клиент — plain-баннер (осторожный общий знаменатель).
-        return banner
+        task = load_active_task(projects_dir, project) if projects_dir else None
+        return sticky_banner(task)
     except Exception:  # noqa: BLE001 — fail-open: хук никогда не падает
         return ""
 

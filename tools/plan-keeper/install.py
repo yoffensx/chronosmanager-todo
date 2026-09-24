@@ -59,6 +59,7 @@ import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 _TOOL_ROOT = Path(__file__).resolve().parent
 for _dir in (_TOOL_ROOT / "core", _TOOL_ROOT / "adapters" / "common"):
@@ -90,8 +91,14 @@ KIMI_BLOCK_END = "# <<< Plan Keeper hook <<<"
 INSTRUCTIONS_BEGIN = "<!-- >>> Plan Keeper instructions (managed by install.py; remove block to uninstall) >>>"
 INSTRUCTIONS_END = "<!-- <<< Plan Keeper instructions <<< -->"
 
-# События, в которые внедряется план.
-HOOK_EVENTS = ("SessionStart", "UserPromptSubmit")
+# События-спецификации: (событие, matcher-регулярка | None). PostToolUse —
+# только правки файлов (Edit/Write): drift-guard и счётчик правок nudge.
+HOOK_EVENT_SPECS = (
+    ("SessionStart", None),
+    ("UserPromptSubmit", None),
+    ("PostToolUse", "Edit|Write"),
+    ("Stop", None),
+)
 
 # Файлы плагина OpenCode (зарегистрированный JS-артефакт) и делегат Antigravity.
 OPENCODE_PLUGIN = _TOOL_ROOT / "adapters" / "opencode" / "plan-keeper.js"
@@ -312,26 +319,27 @@ def _install_zcode_events(
     hooks = data.setdefault("hooks", {})
     hooks["enabled"] = True
     events = hooks.setdefault("events", {})
-    for event in events_spec:
+    for event, matcher in events_spec:
         invocation = _hook_invocation("zcode", event, shim, cli)
         entries = [
             e
             for e in events.get(event, [])
             if not _entry_mentions(e, *REGISTRATION_MARKERS)
         ]
-        entries.append(
-            {
-                "hooks": [
-                    {
-                        "type": "process",
-                        "command": invocation["command"],
-                        "args": invocation["args"],
-                        "timeoutMs": 5000,
-                        "statusMessage": "Plan Keeper: sticky plan",
-                    }
-                ]
-            }
-        )
+        outer: dict[str, Any] = {
+            "hooks": [
+                {
+                    "type": "process",
+                    "command": invocation["command"],
+                    "args": invocation["args"],
+                    "timeoutMs": 5000,
+                    "statusMessage": "Plan Keeper: sticky plan",
+                }
+            ]
+        }
+        if matcher:
+            outer["matcher"] = matcher
+        entries.append(outer)
         events[event] = entries
     return _write_json(config, data, dry)
 
@@ -367,24 +375,25 @@ def _install_claude_style(
     """Регистрирует хуки в JSON-схеме hooks Claude Code/Codex (type=command, shell-строка)."""
     data = _read_json(config)
     hooks = data.setdefault("hooks", {})
-    for event in events_spec:
+    for event, matcher in events_spec:
         invocation = _hook_invocation(client, event, shim, cli)
         entries = [
             e
             for e in hooks.get(event, [])
             if not _entry_mentions(e, *REGISTRATION_MARKERS)
         ]
-        entries.append(
-            {
-                "hooks": [
-                    {
-                        "type": "command",
-                        "command": invocation["command_line"],
-                        "timeout": 10,
-                    }
-                ]
-            }
-        )
+        outer: dict[str, Any] = {
+            "hooks": [
+                {
+                    "type": "command",
+                    "command": invocation["command_line"],
+                    "timeout": 10,
+                }
+            ]
+        }
+        if matcher:
+            outer["matcher"] = matcher
+        entries.append(outer)
         hooks[event] = entries
     return _write_json(config, data, dry)
 
@@ -736,9 +745,11 @@ def install_client(name: str, cli: Path, dry: bool, shim: Path | None = None) ->
     if spec.kind == "instructions":
         return _install_instructions(config, shim, cli, dry)
     if spec.kind == "zcode":
-        return _install_zcode_events(config, HOOK_EVENTS, shim, cli, dry)
+        return _install_zcode_events(config, HOOK_EVENT_SPECS, shim, cli, dry)
     if spec.kind in ("claude", "codex"):
-        return _install_claude_style(config, spec.kind, HOOK_EVENTS, shim, cli, dry)
+        return _install_claude_style(
+            config, spec.kind, HOOK_EVENT_SPECS, shim, cli, dry
+        )
     if spec.kind == "antigravity":
         return _install_antigravity(config, shim, cli, dry)
     if spec.kind == "kimi":

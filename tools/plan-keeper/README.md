@@ -85,6 +85,22 @@ tools/plan-keeper/
 Env-переменные: `AEGIS_VAULT_PROJECTS`, `OBSIDIAN_VAULT_PATH`, `AEGIS_DATA`,
 `PLAN_KEEPER_PYTHON` (интерпретатор для OpenCode-плагина; далее `python3` → `python`).
 
+## Context/Memory Keeper (анти-забывание и анти-галлюцинации)
+
+Помимо плана, раннер инъецирует и пишет детерминированный контекст сессии:
+
+| Событие | Что происходит |
+| :-- | :-- |
+| `SessionStart` | план + 🧭 **SessionState** (ветка/коммит/грязные файлы — из git) + 🧠 журнал прошлых сессий проекта |
+| `UserPromptSubmit` | план + однострочник ground-truth репо + отложенное напоминание (nudge) |
+| `PostToolUse` (Edit/Write) | **drift-guard**: правка вне проекта активной задачи → 🎯 предупреждение; счётчик правок |
+| `Stop` | запись журнала сессии (`$AEGIS_DATA/plan-keeper/journal/<проект>/<дата>.md`); при N правках без обновления карточки — постановка nudge |
+
+Журнал содержит **только детерминированные факты** (git + Obsidian-карточка) —
+память физически не может быть галлюцинацией. События настраиваются в
+`HOOK_EVENT_SPECS` (install.py); напоминание о карточке доставляется в
+следующем `UserPromptSubmit` (Stop не внедряет additionalContext).
+
 ## Использование
 
 ```bash

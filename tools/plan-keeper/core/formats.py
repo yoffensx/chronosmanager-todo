@@ -24,8 +24,10 @@ from __future__ import annotations
 
 from typing import Any
 
-# События, в которые имеет смысл внедрять план (остальные — pass-through).
-INJECTION_EVENTS = ("SessionStart", "UserPromptSubmit")
+# События, в которые имеет смысл внедрять контекст (остальные — pass-through).
+# PostToolUse — warnings drift-guard'а; Stop не внедряет (напоминание уходит
+# в следующем UserPromptSubmit — гарантированно поддерживаемое событие).
+INJECTION_EVENTS = ("SessionStart", "UserPromptSubmit", "PostToolUse")
 
 # Сигнатурная строка баннера: клиенты (например OpenCode-плагин) ищут её,
 # чтобы не дублировать блок при повторном внедрении.
@@ -141,3 +143,55 @@ def kimi_payload(banner: str) -> str:
             пустая строка — «нечего внедрять».
     """
     return banner
+
+
+def session_state_block(state: dict[str, Any], compact: bool = False) -> str:
+    """Рендер детерминированного снимка репозитория (ground truth из git).
+
+    Контракт:
+        args:
+            state:   снимок из session_state.collect ({"is_git", "branch",
+                     "last_commit", "dirty_count", "dirty_files"});
+            compact: True — однострочник для каждого витка (UserPromptSubmit),
+                     False — полный блок для старта сессии.
+        returns:
+            Markdown-блок или пустую строку для не-git-каталога.
+        invariant:
+            Все факты собраны из git адаптером; блок прямо запрещает модели
+            выдумывать состояние репозитория.
+    """
+    if not state or not state.get("is_git"):
+        return ""
+    if compact:
+        return (
+            f"🧭 Репо: ветка {state['branch']} · последний коммит: "
+            f"{state['last_commit'] or '-'} · незакоммиченных файлов: {state['dirty_count']} "
+            "(состояние репо бери из этой строки и git, а не из памяти)."
+        )
+    lines = [
+        "🧭 СОСТОЯНИЕ РЕПО (ground truth, собрано из git — не выдумывай его):",
+        f"  ветка: {state['branch']}; последний коммит: {state['last_commit'] or '-'}",
+        f"  незакоммиченных файлов: {state['dirty_count']}",
+    ]
+    if state.get("dirty_files"):
+        lines.append("  " + ", ".join(state["dirty_files"]))
+    return "\n".join(lines)
+
+
+def drift_warning_block(
+    task_title: str, task_project: str, file_project: str, file_path: str
+) -> str:
+    """Рендер предупреждения об уходе от плана (правка вне проекта активной задачи).
+
+    Контракт:
+        returns:
+            Пустая строка, если файл принадлежит проекту задачи (дрейфа нет) или
+            проект файла не определён; иначе — мягкое предупреждение (не блок).
+    """
+    if not file_project or not task_project or file_project == task_project:
+        return ""
+    return (
+        f"🎯 DRIFT WARNING: правится `{file_path}` — это проект «{file_project}», а активная задача "
+        f"«{task_title}» относится к «{task_project}». Если это осознанный отход от плана — продолжай; "
+        "иначе вернись к текущему шагу."
+    )

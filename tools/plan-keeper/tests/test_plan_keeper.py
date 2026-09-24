@@ -674,7 +674,9 @@ class TestHookRunnerE2E(unittest.TestCase):
             ),
         ):
             output = run_hook(
-                client="claude", event="UserPromptSubmit", stdin_payload={}
+                client="claude",
+                event="UserPromptSubmit",
+                stdin_payload={"cwd": str(empty)},
             )
         self.assertEqual(output, "")
 
