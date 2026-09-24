@@ -32,9 +32,23 @@ import {
 	sanitizeFilename,
 	sanitizeFolderName,
 } from "../core/types.js";
+import {
+	resolveProject,
+	formatTaskTitle,
+	type SubmoduleMapping,
+} from "../core/project-resolver.js";
+import {
+	calculateSimilarity,
+	parseMarkdownCheckboxes,
+	removeCheckboxLine,
+	syncMarkdownCheckboxes,
+} from "../core/text-utils.js";
+import { getGitMetadata } from "./git-cli.js";
+import { syncDashboard } from "./dashboard.js";
 
 export class VaultFS {
 	private readonly projectsDir: string;
+	private configCache: { data: any; loadedAt: number } | null = null;
 
 	constructor(vaultPath: string) {
 		const folderName = process.env.PROJECTS_DIR_NAME || "Projects";
@@ -42,6 +56,27 @@ export class VaultFS {
 			this.projectsDir = vaultPath;
 		} else {
 			this.projectsDir = path.join(vaultPath, folderName);
+		}
+	}
+
+	async loadConfig(): Promise<{
+		aliases?: Record<string, SubmoduleMapping>;
+		deduplication?: { enabled?: boolean; similarityThreshold?: number };
+		gitTraceability?: { enabled?: boolean };
+	}> {
+		const now = Date.now();
+		if (this.configCache && now - this.configCache.loadedAt < 5000) {
+			return this.configCache.data;
+		}
+
+		const cfgPath = path.join(this.projectsDir, "_config.json");
+		try {
+			const raw = await fs.readFile(cfgPath, "utf-8");
+			const parsed = JSON.parse(raw);
+			this.configCache = { data: parsed, loadedAt: now };
+			return parsed;
+		} catch {
+			return {};
 		}
 	}
 
@@ -72,27 +107,49 @@ export class VaultFS {
 		);
 	}
 
-	async findProject(query: string): Promise<Project | null> {
+	async findProject(query?: string, cwd?: string): Promise<Project | null> {
+		const res = await this.resolveProjectWithPrefix(query, cwd);
+		return res ? res.project : null;
+	}
+
+	async resolveProjectWithPrefix(
+		query?: string,
+		cwd?: string,
+	): Promise<{ project: Project; autoPrefix?: string } | null> {
 		const projects = await this.listProjects();
+		const folders = projects.map((p) => p.folder);
+
+		// 1. Resolve via domain resolver (submodules, aliases, CWD, custom config)
+		const config = await this.loadConfig();
+		const resolved = resolveProject(query, cwd, folders, config.aliases);
+		if (resolved) {
+			const project = projects.find(
+				(p) => p.folder.toLowerCase() === resolved.projectFolder.toLowerCase(),
+			);
+			if (project) {
+				return { project, autoPrefix: resolved.prefix };
+			}
+		}
+
+		if (!query || !query.trim()) return null;
 		const cleanQuery = query.trim().toLowerCase();
 
-		// Match by ID, name, or folder
+		// 2. Match by exact ID, name, or folder
 		const exact = projects.find(
 			(p) =>
 				p.id === query ||
 				p.name.toLowerCase() === cleanQuery ||
 				p.folder.toLowerCase() === cleanQuery,
 		);
-		if (exact) return exact;
+		if (exact) return { project: exact };
 
-		// Fuzzy partial match
-		return (
-			projects.find(
-				(p) =>
-					p.name.toLowerCase().includes(cleanQuery) ||
-					p.folder.toLowerCase().includes(cleanQuery),
-			) || null
+		// 3. Fuzzy partial match
+		const fuzzy = projects.find(
+			(p) =>
+				p.name.toLowerCase().includes(cleanQuery) ||
+				p.folder.toLowerCase().includes(cleanQuery),
 		);
+		return fuzzy ? { project: fuzzy } : null;
 	}
 
 	async createProject(name: string, color = "#4f46e5"): Promise<Project> {
@@ -261,7 +318,8 @@ export class VaultFS {
 	}
 
 	async createTask(params: {
-		project: string;
+		project?: string;
+		cwd?: string;
 		column?: string;
 		status?: string;
 		title: string;
@@ -269,9 +327,43 @@ export class VaultFS {
 		priority?: Priority;
 		labels?: string[];
 		due_date?: string | null;
+		force?: boolean;
 	}): Promise<Task> {
-		const project = await this.findProject(params.project);
-		if (!project) throw new Error(`Project not found: ${params.project}`);
+		const resolved = await this.resolveProjectWithPrefix(
+			params.project,
+			params.cwd,
+		);
+		if (!resolved) {
+			const projects = await this.listProjects();
+			const available = projects.map((p) => p.name).join(", ");
+			throw new Error(
+				`Проект '${params.project || params.cwd || "undefined"}' не найден в Obsidian Vault! Доступные проекты: ${available}. Укажите имя проекта (напр. 'argus-bot', 'athena-brain', 'ops-meta') или известный сабмодуль ('hermes', 'android-farm', 'surface-recon').`,
+			);
+		}
+
+		const { project, autoPrefix } = resolved;
+		const cleanTitle = formatTaskTitle(params.title, autoPrefix);
+
+		// Check deduplication against active tasks
+		const config = await this.loadConfig();
+		if (!params.force && config.deduplication?.enabled !== false) {
+			const threshold = config.deduplication?.similarityThreshold ?? 0.75;
+			const existingTasks = await this.listTasks(project.name);
+			for (const t of existingTasks) {
+				const colLower = t.column.toLowerCase();
+				if (colLower === "in progress" || colLower === "to do") {
+					const sim = calculateSimilarity(cleanTitle, t.title);
+					if (sim >= threshold) {
+						return {
+							...t,
+							existing: true,
+							similarity: Math.round(sim * 100) / 100,
+							message: `[Deduplication] Найдена похожая открытая задача [${t.id}] '${t.title}' (${Math.round(sim * 100)}% совпадение). Работа продолжена в ней. Укажите force: true для создания дубликата.`,
+						} as any;
+					}
+				}
+			}
+		}
 
 		const colInput = params.column || params.status || "To Do";
 		const matchedCol =
@@ -286,7 +378,6 @@ export class VaultFS {
 		await fs.mkdir(targetDir, { recursive: true });
 
 		const id = generateId();
-		const cleanTitle = params.title.trim();
 		const baseFname = sanitizeFilename(cleanTitle) || "task";
 		let fname = `${baseFname}.md`;
 		let filePath = path.join(targetDir, fname);
@@ -299,6 +390,8 @@ export class VaultFS {
 		} catch {
 			// file does not exist, good
 		}
+
+		const submoduleTag = autoPrefix?.replace(/[[\]]/g, "") || undefined;
 
 		const task: Task = {
 			id,
@@ -314,6 +407,7 @@ export class VaultFS {
 			completed_at:
 				colName.toLowerCase() === "done" ? new Date().toISOString() : null,
 			due_date: params.due_date || null,
+			submodule: submoduleTag,
 			position: (await fs.readdir(targetDir).catch(() => [])).length,
 			filePath,
 		};
@@ -426,19 +520,43 @@ export class VaultFS {
 		await fs.unlink(task.filePath).catch(() => {});
 	}
 
-	async finalizeTask(id: string, summary?: string): Promise<Task> {
+	async finalizeTask(
+		id: string,
+		summary?: string,
+		cwd?: string,
+	): Promise<Task> {
 		const task = await this.findTaskById(id);
 		if (!task) throw new Error(`Task not found: ${id}`);
 
 		// Mark all subtasks as done
 		const completedSubtasks = task.subtasks.map((s) => ({ ...s, done: true }));
 
-		// Append summary to description if provided
+		// Fetch Git metadata if enabled
+		const config = await this.loadConfig();
+		let gitSection = "";
+		if (config.gitTraceability?.enabled !== false) {
+			const git = await getGitMetadata(cwd);
+			if (git && (git.commit || git.branch)) {
+				const parts: string[] = [];
+				if (git.commit) parts.push(`- **Коммит:** \`${git.commit}\``);
+				if (git.branch)
+					parts.push(
+						`- **Ветка:** \`${git.branch}\`${git.dirty ? " *(есть незакоммиченные изменения)*" : ""}`,
+					);
+				parts.push(`- **Дата:** \`${new Date().toISOString()}\``);
+				gitSection = `\n\n## Метаданные завершения (Git)\n${parts.join("\n")}`;
+			}
+		}
+
+		// Append summary and git metadata to description
 		let newDescription = task.description;
 		if (summary && summary.trim()) {
 			newDescription = newDescription.trim()
 				? `${newDescription.trim()}\n\n## Результаты реализации\n\n${summary.trim()}`
 				: `## Результаты реализации\n\n${summary.trim()}`;
+		}
+		if (gitSection) {
+			newDescription = `${newDescription.trim()}${gitSection}`;
 		}
 
 		const completedAt = new Date().toISOString();
@@ -454,8 +572,13 @@ export class VaultFS {
 		await this.writeTaskFile(updatedTask);
 
 		await this.syncProjectKanban(updatedTask.project).catch(() => {});
+		await this.syncDashboard().catch(() => {});
 
 		return updatedTask;
+	}
+
+	async syncDashboard(): Promise<string> {
+		return syncDashboard(this.projectsDir);
 	}
 
 	async auditTasks(projectQuery?: string): Promise<{
@@ -811,10 +934,20 @@ export class VaultFS {
 		if (!task) throw new Error(`Task for subtask ${targetSubId} not found`);
 
 		const sub = task.subtasks.find((s) => String(s.id) === String(targetSubId));
-		if (!sub) throw new Error(`Subtask not found: ${targetSubId}`);
+		if (!sub)
+			throw new Error(`Subtask not found in task ${task.id}: ${targetSubId}`);
 
+		const previousTitle = sub.title;
 		sub.done = done;
 		if (title !== undefined) sub.title = title.trim();
+		if (
+			title !== undefined &&
+			previousTitle.toLowerCase() !== sub.title.toLowerCase()
+		) {
+			// Переименование: прежний чекбокс в теле «воскресил» бы старое название
+			// при следующем чтении (bidirectional sync) — вычищаем строку.
+			task.description = removeCheckboxLine(task.description, previousTitle);
+		}
 
 		await this.writeTaskFile(task);
 		return sub;
@@ -848,9 +981,17 @@ export class VaultFS {
 		}
 
 		if (!task) throw new Error(`Task for subtask ${targetSubId} not found`);
+		const removed = task.subtasks.find(
+			(s) => String(s.id) === String(targetSubId),
+		);
 		task.subtasks = task.subtasks.filter(
 			(s) => String(s.id) !== String(targetSubId),
 		);
+		if (removed) {
+			// Удалённая подзадача: её чекбокс в теле «воскресил» бы её при
+			// следующем чтении (bidirectional sync) — вычищаем строку.
+			task.description = removeCheckboxLine(task.description, removed.title);
+		}
 		await this.writeTaskFile(task);
 	}
 
@@ -992,6 +1133,25 @@ export class VaultFS {
 					}))
 				: [];
 
+			// Bidirectional sync: extract markdown checkboxes from body
+			const bodyCheckboxes = parseMarkdownCheckboxes(body);
+			for (const cb of bodyCheckboxes) {
+				const existing = subtasks.find(
+					(s) => s.title.trim().toLowerCase() === cb.title.trim().toLowerCase(),
+				);
+				if (!existing) {
+					subtasks.push({
+						id: String(subtasks.length + 1),
+						title: cb.title,
+						done: cb.done,
+						position: subtasks.length,
+					});
+				} else {
+					// Body checkbox takes precedence if user edited the markdown directly in Obsidian!
+					existing.done = cb.done;
+				}
+			}
+
 			return {
 				id: String(data.id || generateId()),
 				project: String(data.project || defaultProject),
@@ -1019,16 +1179,15 @@ export class VaultFS {
 			throw new Error(`Cannot write task ${task.id}: missing filePath`);
 		}
 
-		const frontmatter = {
+		const frontmatter: Record<string, unknown> = {
 			id: task.id,
 			project: task.project,
 			column: task.column,
 			status: task.status,
 			priority: task.priority,
 			created_at: task.created_at,
-			completed_at: task.completed_at,
-			due_date: task.due_date,
-			submodule: task.submodule || undefined,
+			completed_at: task.completed_at ?? null,
+			due_date: task.due_date ?? null,
 			position: task.position,
 			labels: task.labels,
 			subtasks: task.subtasks.map((s) => ({
@@ -1039,17 +1198,35 @@ export class VaultFS {
 			})),
 		};
 
+		if (task.submodule) {
+			frontmatter.submodule = task.submodule;
+		}
+
 		const bodyParts: string[] = [`# ${task.title}`, ""];
 
-		if (task.description) {
-			bodyParts.push(task.description);
+		let desc = task.description;
+		if (desc && task.subtasks.length > 0) {
+			desc = syncMarkdownCheckboxes(desc, task.subtasks);
+		}
+
+		if (desc) {
+			bodyParts.push(desc);
 			bodyParts.push("");
 		}
 
-		if (task.subtasks.length > 0) {
+		// Only append "## Subtasks" if description does not already contain all subtasks
+		const descCheckboxes = parseMarkdownCheckboxes(desc || "");
+		const descCheckboxTitles = new Set(
+			descCheckboxes.map((c) => c.title.trim().toLowerCase()),
+		);
+		const remainingSubtasks = task.subtasks.filter(
+			(s) => !descCheckboxTitles.has(s.title.trim().toLowerCase()),
+		);
+
+		if (remainingSubtasks.length > 0) {
 			bodyParts.push("## Subtasks");
 			bodyParts.push("");
-			for (const s of task.subtasks) {
+			for (const s of remainingSubtasks) {
 				bodyParts.push(`- [${s.done ? "x" : " "}] ${s.title}`);
 			}
 			bodyParts.push("");

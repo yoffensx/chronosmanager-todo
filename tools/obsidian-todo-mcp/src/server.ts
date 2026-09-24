@@ -106,7 +106,8 @@ const TOOLS: Tool[] = [
 	},
 	{
 		name: "create_task",
-		description: "Create a new task in a project column.",
+		description:
+			"Create a new task in a project column. Automatically resolves submodules (hermes, android-farm, etc.) and CWD to the proper Obsidian Vault project folder.",
 		inputSchema: {
 			type: "object",
 			required: ["title"],
@@ -114,9 +115,14 @@ const TOOLS: Tool[] = [
 				project: {
 					type: "string",
 					description:
-						"Project name or ID (defaults to first project if omitted)",
+						"Project name or submodule (e.g. 'argus-bot', 'hermes', 'ops-meta', 'android-farm'). Auto-detects from CWD if omitted.",
 				},
 				boardId: { type: "string", description: "Alias for project" },
+				cwd: {
+					type: "string",
+					description:
+						"Current working directory for auto-detecting project and submodule if project is omitted",
+				},
 				column: {
 					type: "string",
 					description:
@@ -142,6 +148,11 @@ const TOOLS: Tool[] = [
 				due_date: {
 					type: "string",
 					description: "Due date (ISO string or date)",
+				},
+				force: {
+					type: "boolean",
+					description:
+						"Bypass deduplication check and force create task even if a similar active task exists",
 				},
 			},
 		},
@@ -191,7 +202,7 @@ const TOOLS: Tool[] = [
 	{
 		name: "finalize_task",
 		description:
-			"Finalize an active task in 1 step: marks all subtasks as done, sets column and status to Done, records completed_at timestamp, appends summary report to description, moves file to Done/, and syncs project _kanban.md.",
+			"Finalize an active task in 1 step: marks all subtasks as done, records Git commit/branch metadata, sets column and status to Done, records completed_at timestamp, appends summary report to description, moves file to Done/, and syncs project _kanban.md and _dashboard.md.",
 		inputSchema: {
 			type: "object",
 			required: ["id"],
@@ -201,7 +212,21 @@ const TOOLS: Tool[] = [
 					type: "string",
 					description: "Optional markdown summary of changes and results",
 				},
+				cwd: {
+					type: "string",
+					description:
+						"Current working directory to bind Git commit and branch to completion report",
+				},
 			},
+		},
+	},
+	{
+		name: "sync_dashboard",
+		description:
+			"Synchronize the root Dataview dashboard at D:/STORAGEKIR/Projects/_dashboard.md",
+		inputSchema: {
+			type: "object",
+			properties: {},
 		},
 	},
 	{
@@ -404,14 +429,16 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 			}
 
 			case "create_task": {
-				const projectKey = String(
-					args.project || args.boardId || "aegis-platform",
-				);
+				const projectKey = (args.project || args.boardId)
+					? String(args.project || args.boardId)
+					: undefined;
 				const columnKey = (args.column || args.columnId || args.status) as
 					| string
 					| undefined;
+				const cwd = args.cwd ? String(args.cwd) : process.cwd();
 				result = await vault.createTask({
 					project: projectKey,
+					cwd,
 					column: columnKey,
 					title: String(args.title),
 					description: args.description ? String(args.description) : undefined,
@@ -420,6 +447,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 						? args.labels.map(String)
 						: undefined,
 					due_date: args.due_date ? String(args.due_date) : undefined,
+					force: Boolean(args.force),
 				});
 				break;
 			}
@@ -452,9 +480,14 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 			case "finalize_task": {
 				const taskId = String(args.id);
 				const summary = args.summary ? String(args.summary) : undefined;
-				result = await vault.finalizeTask(taskId, summary);
+				const cwd = args.cwd ? String(args.cwd) : process.cwd();
+				result = await vault.finalizeTask(taskId, summary, cwd);
 				break;
 			}
+
+			case "sync_dashboard":
+				result = { success: true, path: await vault.syncDashboard() };
+				break;
 
 			case "audit_tasks": {
 				const projectKey = (args.project || args.boardId) as string | undefined;
@@ -491,10 +524,19 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 				break;
 
 			case "update_subtask": {
-				if (args.taskId && args.subtaskId !== undefined) {
+				// Scoped form has priority: taskId + (subtaskId | id). The legacy
+				// global search fires only without taskId, because checklist-derived
+				// subtask ids ("1", "2", ...) collide across tasks.
+				const scopedUpdateId =
+					args.subtaskId !== undefined
+						? args.subtaskId
+						: args.taskId && args.id !== undefined
+							? args.id
+							: undefined;
+				if (args.taskId && scopedUpdateId !== undefined) {
 					result = await vault.updateSubtask(
 						String(args.taskId),
-						args.subtaskId as string | number,
+						scopedUpdateId as string | number,
 						Boolean(args.done),
 						args.title ? String(args.title) : undefined,
 					);
@@ -511,10 +553,18 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 			}
 
 			case "delete_subtask": {
-				if (args.taskId && args.subtaskId !== undefined) {
+				// Same scoping contract as update_subtask: taskId + id targets
+				// the subtask inside that task only.
+				const scopedDeleteId =
+					args.subtaskId !== undefined
+						? args.subtaskId
+						: args.taskId && args.id !== undefined
+							? args.id
+							: undefined;
+				if (args.taskId && scopedDeleteId !== undefined) {
 					await vault.deleteSubtask(
 						String(args.taskId),
-						args.subtaskId as string | number,
+						scopedDeleteId as string | number,
 					);
 				} else if (args.id !== undefined) {
 					await vault.deleteSubtask(String(args.id));
