@@ -148,11 +148,7 @@
 		"shadcn": {
 			"transport": "stdio",
 			"command": "npx",
-			"args": [
-				"-y",
-				"shadcn@latest",
-				"mcp"
-			],
+			"args": ["-y", "shadcn@latest", "mcp"],
 			"description": "shadcn/ui MCP — доступ к библиотекам компонентов, реестрам блоков (Tremor Raw, shadcn-admin, TanStack Table) и генерации UI",
 			"category": "development",
 			"enabled": true

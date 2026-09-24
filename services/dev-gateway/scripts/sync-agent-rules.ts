@@ -5,17 +5,19 @@ import { executeSyncRules } from "@aegis/mcp-core";
 console.log("=== Синхронизация единых правил AI-агентов (Cross-IDE) ===\n");
 
 try {
-  const result = executeSyncRules();
-  for (const t of result.targets) {
-    if (t.status === "ok") {
-      console.log(`[OK] ${t.name.padEnd(25)} -> ${t.path}`);
-    } else {
-      console.error(`[ERR] Не удалось обновить ${t.name}: ${t.error}`);
-    }
-  }
-  console.log(`\nУспешно синхронизировано: ${result.successCount} из ${result.total}`);
-  if (result.successCount < result.total) process.exitCode = 1;
+	const result = executeSyncRules();
+	for (const t of result.targets) {
+		if (t.status === "ok") {
+			console.log(`[OK] ${t.name.padEnd(25)} -> ${t.path}`);
+		} else {
+			console.error(`[ERR] Не удалось обновить ${t.name}: ${t.error}`);
+		}
+	}
+	console.log(
+		`\nУспешно синхронизировано: ${result.successCount} из ${result.total}`,
+	);
+	if (result.successCount < result.total) process.exitCode = 1;
 } catch (err: unknown) {
-  console.error(err instanceof Error ? err.message : String(err));
-  process.exitCode = 1;
+	console.error(err instanceof Error ? err.message : String(err));
+	process.exitCode = 1;
 }

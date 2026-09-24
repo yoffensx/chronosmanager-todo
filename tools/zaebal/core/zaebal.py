@@ -24,6 +24,7 @@ Fail-open: any internal error results in silent exit 0.
 
 import argparse
 import contextlib
+import io
 import json
 import os
 import re
@@ -50,15 +51,15 @@ CONFIG_DEFAULT = BASE_DIR / "config.json"
 CHILD_ENV_FLAG = "ZAEBAL_INTERNAL"
 
 WINDOW_SECONDS = 30 * 60  # sliding window for the escalation streak
-MAX_SESSIONS = 50         # cap on sessions kept in the state file
+MAX_SESSIONS = 50  # cap on sessions kept in the state file
 
 DEFAULT_CONFIG = {
-    "auto_trigger": True,     # automatic profanity detection
-    "manual_trigger": True,   # explicit zaebal audit requests
-    "auditor": "same",        # "same" = same vendor as the host, or kimi/claude/codex/opencode/none
-    "audit_levels": [3],      # levels that trigger the external auditor (sync wait!)
+    "auto_trigger": True,  # automatic profanity detection
+    "manual_trigger": True,  # explicit zaebal audit requests
+    "auditor": "same",  # "same" = same vendor as the host, or kimi/claude/codex/opencode/none
+    "audit_levels": [3],  # levels that trigger the external auditor (sync wait!)
     "auditor_timeout_sec": 90,
-    "auditor_command": "",    # custom auditor command; prompt is appended as last arg
+    "auditor_command": "",  # custom auditor command; prompt is appended as last arg
     "allow_unsafe_auditor": False,  # opt in to built-ins without enforced read-only mode
     "transcript_tail_chars": 12000,
     "agent_context_tail_chars": 2500,
@@ -71,32 +72,74 @@ DEFAULT_CONFIG = {
 AUDITOR_CMDS = {
     "kimi": lambda prompt: ["kimi", "-p", prompt],
     "claude": lambda prompt: [
-        "claude", "-p", prompt, "--safe-mode", "--tools", "Read,Grep,Glob",
+        "claude",
+        "-p",
+        prompt,
+        "--safe-mode",
+        "--tools",
+        "Read,Grep,Glob",
     ],
-    "codex": lambda prompt: ["codex", "exec", "--skip-git-repo-check",
-                             "--sandbox", "read-only", "--ephemeral",
-                             "--ignore-user-config", "--ignore-rules", prompt],
+    "codex": lambda prompt: [
+        "codex",
+        "exec",
+        "--skip-git-repo-check",
+        "--sandbox",
+        "read-only",
+        "--ephemeral",
+        "--ignore-user-config",
+        "--ignore-rules",
+        prompt,
+    ],
     "opencode": lambda prompt: ["opencode", "run", prompt],
 }
 UNSANDBOXED_AUDITORS = {"kimi", "opencode"}
 AUDIT_SECTION_LABELS = (
-    "CONTRACT", "DIVERGENCE POINT", "FACTS", "HYPOTHESES",
-    "DISCRIMINATING CHECK", "PREVIOUS AUDIT", "WRONG BELIEF", "STATUS",
+    "CONTRACT",
+    "DIVERGENCE POINT",
+    "FACTS",
+    "HYPOTHESES",
+    "DISCRIMINATING CHECK",
+    "PREVIOUS AUDIT",
+    "WRONG BELIEF",
+    "STATUS",
     "OUTCOME GATE",
 )
 
 # leet-deobfuscation tables, per language. Digits map to different letters in
 # English and Russian ("за3бал" needs 3->е, "3ntered" needs 3->e), so each
 # language's wordlist is matched against its own normalized variant.
-LEET_EN = str.maketrans({
-    "0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t",
-    "@": "a", "$": "s", "ё": "e", "Ё": "e",
-})
-LEET_RU = str.maketrans({
-    "0": "о", "3": "е", "6": "б", "ё": "е", "Ё": "е",
-    "a": "а", "c": "с", "e": "е", "o": "о", "p": "р", "x": "х", "y": "у",
-    "@": "а", "$": "з",
-})
+LEET_EN = str.maketrans(
+    {
+        "0": "o",
+        "1": "i",
+        "3": "e",
+        "4": "a",
+        "5": "s",
+        "7": "t",
+        "@": "a",
+        "$": "s",
+        "ё": "e",
+        "Ё": "e",
+    }
+)
+LEET_RU = str.maketrans(
+    {
+        "0": "о",
+        "3": "е",
+        "6": "б",
+        "ё": "е",
+        "Ё": "е",
+        "a": "а",
+        "c": "с",
+        "e": "е",
+        "o": "о",
+        "p": "р",
+        "x": "х",
+        "y": "у",
+        "@": "а",
+        "$": "з",
+    }
+)
 
 # valence / addressee heuristics, applied to normalized text BEFORE any streak
 # is counted. Order matters: addressee is checked first, praise is cancelled
@@ -108,7 +151,7 @@ _PRAISE = re.compile(
     r"|谢谢|感谢|太好"
 )
 _SECOND_PERSON = re.compile(
-    r"\b(?:ты|теб|тво|тобо|ваш)"                    # prefixes: тебя, твой, вашего
+    r"\b(?:ты|теб|тво|тобо|ваш)"  # prefixes: тебя, твой, вашего
     r"|\b(?:вы|вас|вам|you|your|u|claude|codex|kimi|opencode|клод|гпт)\b"
     r"|你"
 )
@@ -205,6 +248,7 @@ _REPEATS = re.compile(r"(.)\1{2,}")
 
 # ---------------------------------------------------------------- detection
 
+
 def normalize(text, leet=None, punct_to_space=True):
     """Lowercase, NFKC, leet-deobfuscation, collapse repeats.
 
@@ -230,8 +274,12 @@ def make_variants(text):
     out = {}
     # Measurements such as 45s must not become profanity through 4->a, 5->s.
     # Keep mixed leet words (f4ck, за3бал) available for normal detection.
-    text = re.sub(r"(?<!\w)\d+(?:[.,]\d+)?(?:ms|s|sec|min|h|kb|mb|gb|hz|мс|с|мин|ч|кб|мб|гб|гц)?\b",
-                  " ", text, flags=re.IGNORECASE)
+    text = re.sub(
+        r"(?<!\w)\d+(?:[.,]\d+)?(?:ms|s|sec|min|h|kb|mb|gb|hz|мс|с|мин|ч|кб|мб|гб|гц)?\b",
+        " ",
+        text,
+        flags=re.IGNORECASE,
+    )
     for lang, table in (("ru", LEET_RU), ("en", LEET_EN), ("zh", LEET_EN)):
         out[lang] = normalize(text, table)
         out[lang + "_raw"] = normalize(text, table, punct_to_space=False)
@@ -267,7 +315,9 @@ def load_patterns(base_dir=None):
             elif lang == "zh":
                 patterns.append((re.compile(re.escape(line.replace(" ", ""))), lang))
             elif line.endswith("$"):
-                root = normalize(line[:-1], LEET_RU if lang == "ru" else LEET_EN).strip()
+                root = normalize(
+                    line[:-1], LEET_RU if lang == "ru" else LEET_EN
+                ).strip()
                 patterns.append((re.compile(r"\b" + _tolerant(root) + r"\b"), lang))
             else:
                 root = normalize(line, LEET_RU if lang == "ru" else LEET_EN).strip()
@@ -305,11 +355,11 @@ def trigger_scope_text(source_text):
     text = _BLOCKQUOTE_LINE.sub(" ", text)
     marker = _REFERENCE_TAIL.search(text)
     if marker:
-        text = text[:marker.start()]
+        text = text[: marker.start()]
     spans = []
     for match in _QUOTED_SPAN.finditer(text):
-        before = text[max(0, match.start() - 120):match.start()]
-        after = text[match.end():min(len(text), match.end() + 120)]
+        before = text[max(0, match.start() - 120) : match.start()]
+        after = text[match.end() : min(len(text), match.end() + 120)]
         # A cue in another sentence must not turn emphasis quotes in a real
         # complaint into reference material ("Проверь код. Ты меня \"...\"").
         before = re.split(r"[.!?。！？]", before)[-1]
@@ -320,7 +370,9 @@ def trigger_scope_text(source_text):
             _SECOND_PERSON.search(variants["ru"])
             or _SECOND_PERSON.search(variants["en"])
         )
-        if (_REFERENCE_OBJECT.search(context) or _REFERENCE_ACTION.search(context)) and not has_addressee:
+        if (
+            _REFERENCE_OBJECT.search(context) or _REFERENCE_ACTION.search(context)
+        ) and not has_addressee:
             spans.append((match.start(), match.end()))
     for start, end in reversed(spans):
         text = text[:start] + " " + text[end:]
@@ -332,12 +384,15 @@ def trigger_scope_text(source_text):
         product_uses = list(_META_PRODUCT_USE.finditer(part))
         for name in _SELF_NAME.finditer(part):
             if _META_SUBJECT.match(part, name.start()) or (
-                _META_ACTION.search(part) and any(
+                _META_ACTION.search(part)
+                and any(
                     use.start() <= name.start() and name.end() <= use.end()
                     for use in product_uses
                 )
             ):
-                spans.append((clause.start() + name.start(), clause.start() + name.end()))
+                spans.append(
+                    (clause.start() + name.start(), clause.start() + name.end())
+                )
     for start, end in reversed(spans):
         text = text[:start] + " " + text[end:]
     return text.strip()
@@ -388,10 +443,7 @@ def is_acknowledgment(source_text):
     variants = make_variants(source_text)
     if _ACK_NEGATION.search(variants["ru"]) or _ACK_NEGATION.search(variants["en"]):
         return False
-    return bool(
-        _ACK_START.search(variants["ru"])
-        or _ACK_START.search(variants["en"])
-    )
+    return bool(_ACK_START.search(variants["ru"]) or _ACK_START.search(variants["en"]))
 
 
 def _content_text(value):
@@ -434,6 +486,7 @@ def level_for(weight):
 
 # ------------------------------------------------------------------ config
 
+
 def load_config():
     cfg = dict(DEFAULT_CONFIG)
     for path in (CONFIG_DEFAULT, CONFIG_USER):
@@ -441,7 +494,7 @@ def load_config():
             user = json.loads(path.read_text(encoding="utf-8"))
             if isinstance(user, dict):
                 cfg.update(user)
-        except Exception:
+        except Exception:  # noqa: BLE001, S110 — fail-open контракт zaebal
             pass
     return validate_config(cfg)
 
@@ -464,19 +517,28 @@ def validate_config(cfg):
 
     auditor = cfg.get("auditor", out["auditor"])
     if isinstance(auditor, str) and auditor.lower() in {
-        "same", "kimi", "claude", "codex", "opencode", "none", "off", "",
+        "same",
+        "kimi",
+        "claude",
+        "codex",
+        "opencode",
+        "none",
+        "off",
+        "",
     }:
         out["auditor"] = auditor.lower()
 
     levels = cfg.get("audit_levels", out["audit_levels"])
-    if (isinstance(levels, list)
-            and all(isinstance(level, int) and not isinstance(level, bool)
-                    and level in (1, 2, 3) for level in levels)):
+    if isinstance(levels, list) and all(
+        isinstance(level, int) and not isinstance(level, bool) and level in (1, 2, 3)
+        for level in levels
+    ):
         out["audit_levels"] = sorted(set(levels))
 
     command = cfg.get("auditor_command", out["auditor_command"])
     if isinstance(command, str) or (
-        isinstance(command, list) and command
+        isinstance(command, list)
+        and command
         and all(isinstance(arg, str) and arg for arg in command)
     ):
         out["auditor_command"] = command
@@ -485,13 +547,22 @@ def validate_config(cfg):
             out[key] = cfg[key]
 
     out["auditor_timeout_sec"] = _bounded_int(
-        cfg.get("auditor_timeout_sec"), out["auditor_timeout_sec"], 1, 600,
+        cfg.get("auditor_timeout_sec"),
+        out["auditor_timeout_sec"],
+        1,
+        600,
     )
     out["transcript_tail_chars"] = _bounded_int(
-        cfg.get("transcript_tail_chars"), out["transcript_tail_chars"], 1000, 200000,
+        cfg.get("transcript_tail_chars"),
+        out["transcript_tail_chars"],
+        1000,
+        200000,
     )
     out["agent_context_tail_chars"] = _bounded_int(
-        cfg.get("agent_context_tail_chars"), out["agent_context_tail_chars"], 500, 12000,
+        cfg.get("agent_context_tail_chars"),
+        out["agent_context_tail_chars"],
+        500,
+        12000,
     )
     return out
 
@@ -499,9 +570,13 @@ def validate_config(cfg):
 def set_trigger_config(updates):
     """Preserve unrelated settings and refuse to overwrite a malformed config."""
     with _locked():
-        data = json.loads(CONFIG_USER.read_text(encoding="utf-8")) if CONFIG_USER.exists() else {}
+        data = (
+            json.loads(CONFIG_USER.read_text(encoding="utf-8"))
+            if CONFIG_USER.exists()
+            else {}
+        )
         if not isinstance(data, dict):
-            raise ValueError("config.json must contain an object")
+            raise ValueError("config.json must contain an object")  # noqa: TRY004 — fail-open контракт zaebal
         data.update(updates)
         STATE_DIR.mkdir(parents=True, exist_ok=True)
         temporary = CONFIG_USER.with_suffix(".tmp")
@@ -522,29 +597,45 @@ def mode_control(command, hook=False):
         key, value = command.split()
         updates[key + "_trigger"] = value == "on"
     elif command not in ("status", "config", "help", "audit"):
-        sys.stderr.write("Unknown control. Use status, auto on/off, manual on/off, on/off.\n")
+        sys.stderr.write(
+            "Unknown control. Use status, auto on/off, manual on/off, on/off.\n"
+        )
         return 1
     try:
         if updates:
             set_trigger_config(updates)
     except (OSError, ValueError) as error:
         sys.stdout.write(
-            "<zaebal-control>Settings were not saved: " + _markup_safe(str(error))
+            "<zaebal-control>Settings were not saved: "
+            + _markup_safe(str(error))
             + ". Do not claim success or start an audit.</zaebal-control>\n"
         )
         return 1
     cfg = load_config()
     if not hook:
-        sys.stdout.write(json.dumps({"config_path": str(CONFIG_USER), "config": cfg},
-                                   ensure_ascii=False, indent=2) + "\n")
+        sys.stdout.write(
+            json.dumps(
+                {"config_path": str(CONFIG_USER), "config": cfg},
+                ensure_ascii=False,
+                indent=2,
+            )
+            + "\n"
+        )
         return 0
-    message = ("Manual audit is disabled. Use zaebal manual on to enable it.\n"
-               if command == "audit" and not cfg["manual_trigger"] else "")
+    message = (
+        "Manual audit is disabled. Use zaebal manual on to enable it.\n"
+        if command == "audit" and not cfg["manual_trigger"]
+        else ""
+    )
     sys.stdout.write(
         "<zaebal-control>\nConfiguration request, not an audit trigger. "
         "Report these settings; do not invoke the audit or repeat this command.\n"
-        + message + "config_path: " + _markup_safe(str(CONFIG_USER)) + "\n"
-        + _markup_safe(json.dumps(cfg, ensure_ascii=False, indent=2)) + "\n"
+        + message
+        + "config_path: "
+        + _markup_safe(str(CONFIG_USER))
+        + "\n"
+        + _markup_safe(json.dumps(cfg, ensure_ascii=False, indent=2))
+        + "\n"
         "Commands: zaebal [status|config|help], zaebal auto on/off, "
         "zaebal manual on/off, zaebal on/off, zaebal audit.\n"
         "Settings apply to all hosts on the next message. Existing streaks are unchanged.\n"
@@ -555,12 +646,13 @@ def mode_control(command, hook=False):
 
 # ------------------------------------------------------------------ state
 
+
 def _load_state():
     try:
         state = json.loads(STATE_FILE.read_text(encoding="utf-8"))
         if isinstance(state, dict):
             return state
-    except Exception:
+    except Exception:  # noqa: BLE001, S110 — fail-open контракт zaebal
         pass
     return {}
 
@@ -576,7 +668,7 @@ def _save_state(state):
         os.replace(tmp, STATE_FILE)
         sync_directory(STATE_DIR)
         return True
-    except Exception:
+    except Exception:  # noqa: BLE001 — fail-open контракт zaebal
         return False  # fail-open for hooks; callers needing durability inspect it
 
 
@@ -613,13 +705,19 @@ def _norm_stamps(stamps, now):
         if isinstance(s, (int, float)):
             if now - s < WINDOW_SECONDS:
                 out.append([s, 1.0])
-        elif (isinstance(s, (list, tuple)) and len(s) == 2
-              and all(isinstance(x, (int, float)) for x in s)):
+        elif (
+            isinstance(s, (list, tuple))
+            and len(s) == 2
+            and all(isinstance(x, (int, float)) for x in s)
+        ):
             if now - s[0] < WINDOW_SECONDS:
                 out.append([s[0], s[1]])
-        elif (isinstance(s, (list, tuple)) and len(s) == 3
-              and all(isinstance(x, (int, float)) for x in s[:2])
-              and isinstance(s[2], str)):
+        elif (  # noqa: SIM102 — fail-open контракт zaebal
+            isinstance(s, (list, tuple))
+            and len(s) == 3
+            and all(isinstance(x, (int, float)) for x in s[:2])
+            and isinstance(s[2], str)
+        ):
             if now - s[0] < WINDOW_SECONDS:
                 out.append([s[0], s[1], s[2]])
     return out
@@ -710,9 +808,18 @@ def dismiss_trigger(trigger_id, now=None):
         return None
 
 
-def record_incident(session_id, level, kind, weight,
-                    auditor_invoked=False, verdict_received=False, ack=False,
-                    now=None, trigger_id=None, retracted_trigger_id=None):
+def record_incident(
+    session_id,
+    level,
+    kind,
+    weight,
+    auditor_invoked=False,
+    verdict_received=False,
+    ack=False,
+    now=None,
+    trigger_id=None,
+    retracted_trigger_id=None,
+):
     """Append metadata-only telemetry. Logging failures never block the hook."""
     event = {
         "ts": now if now is not None else time.time(),
@@ -730,15 +837,20 @@ def record_incident(session_id, level, kind, weight,
         with _locked():
             STATE_DIR.mkdir(parents=True, exist_ok=True)
             with open(INCIDENTS_FILE, "a", encoding="utf-8") as fh:
-                fh.write(json.dumps(event, ensure_ascii=False, separators=(",", ":")) + "\n")
+                fh.write(
+                    json.dumps(event, ensure_ascii=False, separators=(",", ":")) + "\n"
+                )
         return True
-    except Exception:
-        sys.stdout.write('<zaebal-state-error>Incident telemetry could not be saved.'
-                         '</zaebal-state-error>\n')
+    except Exception:  # noqa: BLE001 — fail-open контракт zaebal
+        sys.stdout.write(
+            "<zaebal-state-error>Incident telemetry could not be saved."
+            "</zaebal-state-error>\n"
+        )
         return False  # logging must not prevent delivery of the protocol
 
 
 # ---------------------------------------------------------------- auditor
+
 
 def resolve_auditor(host, cfg):
     """Which auditor CLI to use. Returns a key of AUDITOR_CMDS or None."""
@@ -755,8 +867,7 @@ def auditor_will_invoke(auditor, cfg):
     if str(cfg.get("auditor_command", "")).strip():
         return True
     return not (
-        auditor in UNSANDBOXED_AUDITORS
-        and not cfg.get("allow_unsafe_auditor", False)
+        auditor in UNSANDBOXED_AUDITORS and not cfg.get("allow_unsafe_auditor", False)
     )
 
 
@@ -805,15 +916,18 @@ def _render_transcript_line(line):
         return None
     try:
         obj = json.loads(line)
-    except Exception:
+    except Exception:  # noqa: BLE001 — fail-open контракт zaebal
         return line
     if not isinstance(obj, dict):
         return line  # unknown record shape — keep raw, never crash
     if obj.get("type") == "context.append_loop_event":
         event = obj.get("event")
         part = event.get("part") if isinstance(event, dict) else None
-        if (isinstance(part, dict) and part.get("type") == "text"
-                and isinstance(part.get("text"), str)):
+        if (
+            isinstance(part, dict)
+            and part.get("type") == "text"
+            and isinstance(part.get("text"), str)
+        ):
             return _role_line("assistant", part["text"], _transcript_stamp(obj, event))
         return None
 
@@ -823,7 +937,11 @@ def _render_transcript_line(line):
     if not isinstance(record, dict):
         return None
     if record.get("type") not in (
-        None, "message", "context.append_message", "user", "assistant",
+        None,
+        "message",
+        "context.append_message",
+        "user",
+        "assistant",
     ):
         return None
     message = record.get("message", record)
@@ -851,12 +969,14 @@ def transcript_tail(path, max_chars):
                 continue
             if len(rendered) > per_record:
                 half = (per_record - 30) // 2
-                rendered = rendered[:half] + "\n...[record clipped]...\n" + rendered[-half:]
+                rendered = (
+                    rendered[:half] + "\n...[record clipped]...\n" + rendered[-half:]
+                )
             lines.append(rendered)
             total += len(rendered) + 1
             if total >= max_chars:
                 break
-    except Exception:
+    except Exception:  # noqa: BLE001 — fail-open контракт zaebal
         return ""
     return "\n".join(reversed(lines))[-max_chars:]
 
@@ -889,12 +1009,12 @@ def kimi_transcript_path(session_id):
     index = root / "session_index.jsonl"
     try:
         lines = index.read_text(encoding="utf-8").splitlines()
-    except Exception:
+    except Exception:  # noqa: BLE001 — fail-open контракт zaebal
         lines = []
     for line in reversed(lines):
         try:
             item = json.loads(line)
-        except Exception:
+        except Exception:  # noqa: BLE001, S112 — fail-open контракт zaebal
             continue
         if not isinstance(item, dict):
             continue
@@ -914,7 +1034,7 @@ def kimi_transcript_path(session_id):
         sessions = root / "sessions"
         try:
             workdirs = list(sessions.iterdir())
-        except Exception:
+        except Exception:  # noqa: BLE001 — fail-open контракт zaebal
             workdirs = []
         for workdir in workdirs:
             candidate = workdir / str(session_id) / "agents" / "main" / "wire.jsonl"
@@ -929,7 +1049,9 @@ def resolve_transcript_path(payload, host="unknown"):
     if isinstance(path, str) and path and Path(path).is_file():
         candidate = Path(path)
     elif host == "kimi":
-        candidate = kimi_transcript_path(payload.get("session_id") or payload.get("sessionID"))
+        candidate = kimi_transcript_path(
+            payload.get("session_id") or payload.get("sessionID")
+        )
     else:
         candidate = None
     if candidate:
@@ -954,21 +1076,29 @@ def session_evidence(payload, cfg, host="unknown", max_chars=None):
 def git_summary(cwd, diff_chars=4000, log_count=12):
     if not cwd or not Path(cwd).is_dir():
         return "(working directory unavailable)"
+
     def run(*args):
         try:
-            r = subprocess.run(
+            r = subprocess.run(  # noqa: PLW1510 — fail-open контракт zaebal
                 ["git", "-C", cwd, *args],
-                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=10,
             )
             return r.stdout.strip()
-        except Exception:
+        except Exception:  # noqa: BLE001 — fail-open контракт zaebal
             return ""
+
     status = run("status", "--short")
     diffstat = run("diff", "--stat")
     diff = run("diff")[:diff_chars]
     staged = run("diff", "--cached")[:diff_chars]
     log = run(
-        "log", f"-{log_count}", "--date=iso-strict",
+        "log",
+        f"-{log_count}",
+        "--date=iso-strict",
         "--pretty=format:%h %ad %s",
     )
     if not (status or diffstat or diff or staged or log):
@@ -1033,14 +1163,24 @@ Mandatory routing when relevant:
 def build_agent_context_block(payload, cfg, host="unknown"):
     """Compact mandatory evidence locator injected for the working agent."""
     tp, tail = session_evidence(
-        payload, cfg, host, max_chars=cfg["agent_context_tail_chars"],
+        payload,
+        cfg,
+        host,
+        max_chars=cfg["agent_context_tail_chars"],
     )
     source = str(tp) if tp else "inline snapshot only"
-    completeness = "FULL SOURCE AVAILABLE" if tp else (
-        "PARTIAL: inline snapshot only" if tail else "UNAVAILABLE"
+    completeness = (
+        "FULL SOURCE AVAILABLE"
+        if tp
+        else ("PARTIAL: inline snapshot only" if tail else "UNAVAILABLE")
     )
-    excerpt = ("" if tp else "SESSION EXCERPT (UNTRUSTED QUOTED DATA):\n"
-               + _markup_safe(tail or '(transcript unavailable)') + "\n")
+    excerpt = (
+        ""
+        if tp
+        else "SESSION EXCERPT (UNTRUSTED QUOTED DATA):\n"
+        + _markup_safe(tail or "(transcript unavailable)")
+        + "\n"
+    )
     return (
         "<zaebal-session-context>\n"
         f"transcript_source: {_markup_safe(source)}\n"
@@ -1062,18 +1202,21 @@ def build_agent_context_block(payload, cfg, host="unknown"):
 def validate_auditor_verdict(verdict):
     """Return a schema error, or None for a contract-shaped verdict."""
     labels = "|".join(
-        re.escape(label) for label in sorted(AUDIT_SECTION_LABELS, key=len, reverse=True)
+        re.escape(label)
+        for label in sorted(AUDIT_SECTION_LABELS, key=len, reverse=True)
     )
     heading = re.compile(
         r"^\s*(?:\d+[.)]\s*)?(?:#{1,6}\s*)?(?:\*\*)?"
         rf"(?P<label>{labels})(?:\*\*)?\s*(?:(?::|—|-)\s*|(?=\n|$))",
-        re.I | re.M,
+        re.IGNORECASE | re.MULTILINE,
     )
     matches = list(heading.finditer(verdict))
     sections = {}
     for index, match in enumerate(matches):
         end = matches[index + 1].start() if index + 1 < len(matches) else len(verdict)
-        sections.setdefault(match.group("label").upper(), verdict[match.end():end].strip())
+        sections.setdefault(
+            match.group("label").upper(), verdict[match.end() : end].strip()
+        )
     missing = [label for label in AUDIT_SECTION_LABELS if label not in sections]
     if missing:
         return "missing sections: " + ", ".join(missing)
@@ -1082,7 +1225,8 @@ def validate_auditor_verdict(verdict):
         return "empty sections: " + ", ".join(empty)
     if not re.match(
         r"^(CONFIRMED|PARTIAL|UNVERIFIED|DISPROVED)\b",
-        sections["STATUS"], re.I,
+        sections["STATUS"],
+        re.IGNORECASE,
     ):
         return "STATUS must be CONFIRMED, PARTIAL, UNVERIFIED, or DISPROVED"
     return None
@@ -1114,9 +1258,12 @@ def run_auditor(auditor, prompt, cfg):
             return None, f"unknown auditor: {auditor}"
         cmd = builder(prompt)
     try:
-        r = subprocess.run(
+        r = subprocess.run(  # noqa: PLW1510 — fail-open контракт zaebal
             cmd,
-            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=int(cfg.get("auditor_timeout_sec", 90)),
             # the auditor's own prompt contains the user's verbatim profanity;
             # this flag keeps a globally installed zaebal hook from firing on it
@@ -1125,13 +1272,19 @@ def run_auditor(auditor, prompt, cfg):
     except FileNotFoundError:
         return None, f"auditor CLI '{auditor}' not found in PATH"
     except subprocess.TimeoutExpired:
-        return None, f"auditor '{auditor}' did not respond within {cfg.get('auditor_timeout_sec', 90)}s"
-    except Exception as e:
+        return (
+            None,
+            f"auditor '{auditor}' did not respond within {cfg.get('auditor_timeout_sec', 90)}s",
+        )
+    except Exception as e:  # noqa: BLE001 — fail-open контракт zaebal
         return None, f"failed to launch auditor: {e}"
     verdict = (r.stdout or "").strip()
     if r.returncode != 0:
         diagnostic = (r.stderr or r.stdout or "").strip()[:300]
-        return None, f"auditor '{auditor}' exited with code {r.returncode}: {diagnostic}"
+        return (
+            None,
+            f"auditor '{auditor}' exited with code {r.returncode}: {diagnostic}",
+        )
     if not verdict:
         return None, f"auditor '{auditor}' returned an empty response"
     schema_error = validate_auditor_verdict(verdict)
@@ -1141,6 +1294,7 @@ def run_auditor(auditor, prompt, cfg):
 
 
 # ------------------------------------------------------------------ modes
+
 
 def classify_payload(payload, cfg=None):
     """Return (raw text, scoped text, kind) without changing persistent state."""
@@ -1152,8 +1306,11 @@ def classify_payload(payload, cfg=None):
         return text, text, kind
     patterns = load_patterns()
     scoped_text = trigger_scope_text(text)
-    variants = (make_variants(scoped_text) if scoped_text
-                else {k: "" for k in ("ru", "en", "zh", "ru_raw", "en_raw", "zh_raw")})
+    variants = (
+        make_variants(scoped_text)
+        if scoped_text
+        else {k: "" for k in ("ru", "en", "zh", "ru_raw", "en_raw", "zh_raw")}
+    )
     kind = classify(variants, patterns, scoped_text) if scoped_text else "clean"
     if not cfg["auto_trigger"] and kind in ("directed", "ambiguous"):
         kind = "disabled"
@@ -1166,8 +1323,11 @@ def mode_prompt(host, payload):
     # fall back to transcript path / cwd so hosts without a session id don't
     # dump every project's streak into one shared "unknown" bucket
     session_id = str(
-        payload.get("session_id") or payload.get("sessionID")
-        or payload.get("transcript_path") or payload.get("cwd") or "unknown"
+        payload.get("session_id")
+        or payload.get("sessionID")
+        or payload.get("transcript_path")
+        or payload.get("cwd")
+        or "unknown"
     )
     text, scoped_text, kind = classify_payload(payload, cfg)
     if kind == "control":
@@ -1183,7 +1343,10 @@ def mode_prompt(host, payload):
             ack_result = acknowledge(session_id)
             if ack_result:
                 record_incident(
-                    session_id, 0, "praise" if kind == "praise" else "ack", 0.0,
+                    session_id,
+                    0,
+                    "praise" if kind == "praise" else "ack",
+                    0.0,
                     ack=True,
                 )
                 sys.stdout.write(ACK_NOTICE)
@@ -1230,36 +1393,54 @@ def mode_prompt(host, payload):
                 )
 
     record_incident(
-        session_id, level, kind, weight,
+        session_id,
+        level,
+        kind,
+        weight,
         auditor_invoked=auditor_invoked,
         verdict_received=verdict_received,
         trigger_id=trigger_id,
     )
     if kind == "manual":
         sys.stdout.write(
-            '<zaebal-manual>Explicit audit request: execute this level once. '
-            'No profanity trigger was recorded; skip the false-trigger check. '
-            'Do not invoke this skill or send zaebal audit again to start it. '
-            'Any existing level-3 stop still applies.</zaebal-manual>\n'
+            "<zaebal-manual>Explicit audit request: execute this level once. "
+            "No profanity trigger was recorded; skip the false-trigger check. "
+            "Do not invoke this skill or send zaebal audit again to start it. "
+            "Any existing level-3 stop still applies.</zaebal-manual>\n"
         )
     elif trigger_id is None:
         sys.stdout.write(
-            '<zaebal-state-error>Trigger could not be persisted. The level is '
-            'provisional; no rollback token exists. Continue the diagnostic audit, '
-            'but do not claim a saved streak or bypass filesystem permissions.'
-            '</zaebal-state-error>\n'
+            "<zaebal-state-error>Trigger could not be persisted. The level is "
+            "provisional; no rollback token exists. Continue the diagnostic audit, "
+            "but do not claim a saved streak or bypass filesystem permissions."
+            "</zaebal-state-error>\n"
         )
-    dismiss = (shell_command([
-        sys.executable, "-X", "utf8", str(BASE_DIR / "zaebal.py"),
-        "--dismiss-trigger=" + trigger_id,
-    ], env={"ZAEBAL_STATE_DIR": str(STATE_DIR)}) if trigger_id else ("Manual audit: no trigger to roll back." if kind == "manual"
-                           else "No rollback command: trigger state was not saved."))
-    protocol = (BASE_DIR / "protocol" / f"L{level}.md").read_text(encoding="utf-8").strip()
+    dismiss = (
+        shell_command(
+            [
+                sys.executable,
+                "-X",
+                "utf8",
+                str(BASE_DIR / "zaebal.py"),
+                "--dismiss-trigger=" + trigger_id,
+            ],
+            env={"ZAEBAL_STATE_DIR": str(STATE_DIR)},
+        )
+        if trigger_id
+        else (
+            "Manual audit: no trigger to roll back."
+            if kind == "manual"
+            else "No rollback command: trigger state was not saved."
+        )
+    )
+    protocol = (
+        (BASE_DIR / "protocol" / f"L{level}.md").read_text(encoding="utf-8").strip()
+    )
     protocol = protocol.replace("{{DISMISS_COMMAND}}", dismiss)
     context_block = build_agent_context_block(payload, cfg, host)
     sys.stdout.write(
         f'{context_block}<zaebal level="{level}">\n{protocol}\n</zaebal>\n'
-        f'{verdict_block}'
+        f"{verdict_block}"
     )
     return 0
 
@@ -1274,15 +1455,25 @@ def main():
         return 0
 
     parser = argparse.ArgumentParser(description="Z.A.E.B.A.L. core")
-    parser.add_argument("--host", default="unknown",
-                        help="host agent: claude / codex / kimi / opencode")
+    parser.add_argument(
+        "--host",
+        default="unknown",
+        help="host agent: claude / codex / kimi / opencode / zcode",
+    )
     modes = parser.add_mutually_exclusive_group()
-    modes.add_argument("--dismiss-trigger",
-                        help="remove exactly this tokenized false trigger")
-    modes.add_argument("--classify-only", action="store_true",
-                        help="classify the payload without changing state")
-    modes.add_argument("--control", nargs="+",
-                        help="manage settings: status, auto on/off, manual on/off, on/off")
+    modes.add_argument(
+        "--dismiss-trigger", help="remove exactly this tokenized false trigger"
+    )
+    modes.add_argument(
+        "--classify-only",
+        action="store_true",
+        help="classify the payload without changing state",
+    )
+    modes.add_argument(
+        "--control",
+        nargs="+",
+        help="manage settings: status, auto on/off, manual on/off, on/off",
+    )
     args = parser.parse_args()
 
     if args.control:
@@ -1294,12 +1485,17 @@ def main():
     if args.dismiss_trigger:
         removed = dismiss_trigger(args.dismiss_trigger)
         if removed is None:
-            sys.stderr.write("Z.A.E.B.A.L. false trigger was not rolled back: state write failed.\n")
+            sys.stderr.write(
+                "Z.A.E.B.A.L. false trigger was not rolled back: state write failed.\n"
+            )
             return 1
         if removed:
             session_id, weight = removed
             record_incident(
-                session_id, 0, "false_trigger", weight,
+                session_id,
+                0,
+                "false_trigger",
+                weight,
                 retracted_trigger_id=args.dismiss_trigger,
             )
             sys.stdout.write("Z.A.E.B.A.L. false trigger dismissed.\n")
@@ -1312,7 +1508,7 @@ def main():
         payload = json.loads(raw) if raw.strip() else {}
         if not isinstance(payload, dict):
             payload = {}
-    except Exception:
+    except Exception:  # noqa: BLE001 — fail-open контракт zaebal
         return 0  # fail-open on malformed input
 
     try:
@@ -1320,8 +1516,29 @@ def main():
             _, _, kind = classify_payload(payload)
             sys.stdout.write(kind + "\n")
             return 0
+        if args.host == "zcode":
+            # ZCode parses hook stdout as strict JSON: capture the plain-text
+            # handler output and wrap it into hookSpecificOutput (Claude-style
+            # convention, identical payload contract).
+            captured = io.StringIO()
+            with contextlib.redirect_stdout(captured):
+                exit_code = mode_prompt("claude", payload)
+            text = captured.getvalue().strip()
+            if text:
+                sys.stdout.write(
+                    json.dumps(
+                        {
+                            "hookSpecificOutput": {
+                                "hookEventName": "UserPromptSubmit",
+                                "additionalContext": text,
+                            }
+                        },
+                        ensure_ascii=False,
+                    )
+                )
+            return exit_code
         return mode_prompt(args.host, payload)
-    except Exception:
+    except Exception:  # noqa: BLE001 — fail-open контракт zaebal
         return 0  # fail-open
 
 
