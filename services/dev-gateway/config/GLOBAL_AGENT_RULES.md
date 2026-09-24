@@ -137,14 +137,14 @@
 
 | Репозиторий / Модуль | Папка проекта в Obsidian | Профиль ответственности / Подмодули |
 | :--- | :--- | :--- |
-| `aegis-platform` | `Projects/aegis-platform` | Общеплатформенные, межмодульные и архитектурные задачи, ops |
+| `aegis-platform` | `Projects/aegis-platform` | Общеплатформенные, межмодульные и архитектурные задачи, ops-meta (префиксы: `[ops]`, `[deploy]`, `[hephaestus]`, `[backup]`) |
 | `argus-bot` | `Projects/argus-bot` | Фреймворк ботов, control plane, сценарии. **Подмодули:** `[android-farm]`, `[identity]`, `[ocr-captcha]` |
 | `athena-brain` | `Projects/athena-brain` | Hermes-оркестрация, control-api, LLM-шлюз. **Подмодули:** `[hermes]`, `[llm-gateway]`, `[bitwarden]` |
 | `sybil-recon` | `Projects/sybil-recon` | Разведка: surface-recon (ASM/CVE), totalen-seeker (OSINT), zeroday-seeker. **Подмодули:** `[surface-recon]`, `[totalen]`, `[zeroday-seeker]` |
 | `behemoth-pentest` | `Projects/behemoth-pentest` | Offensive-арсенал, эксплойты, брутфорс, killchain |
 | `mirage-spoofing-system` | `Projects/mirage-spoofing-system` | Антидетект, рантайм спуфинга, proteus daemon `:8000` |
 | `netfp` | `Projects/netfp` | Egress control plane, netns-пулы, stealth netstack, ротация |
-| `ops-meta` | `Projects/ops-meta` | Деплой, compose-манифесты, бэкапы, bootstrap, CLI/TUI `aegis`, `hephaestus-tools` |
+| `ops-meta` | `Projects/aegis-platform` | Деплой, compose-манифесты, бэкапы, bootstrap, CLI/TUI `aegis`, `hephaestus-tools`. Задачи ведутся в `aegis-platform` с префиксом `[ops]` |
 | `metis-notes-keeper` | `Projects/metis-notes-keeper` | Standalone-система локальных заметок и интервального повторения |
 | `patched-chromium` | `Projects/patched-chromium` | Нативный патченный Chromium (C++ / gn / ninja) |
 
