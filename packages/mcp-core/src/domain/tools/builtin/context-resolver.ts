@@ -1,6 +1,11 @@
 import fs from "fs";
 import path from "path";
+import { spawnSync } from "child_process";
+import { fileURLToPath } from "url";
 import { ToolDefinition, ToolExecutionResult } from "../types.js";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 export interface ResolvedContext {
   projectName: string;
@@ -9,6 +14,7 @@ export interface ResolvedContext {
   submodule?: string;
   language: string;
   packageManager: string;
+  stickyPlan?: string;
   invariants: {
     language: string;
     marker: string;
@@ -99,7 +105,11 @@ export function resolveContext(targetCwd?: string): ResolvedContext {
   let testCommand: string | undefined;
   let buildCheckCommand: string | undefined;
   const recommendedSkills: string[] = ["chronos-ops", "prompt-optimizer"];
-  const recommendedTools: string[] = ["chronosmanager__create_task", "chronosmanager__update_task"];
+  const recommendedTools: string[] = [
+    "obsidian-todo__create_task",
+    "obsidian-todo__update_task",
+    "obsidian-todo__finalize_task",
+  ];
 
   try {
     const checkFile = (file: string) => fs.existsSync(path.join(currentPath, file));
@@ -143,6 +153,26 @@ export function resolveContext(targetCwd?: string): ResolvedContext {
 
   const boardName = CHRONOS_BOARD_MAPPING[projectName] || CHRONOS_BOARD_MAPPING["aegis-platform"] || "aegis-platform";
 
+  let stickyPlan: string | undefined;
+  try {
+    const runnerPath = path.resolve(
+      __dirname,
+      "../../../../../../tools/plan-keeper/adapters/common/plan_keeper_cli.py"
+    );
+    if (fs.existsSync(runnerPath)) {
+      const res = spawnSync("python", ["-X", "utf8", runnerPath, "--format", "plain", "--cwd", currentPath], {
+        encoding: "utf8",
+        timeout: 2000,
+        windowsHide: true,
+      });
+      if (res.status === 0 && res.stdout && res.stdout.trim()) {
+        stickyPlan = res.stdout.trim();
+      }
+    }
+  } catch {
+    // fail-open
+  }
+
   return {
     projectName,
     projectPath: currentPath,
@@ -155,17 +185,18 @@ export function resolveContext(targetCwd?: string): ResolvedContext {
       marker: "Любой ответ агента в самом конце ОБЯЗАТЕЛЬНО заканчивается символом ✅.",
       planning: "Перед началом работы сформируйте четкий пошаговый план (PLAN).",
       chronosTaskLifecycle: {
-        rule: "ЕДИНЫЙ ИСТОЧНИК ПРАВДЫ ДЛЯ ЗАДАЧ — CHRONOSMANAGER. Любая работа должна фиксироваться по полному жизненному циклу!",
+        rule: "ЕДИНЫЙ ИСТОЧНИК ПРАВДЫ ДЛЯ ЗАДАЧ — OBSIDIAN-TODO-MCP (D:/STORAGEKIR/Projects, замена CHRONOSMANAGER). Любая работа должна фиксироваться по полному жизненному циклу!",
         boardName,
         flow: [
-          "1. To Do: создание задачи через chronosmanager__create_task(boardId, columnId=<To Do ID>, title, description, priority)",
-          "2. Doing/In Progress: взятие в работу через chronosmanager__update_task(id, columnId=<In Progress ID>)",
-          "3. Subtasks: закрытие всех связанных подзадач chronosmanager__update_subtask(id, done=true)",
-          "4. Done: завершение задачи через chronosmanager__update_task(id, columnId=<Done ID>, completedAt=<ISO 8601 timestamp>)",
+          "0. Discovery: obsidian-todo__get_project_overview(project=<Project Name>)",
+          "1. To Do: создание задачи через obsidian-todo__create_task(project=<Project Name>, column='To Do', title, description, priority)",
+          "2. Doing/In Progress: взятие в работу через obsidian-todo__update_task(id, column='In Progress')",
+          "3. Subtasks: декомпозиция и закрытие подзадач obsidian-todo__update_subtask(id, done=true)",
+          "4. Done: атомарное завершение через obsidian-todo__finalize_task(id, summary) или obsidian-todo__update_task(id, column='Done', completed_at=<ISO 8601>)",
         ],
         mandatoryFields: {
           completedAt: "Обязательное поле при переносе в Done (например, 2026-09-14T22:50:00.000Z)",
-          boardId: "Обязательный идентификатор доски",
+          boardId: "Обязательный идентификатор доски/проекта (project)",
           columnId: "Идентификатор целевой колонки (To Do, In Progress, Done)",
         },
       },
@@ -186,6 +217,7 @@ export function resolveContext(targetCwd?: string): ResolvedContext {
     recommendedTools: Array.from(new Set(recommendedTools)),
     testCommand,
     buildCheckCommand,
+    stickyPlan,
   };
 }
 
@@ -195,7 +227,7 @@ export const contextResolverToolDefinition: ToolDefinition = {
   serverName: "mcp-gateway-internal",
   category: "general",
   description:
-    "Автоматический контекст-детектор репозитория и окружения (Zero-Config Context). Определяет экосистему проекта (Aegis, Chronosmanager или сторонний), сабмодуль, используемый стек (Python, Rust, Node), активную доску задач Chronosmanager, инварианты ($AEGIS_DATA, заморозка GUI, обязательный цикл To Do -> Doing -> Done) и рекомендованные скиллы. Избавляет от необходимости писать AGENTS.md в каждом репозитории.",
+    "Автоматический контекст-детектор репозитория и окружения (Zero-Config Context). Определяет экосистему проекта (Aegis, Chronosmanager или сторонний), сабмодуль, используемый стек (Python, Rust, Node), активную доску задач в Obsidian Todo MCP (D:/STORAGEKIR/Projects), инварианты ($AEGIS_DATA, заморозка GUI, обязательный цикл To Do -> Doing -> Done) и рекомендованные скиллы. Избавляет от необходимости писать AGENTS.md в каждом репозитории.",
   inputSchema: {
     type: "object",
     properties: {
