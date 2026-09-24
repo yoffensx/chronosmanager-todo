@@ -60,16 +60,16 @@ export const SUBMODULE_MAP: Record<string, SubmoduleMapping> = {
 	netfp: { project: "netfp" },
 	netstack: { project: "netfp", prefix: "[netstack]" },
 
-	// ops-meta & tools domain
-	"ops-meta": { project: "ops-meta" },
-	ops: { project: "ops-meta", prefix: "[ops]" },
-	"hephaestus-tools": { project: "ops-meta", prefix: "[hephaestus]" },
-	hephaestus: { project: "ops-meta", prefix: "[hephaestus]" },
-	"mcp-gateway": { project: "ops-meta", prefix: "[gateway]" },
-	deploy: { project: "ops-meta", prefix: "[deploy]" },
-	compose: { project: "ops-meta", prefix: "[compose]" },
-	fleet: { project: "ops-meta", prefix: "[fleet]" },
-	backup: { project: "ops-meta", prefix: "[backup]" },
+	// ops-meta & tools domain (consolidated into aegis-platform)
+	"ops-meta": { project: "aegis-platform", prefix: "[ops-meta]" },
+	ops: { project: "aegis-platform", prefix: "[ops]" },
+	"hephaestus-tools": { project: "aegis-platform", prefix: "[hephaestus]" },
+	hephaestus: { project: "aegis-platform", prefix: "[hephaestus]" },
+	"mcp-gateway": { project: "aegis-platform", prefix: "[gateway]" },
+	deploy: { project: "aegis-platform", prefix: "[deploy]" },
+	compose: { project: "aegis-platform", prefix: "[compose]" },
+	fleet: { project: "aegis-platform", prefix: "[fleet]" },
+	backup: { project: "aegis-platform", prefix: "[backup]" },
 
 	// other standalone projects
 	"metis-notes-keeper": { project: "metis-notes-keeper" },

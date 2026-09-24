@@ -38,10 +38,16 @@ describe("Project and Submodule Resolver", () => {
 		assert.equal(res?.prefix, "[android-farm]");
 	});
 
-	it("resolves hephaestus-tools to ops-meta", () => {
+	it("resolves hephaestus-tools to aegis-platform", () => {
 		const res = resolveProject("hephaestus-tools", undefined, VAULT_PROJECTS);
-		assert.equal(res?.projectFolder, "ops-meta");
+		assert.equal(res?.projectFolder, "aegis-platform");
 		assert.equal(res?.prefix, "[hephaestus]");
+	});
+
+	it("resolves ops-meta to aegis-platform", () => {
+		const res = resolveProject("ops-meta", undefined, VAULT_PROJECTS);
+		assert.equal(res?.projectFolder, "aegis-platform");
+		assert.equal(res?.prefix, "[ops-meta]");
 	});
 
 	it("auto-detects project and submodule from CWD path when query is omitted", () => {
