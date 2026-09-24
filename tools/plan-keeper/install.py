@@ -117,9 +117,11 @@ set "PK_DIR=%~dp0"
 set "PK_PY=python"
 if exist "%PK_DIR%python.path" set /p PK_PY=<"%PK_DIR%python.path"
 if not defined PK_PY set "PK_PY=python"
+call set "PK_PY=%PK_PY%"
 set "PK_RUNNER="
 if exist "%PK_DIR%runner.path" set /p PK_RUNNER=<"%PK_DIR%runner.path"
 if not defined PK_RUNNER exit /b 0
+call set "PK_RUNNER=%PK_RUNNER%"
 "%PK_PY%" -X utf8 "%PK_RUNNER%" %*
 exit /b %ERRORLEVEL%
 """
@@ -135,6 +137,25 @@ RUNNER=$(cat "$DIR/runner.path" 2>/dev/null)
 [ -n "$RUNNER" ] || exit 0
 exec "$PY" -X utf8 "$RUNNER" "$@"
 """
+
+
+def _to_portable_path(path_str: str) -> str:
+    """Нормализует путь, заменяя User Profile и LocalAppData на переменные окружения на Windows."""
+    if platform.system() != "Windows":
+        home = os.environ.get("HOME")
+        if home and path_str.startswith(home):
+            return "$HOME" + path_str[len(home) :]
+        return path_str
+
+    local_appdata = os.environ.get("LOCALAPPDATA")
+    if local_appdata and path_str.lower().startswith(local_appdata.lower()):
+        return "%LOCALAPPDATA%" + path_str[len(local_appdata) :]
+
+    userprofile = os.environ.get("USERPROFILE")
+    if userprofile and path_str.lower().startswith(userprofile.lower()):
+        return "%USERPROFILE%" + path_str[len(userprofile) :]
+
+    return path_str
 
 
 def _python_executable() -> str:
@@ -167,9 +188,11 @@ def ensure_shim(cli_path: Path) -> Path | None:
     try:
         bin_dir.mkdir(parents=True, exist_ok=True)
         (bin_dir / "python.path").write_text(
-            _python_executable() + "\n", encoding="utf-8"
+            _to_portable_path(_python_executable()) + "\n", encoding="utf-8"
         )
-        (bin_dir / "runner.path").write_text(str(cli_path) + "\n", encoding="utf-8")
+        (bin_dir / "runner.path").write_text(
+            _to_portable_path(str(cli_path)) + "\n", encoding="utf-8"
+        )
         windows_shim = bin_dir / "plan-keeper-hook.cmd"
         windows_shim.write_text(WINDOWS_SHIM_CONTENT, encoding="utf-8", newline="\r\n")
         posix_shim = bin_dir / "plan-keeper-hook.sh"
@@ -183,8 +206,8 @@ def ensure_shim(cli_path: Path) -> Path | None:
 
 
 def _comspec() -> str:
-    """Абсолютный путь cmd.exe (COMSPEC) — универсальный исполнитель .cmd на Windows."""
-    return os.environ.get("COMSPEC") or r"C:\Windows\System32\cmd.exe"
+    """Исполнитель cmd.exe (COMSPEC) — универсальный исполнитель .cmd на Windows."""
+    return "cmd.exe"
 
 
 def _hook_invocation(
@@ -202,15 +225,18 @@ def _hook_invocation(
     hook_args = ["--hook", "--client", client, "--event", event]
     if platform.system() == "Windows":
         if shim:
+            portable_shim = _to_portable_path(str(shim))
             return {
                 "command": _comspec(),
-                "args": ["/d", "/s", "/c", str(shim), *hook_args],
-                "command_line": f'"{_comspec()}" /d /s /c "{shim}" {" ".join(hook_args)}',
+                "args": ["/d", "/s", "/c", portable_shim, *hook_args],
+                "command_line": f'"{_comspec()}" /d /s /c "{portable_shim}" {" ".join(hook_args)}',
             }
+        portable_cli = _to_portable_path(str(cli))
+        portable_py = _to_portable_path(_python_executable())
         return {
-            "command": _python_executable(),
-            "args": ["-X", "utf8", str(cli), *hook_args],
-            "command_line": f'"{_python_executable()}" -X utf8 "{cli}" {" ".join(hook_args)}',
+            "command": portable_py,
+            "args": ["-X", "utf8", portable_cli, *hook_args],
+            "command_line": f'"{portable_py}" -X utf8 "{portable_cli}" {" ".join(hook_args)}',
         }
     if shim:
         return {
@@ -229,8 +255,8 @@ def _plain_command_line(shim: Path | None, cli: Path) -> str:
     """Команда ручного вывода баннера (--format plain) через shim или напрямую."""
     if platform.system() == "Windows":
         if shim:
-            return f'"{_comspec()}" /d /s /c "{shim}" --format plain'
-        return f'"{_python_executable()}" -X utf8 "{cli}" --format plain'
+            return f'"{_comspec()}" /d /s /c "{_to_portable_path(str(shim))}" --format plain'
+        return f'"{_to_portable_path(_python_executable())}" -X utf8 "{_to_portable_path(str(cli))}" --format plain'
     if shim:
         return f'sh "{shim}" --format plain'
     return f'python3 -X utf8 "{cli}" --format plain'
@@ -261,7 +287,7 @@ def _write_text_atomic(path: Path, text: str) -> None:
 def _read_json(path: Path) -> dict:
     """Читает JSON-конфиг; отсутствующий/битый файл трактуется как пустой объект."""
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
         return data if isinstance(data, dict) else {}
     except (OSError, ValueError):
         return {}

@@ -356,7 +356,9 @@ class TestInstaller(unittest.TestCase, ZCodeConfigTestMixin):
             self.assertEqual(runner_path, str(self.cli))
             self.assertTrue(
                 Path(
-                    (shim.parent / "python.path").read_text(encoding="utf-8").strip()
+                    os.path.expandvars(
+                        (shim.parent / "python.path").read_text(encoding="utf-8").strip()
+                    )
                 ).is_file()
             )
             # Родовой контент: ни одного абсолютного пути внутри самого shim
