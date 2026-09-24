@@ -33,19 +33,18 @@
      * **4. Done (Атомарное завершение):** По окончании работы ОБЯЗАТЕЛЬНО вызвать макро-метод `obsidian-todo__finalize_task(id, summary="...")` (автоматически помечает все подзадачи выполненными, ставит `completed_at`, добавляет блок отчёта, переносит файл в `Done/` и синхронизирует канбан) либо вручную через `obsidian-todo__update_task(id, column="Done", completed_at=<ISO 8601 timestamp>)`.
      * **5. Аудит зависших задач:** В начале сессии или перед коммитом агент может запустить `obsidian-todo__audit_tasks(project)` для проверки наличия незавершённых задач в `In Progress`.
      * **Git Pre-Commit Hook:** Во всех репозиториях активен хук (`ops-meta/scripts/audit_tasks.py --pre-commit`), предупреждающий об открытых задачах при коммитах.
-5. **Обязательный чеклист выполнения задач (Execution Checklist Invariant):**
-   - **Формирование чеклиста:** В начале работы над любой задачей агент обязан составить чеклист из конкретных шагов (или извлечь подзадачи из карточки Obsidian).
-   - **Отображение в ответах:** В каждом промежуточном отчёте и в финальном ответе агент **ОБЯЗАН** выводить стандартизированный визуальный блок чекбоксов:
-     ```markdown
-     ### 📋 Чеклист выполнения задачи:
-     - [x] Шаг 1: Контекст и карточка задачи в Obsidian (`[task: <id>]`)
-     - [x] Шаг 2: Реализация логики / изменений
-     - [x] Шаг 3: Проверка тестов и гейтов (`make check` / pytest / cargo test / pnpm test)
-     - [x] Шаг 4: Закрытие задачи в Done (`obsidian-todo__finalize_task` / `[closes: <id>]`)
-     - [x] Шаг 5: Проверка инвариантов зонтика Aegis
-     ```
-   - **Запрет `✅` без чеклиста:** Если в финальном ответе отсутствует данный чеклист или хоть один пункт остался неотмеченным `[ ]` — работа считается незавершённой, ставить маркер `✅` **СТРОГО ЗАПРЕЩЕНО**.
+5. **Инвариант чеклиста задач в Obsidian (Task Checklist SSOT in Vault):**
+   - **Чеклист живёт внутри Obsidian:** Все чекбоксы декомпозиции, гейтов и инвариантов ведутся СТРОГО внутри Markdown-карточки задачи в Obsidian (`D:\STORAGEKIR\Projects\<Project>\<Column>\<TaskTitle>.md`) под секцией `## Чеклист реализации` и в подзадачах (`obsidian-todo__create_subtask` / `update_subtask`).
+   - **Категорический запрет на спам чеклистом в чат:** Агенту **СТРОГО ЗАПРЕЩЕНО** выводить ритуальный блок `### 📋 Чеклист выполнения задачи` в чат сообщений. В ответах пользователю выводятся только: суть решения, изменённые файлы, результаты тестов и ID закрытой задачи. Блок чеклиста допускается к выводу только по прямой просьбе пользователя или при явном вызове слэш-команды `/checklist`.
+   - **Инвариант «Нет Done — нет ✅»:** Символ `✅` подтверждает факт выполнения задачи и её закрытия в Obsidian через `obsidian-todo__finalize_task(id, summary)` (при наличии изменений в коде/конфигурациях/файлах).
    - **Слэш-команды OpenCode:** Для мгновенного аудита чеклиста в OpenCode доступна команда `/checklist`, а для финализации и закрытия задачи — команда `/done`.
+   - **Интерактивный TUI-виджет OpenCode (Dual-Tracking Protocol):**
+     * В OpenCode встроен нативный боковой виджет сессионных задач (`internal:sidebar-todo`), управляемый системным инструментом `todowrite`.
+     * При работе в OpenCode агент **ОБЯЗАН** дублировать шаги задачи в `todowrite({ todos: [...] })`:
+       1. При планировании или взятии задачи в работу — передать декомпозированные шаги в `todowrite` (первый шаг со статусом `in_progress`, остальные — `pending`). Это мгновенно активирует боковую панель задач OpenCode.
+       2. По ходу прогресса — обновлять статус текущего шага в `todowrite` (`in_progress` -> `completed`).
+       3. При финализации задачи (`obsidian-todo__finalize_task` / `/done`) — перевести все элементы в статус `completed`.
+     * Если ширина окна терминала в OpenCode ≤ 120 колонок, сайдбар скрыт по умолчанию; его можно развернуть хоткеем `<leader>b` (Toggle sidebar) или через палитру команд (Ctrl+P / F1 -> `Show sidebar`).
 
 ---
 
@@ -61,14 +60,14 @@
    * Динамический поиск схемы конкретного инструмента по ключевому слову (например: `adb`, `docker`, `loki`, `ast-grep`, `postgres`, `qdrant`).
 3. **`gateway__call_tool(tool, arguments)`**  
    * Вызов любого инструмента из {{UPSTREAM_TOTAL}} настроенных upstream-серверов платформы (включено: {{UPSTREAM_ENABLED}}) через единый прокси.
-   * Перед вызовом всегда искать инструмент через `gateway__search_tools`; при пустом результате искать по фамилии сервера (`code-quality`, `diff-review`, `ast-grep`, `docker`, `web-fetch`, `shodan`, `crawl4ai`), а не только по действию.
+   * Перед вызовом всегда искать инструмент через `gateway__search_tools`; при пустом результате искать по фамилии сервера (`code-quality`, `diff-review`, `ast-grep`, `shadcn`, `docker`, `web-fetch`, `shodan`, `crawl4ai`), а не только по действию.
 4. **🛡️ Аудит качества кода (`code-quality-mcp` из `ops-meta/tools/code-quality-mcp`) — ОБЯЗАТЕЛЬНО применять для задач аудита, линта и уязвимостей:**
    * Доступен через шлюз как upstream `code-quality` (полный профиль `all`) и `diff-review` (профиль git-diff).
    * Инструменты (канонические имена `code-quality__*`): `radon_complexity` (Cyclomatic CC, порог 20), `radon_maintainability` (MI), `radon_raw_metrics`, `bandit_security_scan` (SAST), `wily_rank`/`wily_report`/`wily_build` (hotspots по git churn), `semgrep_scan`, `ruff_check`/`ruff_format`, `mypy_check`, `cargo_clippy`/`cargo_check`/`cargo_audit`, `biome_check`/`biome_lint`, `dependency_cruiser_check`, `diff_review`.
    * Поиск в шлюзе: `gateway__search_tools("code-quality")` или `gateway__search_tools("diff")`.
    * Для god-файлов применять `radon_complexity` + `radon_maintainability`; для диффов перед фиксацией — `diff_review` по каждому грязному репозиторию.
 5. **Встроенные скиллы (`builtin-skills`, всего {{SKILL_COUNT}}):**
-   * Регламенты задач запрашиваются по именам: `android-farm-ops`, `ast-refactoring`, `chronos-ops`, `deep-research`, `docker-troubleshooting`, `loki-troubleshooting`, `prompt-optimizer`, `python-development`, `queue-monitoring`, `react-performance`, `reconnaissance`, `rust-development`, `server-hotfix`, `system-design-adr`, `vector-rag-inspection`.
+   * Регламенты задач запрашиваются по именам: `android-farm-ops`, `ast-refactoring`, `b2b-dashboard-design`, `chronos-ops`, `deep-research`, `docker-troubleshooting`, `loki-troubleshooting`, `prompt-optimizer`, `python-development`, `queue-monitoring`, `react-performance`, `reconnaissance`, `rust-development`, `server-hotfix`, `system-design-adr`, `vector-rag-inspection`.
 
 ---
 

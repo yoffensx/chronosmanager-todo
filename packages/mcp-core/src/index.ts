@@ -14,6 +14,7 @@ export * from "./domain/audit/logger.js";
 export * from "./domain/skills/types.js";
 export * from "./domain/skills/manager.js";
 export * from "./domain/tools/types.js";
+export * from "./domain/tools/builtin/sync-rules.js";
 
 // Infrastructure
 export * from "./infrastructure/storage/skills-storage.js";

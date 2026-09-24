@@ -1,6 +1,6 @@
-// CLI-обёртка: вся логика синка живёт в src/domain/tools/builtin/sync-rules.ts
+// CLI-обёртка: вся логика синка живёт в @aegis/mcp-core
 // (она же используется MCP-инструментом gateway__sync_rules).
-import { executeSyncRules } from "../src/domain/tools/builtin/sync-rules.js";
+import { executeSyncRules } from "@aegis/mcp-core";
 
 console.log("=== Синхронизация единых правил AI-агентов (Cross-IDE) ===\n");
 
