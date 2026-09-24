@@ -52,10 +52,7 @@ def get_default_project_root() -> Path:
     # Try parent directory if we are inside hephaestus-tools/tools/flare
     current = Path(__file__).resolve().parent
     for p in [current] + list(current.parents):
-        if (
-            (p / "aegis-platform").is_dir()
-            or (p.parent / "aegis-platform").is_dir()
-        ):
+        if (p / "aegis-platform").is_dir() or (p.parent / "aegis-platform").is_dir():
             return (p / "aegis-platform").resolve()
         if p.name == "aegis-platform":
             return p.resolve()

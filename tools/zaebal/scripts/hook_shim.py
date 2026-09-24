@@ -33,7 +33,7 @@ import shutil
 import stat
 import sys
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any
 
 WINDOWS_SHIM = """\
 @echo off
@@ -78,7 +78,9 @@ def _comspec() -> str:
 def _data_root() -> Path:
     """Корень данных: env AEGIS_DATA → ~/.aegis/data (вне исходников)."""
     root = os.environ.get("AEGIS_DATA")
-    return Path(root) if root and Path(root).is_dir() else Path.home() / ".aegis" / "data"
+    return (
+        Path(root) if root and Path(root).is_dir() else Path.home() / ".aegis" / "data"
+    )
 
 
 def ensure_tool_shim(tool: str, runner: Path) -> Path:
@@ -92,14 +94,20 @@ def ensure_tool_shim(tool: str, runner: Path) -> Path:
     bin_dir.mkdir(parents=True, exist_ok=True)
     (bin_dir / "python.path").write_text(sys.executable + "\n", encoding="utf-8")
     (bin_dir / "runner.path").write_text(str(runner) + "\n", encoding="utf-8")
-    (bin_dir / f"{tool}-hook.cmd").write_text(WINDOWS_SHIM, encoding="utf-8", newline="\r\n")
+    (bin_dir / f"{tool}-hook.cmd").write_text(
+        WINDOWS_SHIM, encoding="utf-8", newline="\r\n"
+    )
     posix_shim = bin_dir / f"{tool}-hook.sh"
     posix_shim.write_text(POSIX_SHIM, encoding="utf-8", newline="\n")
-    posix_shim.chmod(posix_shim.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-    return bin_dir / f"{tool}-hook.cmd" if platform.system() == "Windows" else posix_shim
+    posix_shim.chmod(
+        posix_shim.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH
+    )
+    return (
+        bin_dir / f"{tool}-hook.cmd" if platform.system() == "Windows" else posix_shim
+    )
 
 
-def transform_command(command: str, shim: Path, hook_script: Path) -> Optional[str]:
+def transform_command(command: str, shim: Path, hook_script: Path) -> str | None:
     """`python [-X utf8] <hook.py> <rest>` → `<comspec> /d /s /c <shim> <rest>`.
 
     Контракт:
@@ -147,11 +155,19 @@ def main() -> int:
     parser = argparse.ArgumentParser(
         description="Migrate Antigravity hook groups to generic shim launchers"
     )
-    parser.add_argument("--tool", required=True, help="имя тулзы (каталог shim: $AEGIS_DATA/<tool>/bin)")
-    parser.add_argument("--hook-script", required=True, type=Path, help="путь hook-скрипта тулзы")
-    parser.add_argument("--config", required=True, type=Path, help="путь hooks.json (Antigravity)")
+    parser.add_argument(
+        "--tool", required=True, help="имя тулзы (каталог shim: $AEGIS_DATA/<tool>/bin)"
+    )
+    parser.add_argument(
+        "--hook-script", required=True, type=Path, help="путь hook-скрипта тулзы"
+    )
+    parser.add_argument(
+        "--config", required=True, type=Path, help="путь hooks.json (Antigravity)"
+    )
     parser.add_argument("--groups", required=True, help="имена групп через запятую")
-    parser.add_argument("--apply", action="store_true", help="фактическая запись (по умолчанию dry-run)")
+    parser.add_argument(
+        "--apply", action="store_true", help="фактическая запись (по умолчанию dry-run)"
+    )
     args = parser.parse_args()
 
     hook_script = args.hook_script.resolve()
@@ -189,7 +205,9 @@ def main() -> int:
     backup = config.with_suffix(config.suffix + f".{args.tool}-shim.bak")
     shutil.copy2(config, backup)
     tmp = config.with_suffix(config.suffix + ".tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    tmp.write_text(
+        json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
     os.replace(tmp, config)
     print(f"Записано: {config} (бэкап: {backup.name})")
     return 0

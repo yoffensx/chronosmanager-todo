@@ -20,6 +20,17 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import matter from "gray-matter";
+import {
+	formatTaskTitle,
+	resolveProject,
+	type SubmoduleMapping,
+} from "../core/project-resolver.js";
+import {
+	calculateSimilarity,
+	parseMarkdownCheckboxes,
+	removeCheckboxLine,
+	syncMarkdownCheckboxes,
+} from "../core/text-utils.js";
 import type {
 	Column,
 	Priority,
@@ -32,19 +43,8 @@ import {
 	sanitizeFilename,
 	sanitizeFolderName,
 } from "../core/types.js";
-import {
-	resolveProject,
-	formatTaskTitle,
-	type SubmoduleMapping,
-} from "../core/project-resolver.js";
-import {
-	calculateSimilarity,
-	parseMarkdownCheckboxes,
-	removeCheckboxLine,
-	syncMarkdownCheckboxes,
-} from "../core/text-utils.js";
-import { getGitMetadata } from "./git-cli.js";
 import { syncDashboard } from "./dashboard.js";
+import { getGitMetadata } from "./git-cli.js";
 
 export class VaultFS {
 	private readonly projectsDir: string;

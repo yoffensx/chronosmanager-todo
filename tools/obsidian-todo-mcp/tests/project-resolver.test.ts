@@ -1,8 +1,8 @@
-import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { describe, it } from "node:test";
 import {
-	resolveProject,
 	formatTaskTitle,
+	resolveProject,
 	SUBMODULE_MAP,
 } from "../dist/core/project-resolver.js";
 
@@ -58,7 +58,11 @@ describe("Project and Submodule Resolver", () => {
 	});
 
 	it("returns null on completely unknown project instead of arbitrary fallback", () => {
-		const res = resolveProject("nonexistent-something", undefined, VAULT_PROJECTS);
+		const res = resolveProject(
+			"nonexistent-something",
+			undefined,
+			VAULT_PROJECTS,
+		);
 		assert.equal(res, null);
 	});
 

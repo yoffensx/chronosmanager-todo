@@ -429,9 +429,10 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 			}
 
 			case "create_task": {
-				const projectKey = (args.project || args.boardId)
-					? String(args.project || args.boardId)
-					: undefined;
+				const projectKey =
+					args.project || args.boardId
+						? String(args.project || args.boardId)
+						: undefined;
 				const columnKey = (args.column || args.columnId || args.status) as
 					| string
 					| undefined;

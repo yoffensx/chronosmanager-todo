@@ -1,8 +1,8 @@
-import { describe, it, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { afterEach, describe, it } from "node:test";
 import { VaultFS } from "../dist/adapters/vault-fs.js";
 
 // Регрессия: чеклист-подзадачи получают последовательные id ("1", "2", ...),
@@ -65,7 +65,11 @@ describe("VaultFS subtask scoping", () => {
 
 		const afterA = await vault.findTaskById("task-a");
 		const afterB = await vault.findTaskById("task-b");
-		assert.equal(afterA?.subtasks[0].done, false, "чужая карточка не должна меняться");
+		assert.equal(
+			afterA?.subtasks[0].done,
+			false,
+			"чужая карточка не должна меняться",
+		);
 		assert.equal(afterB?.subtasks[0].done, true);
 		assert.equal(afterA?.subtasks[1].done, false);
 	});
@@ -82,7 +86,11 @@ describe("VaultFS subtask scoping", () => {
 
 		const afterA = await vault.findTaskById("task-a");
 		const afterB = await vault.findTaskById("task-b");
-		assert.equal(afterA?.subtasks.length, 2, "чужая карточка не должна меняться");
+		assert.equal(
+			afterA?.subtasks.length,
+			2,
+			"чужая карточка не должна меняться",
+		);
 		assert.equal(afterB?.subtasks.length, 1);
 		assert.equal(afterB?.subtasks[0].title, "Step two");
 	});

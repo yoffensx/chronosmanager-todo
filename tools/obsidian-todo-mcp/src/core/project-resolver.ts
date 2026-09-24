@@ -135,7 +135,10 @@ export function resolveProject(
 
 		// Partial substring match in available folders
 		for (const [folderLower, originalFolder] of validFoldersLower.entries()) {
-			if (folderLower.includes(cleanQuery) || cleanQuery.includes(folderLower)) {
+			if (
+				folderLower.includes(cleanQuery) ||
+				cleanQuery.includes(folderLower)
+			) {
 				return { projectFolder: originalFolder };
 			}
 		}
@@ -152,8 +155,7 @@ export function resolveProject(
 			if (fullMap[seg]) {
 				const target = fullMap[seg];
 				const actualFolder =
-					validFoldersLower.get(target.project.toLowerCase()) ||
-					target.project;
+					validFoldersLower.get(target.project.toLowerCase()) || target.project;
 				return {
 					projectFolder: actualFolder,
 					prefix: target.prefix,
@@ -175,8 +177,7 @@ export function resolveProject(
 			if (pattern.test(normalizedCwd)) {
 				const target = SUBMODULE_MAP[key];
 				const actualFolder =
-					validFoldersLower.get(target.project.toLowerCase()) ||
-					target.project;
+					validFoldersLower.get(target.project.toLowerCase()) || target.project;
 				return {
 					projectFolder: actualFolder,
 					prefix: target.prefix,
@@ -185,8 +186,12 @@ export function resolveProject(
 		}
 
 		// Root umbrella fallback if cwd explicitly contains aegis-platform
-		if (normalizedCwd.includes("aegis-platform") || normalizedCwd.includes("aegis")) {
-			const actualFolder = validFoldersLower.get("aegis-platform") || "aegis-platform";
+		if (
+			normalizedCwd.includes("aegis-platform") ||
+			normalizedCwd.includes("aegis")
+		) {
+			const actualFolder =
+				validFoldersLower.get("aegis-platform") || "aegis-platform";
 			return { projectFolder: actualFolder };
 		}
 	}

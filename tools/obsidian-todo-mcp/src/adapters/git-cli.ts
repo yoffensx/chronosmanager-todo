@@ -19,14 +19,20 @@ export interface GitMetadata {
 	repo?: string;
 }
 
-export async function getGitMetadata(cwd?: string): Promise<GitMetadata | null> {
+export async function getGitMetadata(
+	cwd?: string,
+): Promise<GitMetadata | null> {
 	const dir = cwd || process.cwd();
 	const opts = { cwd: dir, timeout: 2000, windowsHide: true };
 
 	try {
 		const [commitRes, branchRes, statusRes] = await Promise.all([
-			execAsync("git rev-parse --short HEAD", opts).catch(() => ({ stdout: "" })),
-			execAsync("git rev-parse --abbrev-ref HEAD", opts).catch(() => ({ stdout: "" })),
+			execAsync("git rev-parse --short HEAD", opts).catch(() => ({
+				stdout: "",
+			})),
+			execAsync("git rev-parse --abbrev-ref HEAD", opts).catch(() => ({
+				stdout: "",
+			})),
 			execAsync("git status --porcelain", opts).catch(() => ({ stdout: "" })),
 		]);
 
