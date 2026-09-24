@@ -226,5 +226,78 @@ class TestDriftAndStop(unittest.TestCase):
         )
 
 
+class TestTodoPersistence(unittest.TestCase):
+    """Персистентный todo-лист: сохранение из TodoWrite, восстановление, журнал."""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.data = self.root / "aegis-data"
+        self.projects = make_fake_vault(self.root / "vault")
+        self.todos = [
+            {"content": "Шаг один", "status": "completed"},
+            {"content": "Шаг два", "status": "in_progress"},
+        ]
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def _env(self) -> dict[str, str]:
+        return {
+            "AEGIS_VAULT_PROJECTS": str(self.projects),
+            "AEGIS_DATA": str(self.data),
+        }
+
+    def test_todo_write_persists_and_session_start_restores(self) -> None:
+        with override_env(self._env()):
+            output = run_hook(
+                client="claude",
+                event="PostToolUse",
+                stdin_payload={
+                    "session_id": "s-todo",
+                    "cwd": str(self.root),
+                    "tool_name": "TodoWrite",
+                    "tool_input": {"todos": self.todos},
+                },
+            )
+            self.assertEqual(output, "")  # сохранение не внедряет контекст
+            output = run_hook(
+                client="claude",
+                event="SessionStart",
+                stdin_payload={"session_id": "s-new", "cwd": str(self.root)},
+            )
+        ctx = json.loads(output)["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("восстанови его через инструмент todowrite", ctx)
+        self.assertIn("Шаг два", ctx)
+
+    def test_stop_journal_includes_final_todos(self) -> None:
+        with override_env(self._env()):
+            run_hook(
+                client="claude",
+                event="PostToolUse",
+                stdin_payload={
+                    "session_id": "s-j",
+                    "cwd": str(self.root),
+                    "tool_name": "TodoWrite",
+                    "tool_input": {"todos": self.todos},
+                },
+            )
+            run_hook(
+                client="claude",
+                event="Stop",
+                stdin_payload={"session_id": "s-j", "cwd": str(self.root)},
+            )
+            journal_files = list((self.data / "plan-keeper" / "journal").rglob("*.md"))
+            content = journal_files[0].read_text(encoding="utf-8")
+        self.assertIn("todo-лист на конец сессии", content)
+        self.assertIn("[/]", content)  # in_progress шаг сохранён со своим статусом
+
+    def test_project_filter(self) -> None:
+        with override_env({"AEGIS_DATA": str(self.data)}):
+            journal.save_last_todos("s1", "argus-bot", self.todos)
+            self.assertEqual(journal.load_last_todos("ops-meta"), [])
+            self.assertEqual(len(journal.load_last_todos("argus-bot")), 2)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

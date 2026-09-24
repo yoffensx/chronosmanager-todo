@@ -60,7 +60,11 @@ def data_root_or_default() -> Path:
     return root if root else Path.home() / ".aegis" / "data"
 
 
-def write_stop_entry(cwd: str, task_info: dict[str, Any] | None) -> Path | None:
+def write_stop_entry(
+    cwd: str,
+    task_info: dict[str, Any] | None,
+    todos: list[dict[str, Any]] | None = None,
+) -> Path | None:
     """Append-запись журнала по факту витка работы (вызывает Stop-хук).
 
     Контракт:
@@ -112,6 +116,18 @@ def write_stop_entry(cwd: str, task_info: dict[str, Any] | None) -> Path | None:
                 )
         else:
             lines.append("- вне git-репозитория")
+
+        if todos:
+            lines.append("- todo-лист на конец сессии:")
+            for todo in todos:
+                if isinstance(todo, dict):
+                    content = str(
+                        todo.get("content") or todo.get("title") or ""
+                    ).strip()
+                    if content:
+                        status = str(todo.get("status") or "pending")
+                        mark = {"completed": "x", "in_progress": "/"}.get(status, " ")
+                        lines.append(f"  - [{mark}] {content}")
 
         header = "" if out_path.exists() else f"# Журнал: {out_path.parent.name}\n\n"
         with out_path.open("a", encoding="utf-8") as fp:
@@ -231,6 +247,73 @@ def bump_edit_counter(session_id: str, task_file: str | None) -> dict[str, Any]:
     except OSError:
         pass
     return result
+
+
+_TODOS_STATE = "last-todos.json"
+_TODOS_MAX_AGE_HOURS = 24
+
+
+def save_last_todos(
+    session_id: str, project: str | None, todos: list[dict[str, Any]]
+) -> None:
+    """Сохраняет последний известный todo-лист сессии (PostToolUse TodoWrite).
+
+    Контракт:
+        args:
+            session_id: идентификатор сессии из payload хука;
+            project:    проект Obsidian сессии (для фильтра при восстановлении);
+            todos:      массив записей todowrite из tool_input.
+        invariant:
+            Это ground truth «последнего известного todo-листа»: пишется напрямую
+            из payload хука, без участия модели — восстановление не галлюцинирует.
+    """
+    base = data_root_or_default() / "plan-keeper" / "state"
+    data = {
+        "session_id": session_id,
+        "ts": datetime.now().isoformat(timespec="seconds"),  # noqa: DTZ005 — локальное время
+        "project": project or "",
+        "todos": todos,
+    }
+    try:
+        base.mkdir(parents=True, exist_ok=True)
+        (base / _TODOS_STATE).write_text(
+            json.dumps(data, ensure_ascii=False), encoding="utf-8"
+        )
+    except (OSError, TypeError):
+        pass
+
+
+def load_last_todos(
+    project: str | None = None, max_age_hours: int = _TODOS_MAX_AGE_HOURS
+) -> list[dict[str, Any]]:
+    """Возвращает последний сохранённый todo-лист (свежий и совпадающий по проекту).
+
+    Контракт:
+        args:
+            project:       проект текущей сессии; если оба проекта известны и
+                различаются — список не тот, возвращается пустой массив;
+            max_age_hours: потолок свежести записи.
+        returns:
+            Массив записей todowrite или пустой список.
+    """
+    path = data_root_or_default() / "plan-keeper" / "state" / _TODOS_STATE
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    saved_project = str(data.get("project") or "")
+    if project and saved_project and saved_project != project:
+        return []
+    saved_at_raw = str(data.get("ts") or "")
+    if saved_at_raw:
+        try:
+            saved_at = datetime.fromisoformat(saved_at_raw)
+            if datetime.now() - saved_at > timedelta(hours=max_age_hours):  # noqa: DTZ005 — локальное время
+                return []
+        except ValueError:
+            return []
+    todos = data.get("todos")
+    return todos if isinstance(todos, list) else []
 
 
 def mark_nudge_if_stale(session_id: str, threshold: int = 6) -> None:

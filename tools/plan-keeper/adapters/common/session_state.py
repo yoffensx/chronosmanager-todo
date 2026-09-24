@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import subprocess
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 # Ограничения снимка (хук должен оставаться быстрым).
 _MAX_DIRTY_FILES = 8
@@ -27,7 +27,7 @@ _CREATIONFLAGS = (
 )
 
 
-def _git(cwd: str, *args: str) -> Optional[str]:
+def _git(cwd: str, *args: str) -> str | None:
     """Выполняет read-only git-команду; None при любой ошибке (fail-soft)."""
     try:
         result = subprocess.run(

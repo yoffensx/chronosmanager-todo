@@ -86,7 +86,45 @@ def sticky_banner(task_info: dict[str, Any]) -> str:
         "Запрещено переходить к другим задачам, пока текущий шаг не завершен "
         "и не подтвержден тестом/артефактом!"
     )
+    lines.append(
+        "📋 Dual-Tracking: дублируй чеклист в инструменте todowrite (сайдбар); "
+        "после компакции или сброса сессии восстанови todo-лист первым делом."
+    )
     return "\n".join(lines)
+
+
+def todos_restore_block(todos: list[dict[str, Any]]) -> str:
+    """Рендер сохранённого todo-листа для восстановления через todowrite.
+
+    Контракт:
+        args:
+            todos: массив записей todowrite ({"content", "status", ...});
+                допустимы также {"title", "done"} — разбираются оба формата.
+        returns:
+            Markdown-блок с инструкцией восстановления и чекбоксами статусов
+            или пустую строку для пустого/битого списка.
+        invariant:
+            Блок выводится только вместе с явной командой восстановить список
+            через todowrite — иначе модель не знает, что виджет пуст.
+    """
+    if not todos:
+        return ""
+    lines = [
+        "🗒 Todo-лист прошлой сессии — восстанови его через инструмент todowrite перед началом работы:",
+    ]
+    for todo in todos:
+        if not isinstance(todo, dict):
+            continue
+        content = str(todo.get("content") or todo.get("title") or "").strip()
+        if not content:
+            continue
+        if "status" in todo:
+            status = str(todo.get("status") or "pending")
+        else:
+            status = "completed" if todo.get("done") else "pending"
+        mark = {"completed": "x", "in_progress": "/"}.get(status, " ")
+        lines.append(f"- [{mark}] {content}")
+    return "\n".join(lines) if len(lines) > 1 else ""
 
 
 def claude_hook_payload(event: str, banner: str) -> dict[str, Any]:

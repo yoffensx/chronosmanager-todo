@@ -92,11 +92,11 @@ INSTRUCTIONS_BEGIN = "<!-- >>> Plan Keeper instructions (managed by install.py; 
 INSTRUCTIONS_END = "<!-- <<< Plan Keeper instructions <<< -->"
 
 # События-спецификации: (событие, matcher-регулярка | None). PostToolUse —
-# только правки файлов (Edit/Write): drift-guard и счётчик правок nudge.
+# правки файлов (Edit/Write: drift-guard) и TodoWrite (персистентный todo-стейт).
 HOOK_EVENT_SPECS = (
     ("SessionStart", None),
     ("UserPromptSubmit", None),
-    ("PostToolUse", "Edit|Write"),
+    ("PostToolUse", "Edit|Write|TodoWrite"),
     ("Stop", None),
 )
 

@@ -45,6 +45,7 @@ from formats import (
     kimi_payload,
     session_state_block,
     sticky_banner,
+    todos_restore_block,
 )
 from plan_detector import infer_project_from_path
 
@@ -169,10 +170,11 @@ def run_hook(
             session_id = str(payload.get("session_id") or "unknown")
 
             if event == "Stop":
-                # Memory Keeper: детерминированная запись журнала + постановка
-                # напоминания (само напоминание уйдёт в следующем промпте —
-                # additionalContext гарантированно поддержан только там).
-                journal.write_stop_entry(hint, task)
+                # Memory Keeper: детерминированная запись журнала (с финальным
+                # todo-листом) + постановка напоминания (само напоминание уйдёт
+                # в следующем промпте — additionalContext гарантированно
+                # поддержан только там).
+                journal.write_stop_entry(hint, task, journal.load_last_todos(project))
                 journal.mark_nudge_if_stale(session_id, NUDGE_EDIT_THRESHOLD)
                 return ""
 
@@ -184,6 +186,12 @@ def run_hook(
                 tool_input = payload.get("tool_input")
                 if not isinstance(tool_input, dict):
                     return ""
+                if payload.get("tool_name") == "TodoWrite" and isinstance(
+                    tool_input.get("todos"), list
+                ):
+                    # Ground truth «последнего известного todo-листа» — прямо
+                    # из payload хука; восстановление не галлюцинирует.
+                    journal.save_last_todos(session_id, project, tool_input["todos"])
                 file_path = str(
                     tool_input.get("file_path")
                     or tool_input.get("path")
@@ -216,6 +224,11 @@ def run_hook(
                 recent = journal.load_recent(projects_dir, hint)
                 if recent:
                     parts.append(recent)
+            if event == "SessionStart":
+                # Восстановление todo-листа: новая сессия/краш — виджет пуст.
+                todos_block = todos_restore_block(journal.load_last_todos(project))
+                if todos_block:
+                    parts.append(todos_block)
             if event == "UserPromptSubmit":
                 nudge = journal.consume_nudge(session_id)
                 if nudge:
