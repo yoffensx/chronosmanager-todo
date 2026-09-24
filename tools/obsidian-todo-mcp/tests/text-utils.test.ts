@@ -57,12 +57,15 @@ describe("Text Utils — Deduplication and Checkbox Parsing", () => {
 	});
 
 	it("detects forbidden phase-splitting task titles", () => {
-		const phasePattern = /^(\[.*?\]\s*)?(фаза\s*\d+|phase\s*\d+|шаг\s*\d+|step\s*\d+)/i;
+		const phasePattern =
+			/^(\[.*?\]\s*)?(фаза\s*\d+|phase\s*\d+|шаг\s*\d+|step\s*\d+)/i;
 		assert.ok(phasePattern.test("Фаза 1: Анализ требований"));
 		assert.ok(phasePattern.test("[argus-bot] Фаза 2 Реализация"));
 		assert.ok(phasePattern.test("Phase 3 - Testing and gates"));
 		assert.ok(phasePattern.test("[ops] Шаг 4: Развертывание"));
-		assert.ok(!phasePattern.test("[argus-bot] Реализация единого реестра задач"));
+		assert.ok(
+			!phasePattern.test("[argus-bot] Реализация единого реестра задач"),
+		);
 		assert.ok(!phasePattern.test("Рефакторинг API шлюза"));
 	});
 });
