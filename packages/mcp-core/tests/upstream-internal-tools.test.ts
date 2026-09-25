@@ -113,13 +113,13 @@ describe("InternalToolRegistry — реестр", () => {
 
 		assert.equal(
 			cache.size,
-			16,
-			"8 инструментов × 2 ключа (name + originalName)",
+			18,
+			"9 инструментов × 2 ключа (name + originalName)",
 		);
 		assert.equal(
 			definitions.length,
-			8,
-			"определений — 8 (по одному на инструмент)",
+			9,
+			"определений — 9 (по одному на инструмент)",
 		);
 		assert.deepEqual(
 			definitions
@@ -130,6 +130,7 @@ describe("InternalToolRegistry — реестр", () => {
 				"adr_create",
 				"call_tool",
 				"code_skeleton",
+				"demo_deploy",
 				"get_context",
 				"project_init",
 				"prompt_enhance",

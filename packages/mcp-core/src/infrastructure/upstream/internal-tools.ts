@@ -23,6 +23,10 @@ import {
 	executeGetContext,
 } from "../../domain/tools/builtin/context-resolver.js";
 import {
+	executeDemoDeploy,
+	demoDeployToolDefinition,
+} from "../../domain/tools/builtin/demo-deploy/index.js";
+import {
 	executeProjectInit,
 	projectInitToolDefinition,
 } from "../../domain/tools/builtin/project-init/index.js";
@@ -63,6 +67,7 @@ const INTERNAL_TOOLS: readonly ToolDefinition[] = [
 	adrCreateToolDefinition,
 	syncRulesToolDefinition,
 	projectInitToolDefinition,
+	demoDeployToolDefinition,
 ];
 
 export type CustomToolHandler = (
@@ -148,6 +153,8 @@ export class InternalToolRegistry {
 				result = executeSyncRulesTool(args);
 			} else if (tool.originalName === "project_init") {
 				result = executeProjectInit(args);
+			} else if (tool.originalName === "demo_deploy") {
+				result = await executeDemoDeploy(args);
 			} else {
 				throw new Error(`Unknown internal tool: ${tool.originalName}`);
 			}

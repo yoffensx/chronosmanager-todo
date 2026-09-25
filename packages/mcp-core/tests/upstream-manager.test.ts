@@ -399,8 +399,8 @@ describe("UpstreamManager", () => {
 
 				const processOnly = env.mgr.listTools(["process"]);
 				assert.deepEqual(
-					processOnly.map((t) => t.name),
-					["gamma__echo"],
+					processOnly.map((t) => t.name).sort(),
+					["gamma__echo", "gateway__demo_deploy"],
 				);
 
 				assert.equal(
@@ -452,7 +452,8 @@ describe("UpstreamManager", () => {
 				assert.equal(summary.development.toolCount, 5);
 				assert.equal(summary.process.serverCount, 1);
 				assert.equal(summary.process.connectedServers, 1);
-				assert.equal(summary.process.toolCount, 1);
+				// process: gamma__echo + gateway__demo_deploy
+				assert.equal(summary.process.toolCount, 2);
 			} finally {
 				await env.mgr.disconnectAll();
 				cleanupEnv(env);
@@ -854,13 +855,13 @@ describe("UpstreamManager", () => {
 				assert.equal(connsOf(env.mgr).size, 0);
 				assert.equal(
 					cacheOf(env.mgr).size,
-					16,
-					"в кэше остались только 8 internal × 2 ключа",
+					18,
+					"в кэше остались только 9 internal × 2 ключа",
 				);
 				const remaining = env.mgr.listTools();
 				assert.equal(
 					remaining.length,
-					8,
+					9,
 					"в листинге остались только internal (gateway__*)",
 				);
 				assert.ok(
@@ -992,11 +993,11 @@ describe("UpstreamManager", () => {
 					env.mgr.getTool("prompt_enhance"),
 					"internal не задублированы и на месте",
 				);
-				// 16 internal-ключей + alpha__echo + gamma__echo + общий alias echo = 19.
+				// 18 internal-ключей + alpha__echo + gamma__echo + общий alias echo = 21.
 				assert.equal(
 					cacheOf(env.mgr).size,
-					19,
-					"16 internal + 2 канонических + 1 общий alias",
+					21,
+					"18 internal + 2 канонических + 1 общий alias",
 				);
 			} finally {
 				await env.mgr.disconnectAll();
