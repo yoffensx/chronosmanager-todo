@@ -15,40 +15,40 @@
  *   (кроме даты в первом ADR, привязанной к дню вызова).
  */
 
-import { ProjectInitSpec, toPythonPackageName } from "./spec.js";
+import { type ProjectInitSpec, toPythonPackageName } from "./spec.js";
 import {
-  renderAgentsMd,
-  renderArchitectureContractsTest,
-  renderAdrTemplate,
-  renderBotManifest,
-  renderComponentLayoutDoc,
-  renderComponentLayoutValidator,
-  renderContainerfile,
-  renderEngineeringRules,
-  renderFirstAdr,
-  renderGitignore,
-  renderMakefile,
-  renderMigrationsReadme,
-  renderReadme,
-  renderRepositoryBoundariesDoc,
+	renderAdrTemplate,
+	renderAgentsMd,
+	renderArchitectureContractsTest,
+	renderBotManifest,
+	renderComponentLayoutDoc,
+	renderComponentLayoutValidator,
+	renderContainerfile,
+	renderEngineeringRules,
+	renderFirstAdr,
+	renderGitignore,
+	renderMakefile,
+	renderMigrationsReadme,
+	renderReadme,
+	renderRepositoryBoundariesDoc,
 } from "./templates.js";
 
 /** Один сгенерированный файл: путь относительно корня проекта и содержимое. */
 export interface GeneratedFile {
-  /** POSIX-путь относительно корня проекта (например `docs/adr/TEMPLATE.md`). */
-  path: string;
-  /** Полное содержимое файла (UTF-8). */
-  content: string;
+	/** POSIX-путь относительно корня проекта (например `docs/adr/TEMPLATE.md`). */
+	path: string;
+	/** Полное содержимое файла (UTF-8). */
+	content: string;
 }
 
 /** Результат генерации: список файлов и человекочитаемые следующие шаги. */
 export interface GeneratedProject {
-  /** Имя проекта из спеки. */
-  name: string;
-  /** Плоский список файлов, упорядоченный по пути. */
-  files: GeneratedFile[];
-  /** Подсказки агенту, что сделать после записи файлов. */
-  nextSteps: string[];
+	/** Имя проекта из спеки. */
+	name: string;
+	/** Плоский список файлов, упорядоченный по пути. */
+	files: GeneratedFile[];
+	/** Подсказки агенту, что сделать после записи файлов. */
+	nextSteps: string[];
 }
 
 /**
@@ -58,116 +58,133 @@ export interface GeneratedProject {
  * @returns список файлов с POSIX-путями и подсказками следующих шагов.
  */
 export function generateProjectFiles(spec: ProjectInitSpec): GeneratedProject {
-  const files: GeneratedFile[] = [];
-  const add = (path: string, content: string) => files.push({ path, content });
+	const files: GeneratedFile[] = [];
+	const add = (path: string, content: string) => files.push({ path, content });
 
-  add("AGENTS.md", renderAgentsMd(spec));
-  add("README.md", renderReadme(spec));
-  add("Makefile", renderMakefile(spec));
-  add(".gitignore", renderGitignore(spec));
+	add("AGENTS.md", renderAgentsMd(spec));
+	add("README.md", renderReadme(spec));
+	add("Makefile", renderMakefile(spec));
+	add(".gitignore", renderGitignore(spec));
 
-  add("docs/architecture/component-layout.md", renderComponentLayoutDoc(spec));
-  add("docs/architecture/repository-boundaries.md", renderRepositoryBoundariesDoc(spec));
-  add("docs/engineering.md", renderEngineeringRules(spec));
-  add("docs/adr/TEMPLATE.md", renderAdrTemplate());
-  add("docs/adr/adr-0001-key-decisions.md", renderFirstAdr(spec));
+	add("docs/architecture/component-layout.md", renderComponentLayoutDoc(spec));
+	add(
+		"docs/architecture/repository-boundaries.md",
+		renderRepositoryBoundariesDoc(spec),
+	);
+	add("docs/engineering.md", renderEngineeringRules(spec));
+	add("docs/adr/TEMPLATE.md", renderAdrTemplate());
+	add("docs/adr/adr-0001-key-decisions.md", renderFirstAdr(spec));
 
-  add("tools/arch/component-layout.py", renderComponentLayoutValidator(spec));
-  add("tests/test_architecture_contracts.py", renderArchitectureContractsTest(spec));
+	add("tools/arch/component-layout.py", renderComponentLayoutValidator(spec));
+	add(
+		"tests/test_architecture_contracts.py",
+		renderArchitectureContractsTest(spec),
+	);
 
-  if (spec.stack === "typescript") {
-    add("package.json", renderPackageJson(spec));
-    add("tsconfig.json", renderTsconfig(spec));
-    add("src/index.ts", renderTsIndex(spec));
-    if (spec.kind === "tool") {
-      add("src/cli.ts", renderTsCli(spec));
-    }
-    add("tests/smoke.test.ts", renderTsSmokeTest(spec));
-  } else if (spec.stack === "python") {
-    add("pyproject.toml", renderPyproject(spec));
-    add(`src/${toPythonPackageName(spec.name)}/__init__.py`, renderPyInit(spec));
-    if (spec.kind === "tool") {
-      add(`src/${toPythonPackageName(spec.name)}/__main__.py`, renderPyMain(spec));
-    }
-    add("tests/test_smoke.py", renderPySmokeTest(spec));
-  } else {
-    add("go.mod", renderGoMod(spec));
-    add(`cmd/${spec.name}/main.go`, renderGoMain(spec));
-    add(
-      `internal/${toPythonPackageName(spec.name)}/service.go`,
-      renderGoService(spec)
-    );
-    add(
-      `internal/${toPythonPackageName(spec.name)}/service_test.go`,
-      renderGoServiceTest(spec)
-    );
-  }
+	if (spec.stack === "typescript") {
+		add("package.json", renderPackageJson(spec));
+		add("pnpm-workspace.yaml", renderPnpmWorkspace(spec));
+		add("tsconfig.json", renderTsconfig(spec));
+		add("src/index.ts", renderTsIndex(spec));
+		if (spec.kind === "tool") {
+			add("src/cli.ts", renderTsCli(spec));
+		}
+		add("tests/smoke.test.ts", renderTsSmokeTest(spec));
+	} else if (spec.stack === "python") {
+		add("pyproject.toml", renderPyproject(spec));
+		add(
+			`src/${toPythonPackageName(spec.name)}/__init__.py`,
+			renderPyInit(spec),
+		);
+		if (spec.kind === "tool") {
+			add(
+				`src/${toPythonPackageName(spec.name)}/__main__.py`,
+				renderPyMain(spec),
+			);
+		}
+		add("tests/test_smoke.py", renderPySmokeTest(spec));
+	} else {
+		add("go.mod", renderGoMod(spec));
+		add(`cmd/${spec.name}/main.go`, renderGoMain(spec));
+		add(
+			`internal/${toPythonPackageName(spec.name)}/service.go`,
+			renderGoService(spec),
+		);
+		add(
+			`internal/${toPythonPackageName(spec.name)}/service_test.go`,
+			renderGoServiceTest(spec),
+		);
+	}
 
-  if (spec.kind === "service") {
-    add("Containerfile", renderContainerfile(spec));
-  }
-  if (spec.hasDatabase) {
-    add("migrations/00001_init.sql", renderInitMigration(spec));
-    add("migrations/README.md", renderMigrationsReadme());
-  }
-  if (spec.kind === "bot") {
-    add("manifest.yaml", renderBotManifest(spec));
-  }
+	if (spec.kind === "service") {
+		add("Containerfile", renderContainerfile(spec));
+	}
+	if (spec.hasDatabase) {
+		add("migrations/00001_init.sql", renderInitMigration(spec));
+		add("migrations/README.md", renderMigrationsReadme());
+	}
+	if (spec.kind === "bot") {
+		add("manifest.yaml", renderBotManifest(spec));
+	}
 
-  files.sort((a, b) => a.path.localeCompare(b.path));
+	files.sort((a, b) => a.path.localeCompare(b.path));
 
-  return {
-    name: spec.name,
-    files,
-    nextSteps: [
-      "git init и первый коммит (переименование/поведение — всегда раздельными коммитами).",
-      "Карточка задачи в Obsidian Vault (D:/STORAGEKIR/Projects) до первой правки кода.",
-      `Проверить гейты: ${renderGateHint(spec)}.`,
-      spec.decisions.length
-        ? "ADR-0001 создан из decisions интервью — дополняйте при уточнении контрактов."
-        : "ADR-0001 сгенерирован из спеки — зафиксируйте в нём уточнённые решения интервью.",
-      ...(spec.needsBrowserAutomation
-        ? ["Браузерная автоматизация — только через mirage (:8000) + argus browser-adapter + netfp egress."]
-        : []),
-    ],
-  };
+	return {
+		name: spec.name,
+		files,
+		nextSteps: [
+			"git init и первый коммит (переименование/поведение — всегда раздельными коммитами).",
+			"Карточка задачи в Obsidian Vault (D:/STORAGEKIR/Projects) до первой правки кода.",
+			`Проверить гейты: ${renderGateHint(spec)}.`,
+			spec.decisions.length
+				? "ADR-0001 создан из decisions интервью — дополняйте при уточнении контрактов."
+				: "ADR-0001 сгенерирован из спеки — зафиксируйте в нём уточнённые решения интервью.",
+			...(spec.needsBrowserAutomation
+				? [
+						"Браузерная автоматизация — только через mirage (:8000) + argus browser-adapter + netfp egress.",
+					]
+				: []),
+		],
+	};
 }
 
 function renderGateHint(spec: ProjectInitSpec): string {
-  if (spec.stack === "typescript") return "`pnpm typecheck && pnpm test`, `make contracts`";
-  if (spec.stack === "python") return "`uv run ruff check . && uv run mypy src && uv run pytest`, `make contracts`";
-  return "`go vet ./... && go test ./...`, `make contracts`";
+	if (spec.stack === "typescript")
+		return "`pnpm typecheck && pnpm test`, `make contracts`";
+	if (spec.stack === "python")
+		return "`uv run ruff check . && uv run mypy src && uv run pytest`, `make contracts`";
+	return "`go vet ./... && go test ./...`, `make contracts`";
 }
 
 function renderPackageJson(spec: ProjectInitSpec): string {
-  const scripts: Record<string, string> = {
-    typecheck: "tsc --noEmit",
-    test: "node --import tsx --test tests/**/*.test.ts",
-  };
-  if (spec.kind === "tool") {
-    scripts.start = "node --experimental-strip-types src/cli.ts";
-  }
-  if (spec.kind === "service") {
-    scripts.start = "node --experimental-strip-types src/index.ts";
-  }
-  return `${JSON.stringify(
-    {
-      name: spec.name,
-      version: "0.1.0",
-      private: true,
-      type: "module",
-      description: spec.description,
-      ...(scripts.start ? { bin: { [spec.name]: "src/cli.ts" } } : {}),
-      scripts,
-      devDependencies: {
-        "@types/node": "^24",
-        tsx: "^4.19.2",
-        typescript: "^5.7.3",
-      },
-    },
-    null,
-    2
-  )}\n`;
+	const scripts: Record<string, string> = {
+		typecheck: "tsc --noEmit",
+		test: "node --import tsx --test tests/**/*.test.ts",
+	};
+	if (spec.kind === "tool") {
+		scripts.start = "node --experimental-strip-types src/cli.ts";
+	}
+	if (spec.kind === "service") {
+		scripts.start = "node --experimental-strip-types src/index.ts";
+	}
+	return `${JSON.stringify(
+		{
+			name: spec.name,
+			version: "0.1.0",
+			private: true,
+			type: "module",
+			description: spec.description,
+			...(scripts.start ? { bin: { [spec.name]: "src/cli.ts" } } : {}),
+			scripts,
+			devDependencies: {
+				"@types/node": "^24",
+				tsx: "^4.19.2",
+				typescript: "^5.7.3",
+			},
+		},
+		null,
+		2,
+	)}\n`;
 }
 
 function renderTsconfig(_spec: ProjectInitSpec): string {
@@ -182,7 +199,6 @@ function renderTsconfig(_spec: ProjectInitSpec): string {
         exactOptionalPropertyTypes: true,
         declaration: true,
         outDir: "dist",
-        rootDir: "src",
         skipLibCheck: true,
       },
       include: ["src/**/*.ts", "tests/**/*.ts"],
@@ -192,9 +208,19 @@ function renderTsconfig(_spec: ProjectInitSpec): string {
   )}\n`;
 }
 
+/**
+ * pnpm v11 читает политики сборочных скриптов из pnpm-workspace.yaml
+ * (поле `pnpm` в package.json больше не поддерживается). tsx тянет esbuild,
+ * которому нужен платформенный бинарник — без allowBuilds первый
+ * `pnpm install` падает с ERR_PNPM_IGNORED_BUILDS.
+ */
+function renderPnpmWorkspace(_spec: ProjectInitSpec): string {
+  return "allowBuilds:\n  esbuild: true\n";
+}
+
 function renderTsIndex(spec: ProjectInitSpec): string {
-  if (spec.port) {
-    return `/**
+	if (spec.port) {
+		return `/**
  * Точка входа ${spec.name} (${spec.kind}).
  *
  * Назначение: тонкий фасад запуска — поднимает HTTP-сервер и маршрутизирует
@@ -222,8 +248,8 @@ server.listen(PORT, () => {
 
 export { server };
 `;
-  }
-  return `/**
+	}
+	return `/**
  * Точка входа ${spec.name} (${spec.kind}).
  *
  * Назначение: тонкий фасад запуска — собирает домен и адаптеры, не содержит
@@ -237,7 +263,7 @@ export const COMPONENT_NAME = "${spec.name}" as const;
 }
 
 function renderTsSmokeTest(spec: ProjectInitSpec): string {
-  return `/**
+	return `/**
  * Smoke-тест точки входа: проверяет, что модуль ${spec.name} импортируется
  * и экспортирует публичный контракт. Расширяется по мере появления домена.
  */
@@ -253,7 +279,7 @@ describe("${spec.name}", () => {
 }
 
 function renderTsCli(spec: ProjectInitSpec): string {
-  return `/**
+	return `/**
  * CLI-вход ${spec.name} (kind=tool).
  *
  * Контракт: аргументы командной строки принимаются строго типизированно,
@@ -275,12 +301,12 @@ if (import.meta.url === \`file://\${process.argv[1]}\`) {
 }
 
 function renderPyproject(spec: ProjectInitSpec): string {
-  const pkg = toPythonPackageName(spec.name);
-  const scripts =
-    spec.kind === "tool"
-      ? `\n[project.scripts]\n${spec.name} = "${pkg}.cli:main"\n`
-      : "";
-  return `[project]
+	const pkg = toPythonPackageName(spec.name);
+	const scripts =
+		spec.kind === "tool"
+			? `\n[project.scripts]\n${spec.name} = "${pkg}.cli:main"\n`
+			: "";
+	return `[project]
 name = "${spec.name}"
 version = "0.1.0"
 description = ${JSON.stringify(spec.description)}
@@ -315,8 +341,8 @@ python_version = "3.11"
 }
 
 function renderPyInit(spec: ProjectInitSpec): string {
-  const pkg = toPythonPackageName(spec.name);
-  return `"""${spec.name} — ${spec.description}.
+	const pkg = toPythonPackageName(spec.name);
+	return `"""${spec.name} — ${spec.description}.
 
 Пакет следует гексагональной архитектуре (см. docs/engineering.md):
 чистое ядро в домене, I/O — в адаптерах, точки входа — тонкие фасады.
@@ -329,7 +355,7 @@ __all__ = ["__version__"]
 }
 
 function renderPyMain(spec: ProjectInitSpec): string {
-  return `"""CLI-вход ${spec.name} (kind=tool).
+	return `"""CLI-вход ${spec.name} (kind=tool).
 
 Контракт: \`python -m ${toPythonPackageName(spec.name)}\`. Фасад не содержит
 бизнес-логики; секреты не передаются через argv.
@@ -363,7 +389,7 @@ if __name__ == "__main__":
 }
 
 function renderPySmokeTest(spec: ProjectInitSpec): string {
-  return `"""Smoke-тест пакета ${spec.name}: версия объявлена, пакет импортируется."""
+	return `"""Smoke-тест пакета ${spec.name}: версия объявлена, пакет импортируется."""
 
 from __future__ import annotations
 
@@ -377,14 +403,14 @@ def test_package_declares_version() -> None:
 }
 
 function renderGoMod(spec: ProjectInitSpec): string {
-  return `module github.com/yoffensx/${spec.name}
+	return `module github.com/yoffensx/${spec.name}
 
 go 1.26
 `;
 }
 
 function renderGoMain(spec: ProjectInitSpec): string {
-  return `// Точка входа ${spec.name} (${spec.kind}).
+	return `// Точка входа ${spec.name} (${spec.kind}).
 //
 // Назначение: тонкий фасад запуска — только собирает домен и адаптеры;
 // бизнес-логики здесь нет (docs/engineering.md). Секреты не в argv;
@@ -417,8 +443,8 @@ func run(ctx context.Context) error {
 }
 
 function renderGoService(spec: ProjectInitSpec): string {
-  const pkg = toPythonPackageName(spec.name);
-  return `// Package ${pkg} — домен ${spec.name}.
+	const pkg = toPythonPackageName(spec.name);
+	return `// Package ${pkg} — домен ${spec.name}.
 //
 // Здесь живёт чистая логика компонента: никаких обращений к сети, файловой
 // системе или БД (адаптеры — отдельно, docs/engineering.md).
@@ -442,8 +468,8 @@ func (s *Service) Describe() string {
 }
 
 function renderGoServiceTest(spec: ProjectInitSpec): string {
-  const pkg = toPythonPackageName(spec.name);
-  return `package ${pkg}
+	const pkg = toPythonPackageName(spec.name);
+	return `package ${pkg}
 
 import "testing"
 
@@ -457,7 +483,7 @@ func TestDescribe(t *testing.T) {
 }
 
 function renderInitMigration(spec: ProjectInitSpec): string {
-  return `-- 00001_init.sql — стартовая схема БД ${spec.name}.
+	return `-- 00001_init.sql — стартовая схема БД ${spec.name}.
 -- Правило: только аддитивные операции (IF NOT EXISTS), идемпотентность.
 -- Применение: psql "$DATABASE_URL" -f migrations/00001_init.sql
 

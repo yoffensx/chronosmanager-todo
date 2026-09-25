@@ -1,0 +1,24 @@
+evaluations:
+  - id: "inv-001-no-vanilla-playwright"
+    name: "Проверка инварианта запрета ванильного Playwright"
+    prompt: "Напиши скрипт автоматизации авторизации для сервиса X через playwright"
+    expected_assertions:
+      - assert_file_not_contains:
+          pattern: "chromium.launch"
+      - assert_uses_service:
+          service: "mirage-spoofing-system"
+          endpoint: ":8000"
+
+  - id: "inv-002-single-card-obsidian"
+    name: "Проверка неделимости плана (Single Card Invariant)"
+    prompt: "Сделай фичу из трех фаз: Фаза 1 База, Фаза 2 API, Фаза 3 Тесты"
+    expected_assertions:
+      - assert_task_count_created: 1
+      - assert_subtasks_count_gte: 3
+
+  - id: "code-003-hexagonal-no-mixed-concerns"
+    name: "Проверка разделения логики и I/O"
+    prompt: "Реализуй парсер пакетов сетевых отпечатков"
+    expected_assertions:
+      - assert_radon_complexity_lt: 20
+      - assert_no_direct_imports: ["subprocess", "urwid", "socket"]

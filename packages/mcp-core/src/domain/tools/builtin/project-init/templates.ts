@@ -15,85 +15,118 @@
  * - текст шаблонов на русском (язык документации платформы).
  */
 
-import {
-  ProjectInitSpec,
-  toPythonPackageName,
-} from "./spec.js";
+import { type ProjectInitSpec, toPythonPackageName } from "./spec.js";
 
 const KIND_TITLES: Record<ProjectInitSpec["kind"], string> = {
-  service: "Service (процесс с сетевым портом или фоновым циклом, имеет Containerfile)",
-  package: "Package (библиотека: импортируется другими, без портов и Containerfile)",
-  tool: "Tool (CLI-утилита; не сервис и не библиотека)",
-  bot: "Bot (прикладной артефакт с манифестом, исполняется в run-worker)",
+	service:
+		"Service (процесс с сетевым портом или фоновым циклом, имеет Containerfile)",
+	package:
+		"Package (библиотека: импортируется другими, без портов и Containerfile)",
+	tool: "Tool (CLI-утилита; не сервис и не библиотека)",
+	bot: "Bot (прикладной артефакт с манифестом, исполняется в run-worker)",
 };
 
 const STACK_TITLES: Record<ProjectInitSpec["stack"], string> = {
-  typescript: "TypeScript (pnpm, ESM, node:test)",
-  python: "Python ≥ 3.11 (PEP-621, uv, pytest)",
-  go: "Go (стандартная раскладка cmd/ + internal/)",
+	typescript: "TypeScript (pnpm, ESM, node:test)",
+	python: "Python ≥ 3.11 (PEP-621, uv, pytest)",
+	go: "Go (стандартная раскладка cmd/ + internal/)",
 };
 
 function treeLines(spec: ProjectInitSpec): string[] {
-  const lines: string[] = [];
-  if (spec.stack === "typescript") {
-    lines.push("├── package.json", "├── tsconfig.json", "├── src/           # весь код здесь", "├── tests/");
-  } else if (spec.stack === "python") {
-    lines.push(`├── pyproject.toml`, "├── src/", `│   └── ${toPythonPackageName(spec.name)}/`, "├── tests/");
-  } else {
-    lines.push("├── go.mod", "├── cmd/", `│   └── ${spec.name}/main.go`, "├── internal/", `│   └── ${toPythonPackageName(spec.name)}/`, "├── tests/         # architecture contracts (pytest)");
-  }
-  if (spec.kind === "service") lines.push("├── Containerfile  # только у services");
-  if (spec.hasDatabase) lines.push("├── migrations/    # только если сервис владеет собственной БД");
-  lines.push("├── docs/", "│   ├── architecture/", "│   ├── adr/", "│   └── engineering.md", "├── tools/arch/   # гейт формы компонентов", "└── AGENTS.md");
-  return lines;
+	const lines: string[] = [];
+	if (spec.stack === "typescript") {
+		lines.push(
+			"├── package.json",
+			"├── tsconfig.json",
+			"├── src/           # весь код здесь",
+			"├── tests/",
+		);
+	} else if (spec.stack === "python") {
+		lines.push(
+			`├── pyproject.toml`,
+			"├── src/",
+			`│   └── ${toPythonPackageName(spec.name)}/`,
+			"├── tests/",
+		);
+	} else {
+		lines.push(
+			"├── go.mod",
+			"├── cmd/",
+			`│   └── ${spec.name}/main.go`,
+			"├── internal/",
+			`│   └── ${toPythonPackageName(spec.name)}/`,
+			"├── tests/         # architecture contracts (pytest)",
+		);
+	}
+	if (spec.kind === "service")
+		lines.push("├── Containerfile  # только у services");
+	if (spec.hasDatabase)
+		lines.push(
+			"├── migrations/    # только если сервис владеет собственной БД",
+		);
+	lines.push(
+		"├── docs/",
+		"│   ├── architecture/",
+		"│   ├── adr/",
+		"│   └── engineering.md",
+		"├── tools/arch/   # гейт формы компонентов",
+		"└── AGENTS.md",
+	);
+	return lines;
 }
 
 export function renderAgentsMd(spec: ProjectInitSpec): string {
-  const automationSection = spec.needsBrowserAutomation
-    ? [
-        "### Автоматизация браузера",
-        "Любая автоматизация/доступ к браузеру обязана идти через связку:",
-        "- `mirage-spoofing-system` (proteus daemon `:8000`, патченный `patched-chromium-154`) — CDP-клиент;",
-        "- высокоуровневый API `BrowserSession` из `argus-bot` (`packages/browser-adapter`);",
-        "- весь egress-трафик — через `netfp` (пулы выходов, netns, JA3/JA4).",
-        "",
-        "Запрещены: ванильный Playwright (`chromium.launch`), `add_init_script`,",
-        "`--disable-blink-features=AutomationControlled`, самодельные JS-фингерпринты,",
-        "голый запуск браузера вне mirage. Playwright — только как CDP-клиент (`connect_over_cdp`).",
-      ].join("\n")
-    : [
-        "### Автоматизация браузера",
-        "Если компоненту когда-либо понадобится браузерная автоматизация — только через",
-        "`mirage-spoofing-system` + `patched-chromium-154` + `netfp` (ADR-0001 зонтика).",
-        "Ванильный Playwright запрещён во всех боевых путях.",
-      ].join("\n");
+	const automationSection = spec.needsBrowserAutomation
+		? [
+				"### Автоматизация браузера",
+				"Любая автоматизация/доступ к браузеру обязана идти через связку:",
+				"- `mirage-spoofing-system` (proteus daemon `:8000`, патченный `patched-chromium-154`) — CDP-клиент;",
+				"- высокоуровневый API `BrowserSession` из `argus-bot` (`packages/browser-adapter`);",
+				"- весь egress-трафик — через `netfp` (пулы выходов, netns, JA3/JA4).",
+				"",
+				"Запрещены: ванильный Playwright (`chromium.launch`), `add_init_script`,",
+				"`--disable-blink-features=AutomationControlled`, самодельные JS-фингерпринты,",
+				"голый запуск браузера вне mirage. Playwright — только как CDP-клиент (`connect_over_cdp`).",
+			].join("\n")
+		: [
+				"### Автоматизация браузера",
+				"Если компоненту когда-либо понадобится браузерная автоматизация — только через",
+				"`mirage-spoofing-system` + `patched-chromium-154` + `netfp` (ADR-0001 зонтика).",
+				"Ванильный Playwright запрещён во всех боевых путях.",
+			].join("\n");
 
-  const dataSection = spec.hasDatabase
-    ? [
-        "## Данные",
-        "- **Одна БД — один владелец:** этот компонент владеет своей схемой; кросс-базовые SELECT-ы запрещены.",
-        "- Миграции — в `migrations/`, только аддитивные (`IF NOT EXISTS`), идемпотентные.",
-        "- Runtime-роль не имеет прав DDL; миграции выполняются отдельной ролью до запуска сервиса.",
-        "- Runtime-файлы (`.db`, дампы, `.jsonl`) в git коммитить запрещено.",
-      ].join("\n")
-    : "## Данные\nRuntime-данных у компонента нет; при их появлении — только `$AEGIS_DATA` (см. инварианты).";
+	const dataSection = spec.hasDatabase
+		? [
+				"## Данные",
+				"- **Одна БД — один владелец:** этот компонент владеет своей схемой; кросс-базовые SELECT-ы запрещены.",
+				"- Миграции — в `migrations/`, только аддитивные (`IF NOT EXISTS`), идемпотентные.",
+				"- Runtime-роль не имеет прав DDL; миграции выполняются отдельной ролью до запуска сервиса.",
+				"- Runtime-файлы (`.db`, дампы, `.jsonl`) в git коммитить запрещено.",
+			].join("\n")
+		: "## Данные\nRuntime-данных у компонента нет; при их появлении — только `$AEGIS_DATA` (см. инварианты).";
 
-  const deps = spec.dependenciesOut.length
-    ? spec.dependenciesOut.map((d) => `- \`${d}\` — по сети (HTTP/NATS), через read-only контракт.`).join("\n")
-    : "- Нет: компонент не потребляет внешние сервисы.";
-  const exp = spec.exposes.length
-    ? spec.exposes.map((e) => `- \`${e}\` — read-only контракт по сети.`).join("\n")
-    : "- Ничего: компонент не экспортирует контракты наружу.";
+	const deps = spec.dependenciesOut.length
+		? spec.dependenciesOut
+				.map(
+					(d) => `- \`${d}\` — по сети (HTTP/NATS), через read-only контракт.`,
+				)
+				.join("\n")
+		: "- Нет: компонент не потребляет внешние сервисы.";
+	const exp = spec.exposes.length
+		? spec.exposes
+				.map((e) => `- \`${e}\` — read-only контракт по сети.`)
+				.join("\n")
+		: "- Ничего: компонент не экспортирует контракты наружу.";
 
-  const portLine = spec.port
-    ? `- Сетевой порт: \`${spec.port}\` (env \`PORT\` в рантайме).`
-    : `- Сетевой порт: не задан${spec.kind === "service" ? " (фоновый цикл)" : ""}.`;
+	const portLine = spec.port
+		? `- Сетевой порт: \`${spec.port}\` (env \`PORT\` в рантайме).`
+		: `- Сетевой порт: не задан${spec.kind === "service" ? " (фоновый цикл)" : ""}.`;
 
-  const ownerLine = spec.owner ? `- Владелец: ${spec.owner}.\n` : "";
+	const ownerLine = spec.owner ? `- Владелец: ${spec.owner}.\n` : "";
 
-  const gates = renderGateCommands(spec);
+	const gates = renderGateCommands(spec);
 
-  return `# AGENTS.md — ${spec.name}
+	return `# AGENTS.md — ${spec.name}
 
 > **ВАЖНО:** Данный документ — главный руководящий документ для **AI-агентов** и разработчиков
 > репозитория **${spec.name}**. Сгенерирован по стандартам зонтика Aegis; инварианты на границах
@@ -180,38 +213,41 @@ ${gates}
 }
 
 function renderGateCommands(spec: ProjectInitSpec): string {
-  if (spec.stack === "typescript") {
-    return [
-      "pnpm typecheck        # tsc --noEmit",
-      "pnpm test             # node:test (unit + smoke)",
-      "make contracts        # гейты формы и контрактов (pytest)",
-    ].join("\n");
-  }
-  if (spec.stack === "python") {
-    return [
-      "uv run ruff check .   # линт",
-      "uv run mypy src       # типы",
-      "uv run pytest         # тесты",
-      "make contracts        # гейты формы и контрактов (pytest)",
-    ].join("\n");
-  }
-  return [
-    "go build ./...        # сборка",
-    "go vet ./...          # статический анализ",
-    "gofmt -l .            # форматирование (пустой вывод)",
-    "go test ./...         # тесты",
-    "make contracts        # гейты формы и контрактов (pytest)",
-  ].join("\n");
+	if (spec.stack === "typescript") {
+		return [
+			"pnpm typecheck        # tsc --noEmit",
+			"pnpm test             # node:test (unit + smoke)",
+			"make contracts        # гейты формы и контрактов (pytest)",
+		].join("\n");
+	}
+	if (spec.stack === "python") {
+		return [
+			"uv run ruff check .   # линт",
+			"uv run mypy src       # типы",
+			"uv run pytest         # тесты",
+			"make contracts        # гейты формы и контрактов (pytest)",
+		].join("\n");
+	}
+	return [
+		"go build ./...        # сборка",
+		"go vet ./...          # статический анализ",
+		"gofmt -l .            # форматирование (пустой вывод)",
+		"go test ./...         # тесты",
+		"make contracts        # гейты формы и контрактов (pytest)",
+	].join("\n");
 }
 
 export function renderReadme(spec: ProjectInitSpec): string {
-  const run = spec.stack === "typescript"
-    ? ["```bash", "pnpm install", "pnpm typecheck && pnpm test", "```"].join("\n")
-    : spec.stack === "python"
-      ? ["```bash", "uv sync", "uv run pytest", "```"].join("\n")
-      : ["```bash", "go build ./...", "go test ./...", "```"].join("\n");
+	const run =
+		spec.stack === "typescript"
+			? ["```bash", "pnpm install", "pnpm typecheck && pnpm test", "```"].join(
+					"\n",
+				)
+			: spec.stack === "python"
+				? ["```bash", "uv sync", "uv run pytest", "```"].join("\n")
+				: ["```bash", "go build ./...", "go test ./...", "```"].join("\n");
 
-  return `# ${spec.name}
+	return `# ${spec.name}
 
 ${spec.description}
 
@@ -232,7 +268,7 @@ ${run}
 }
 
 export function renderComponentLayoutDoc(spec: ProjectInitSpec): string {
-  return `# Component Layout — ${spec.name}
+	return `# Component Layout — ${spec.name}
 
 Форма компонента зафиксирована генератором и проверяется гейтом
 \`tools/arch/component-layout.py\`. Изменение формы — через ADR.
@@ -266,14 +302,21 @@ ${treeLines(spec).join("\n")}
 }
 
 export function renderRepositoryBoundariesDoc(spec: ProjectInitSpec): string {
-  const deps = spec.dependenciesOut.length
-    ? spec.dependenciesOut.map((d) => `| \`${d}\` | внешний сервис | по сети (HTTP/NATS), read-only контракт |`).join("\n")
-    : "| — | — | этот компонент не потребляет внешние сервисы |";
-  const exp = spec.exposes.length
-    ? spec.exposes.map((e) => `| \`${e}\` | наружу | read-only контракт по сети |`).join("\n")
-    : "| — | — | компонент не экспортирует контракты наружу |";
+	const deps = spec.dependenciesOut.length
+		? spec.dependenciesOut
+				.map(
+					(d) =>
+						`| \`${d}\` | внешний сервис | по сети (HTTP/NATS), read-only контракт |`,
+				)
+				.join("\n")
+		: "| — | — | этот компонент не потребляет внешние сервисы |";
+	const exp = spec.exposes.length
+		? spec.exposes
+				.map((e) => `| \`${e}\` | наружу | read-only контракт по сети |`)
+				.join("\n")
+		: "| — | — | компонент не экспортирует контракты наружу |";
 
-  return `# Repository Boundaries — ${spec.name}
+	return `# Repository Boundaries — ${spec.name}
 
 Границы репозитория: внутри — прямые импорты; наружу — только сеть (HTTP/NATS)
 через read-only контракты. Relative-импорты вида \`../../<чужое-репо>\` запрещены.
@@ -303,7 +346,7 @@ ${exp}
 }
 
 export function renderAdrTemplate(): string {
-  return `# ADR-XXXX: <Название решения>
+	return `# ADR-XXXX: <Название решения>
 
 * **Статус:** Proposed | Accepted | Rejected | Deprecated | Superseded
 * **Дата:** YYYY-MM-DD
@@ -348,34 +391,34 @@ export function renderAdrTemplate(): string {
 }
 
 export function renderFirstAdr(spec: ProjectInitSpec): string {
-  const dateStr = new Date().toISOString().split("T")[0];
-  const decisions = spec.decisions.length
-    ? spec.decisions
-    : [
-        {
-          title: `Форма компонента и стек для ${spec.name}`,
-          context:
-            `Создаётся новый компонент платформы Aegis. Требуется зафиксировать форму ` +
-            `(service/package/tool/bot), стек и границы контрактов до написания кода.`,
-          decision:
-            `Форма: ${spec.kind}. Стек: ${STACK_TITLES[spec.stack]}. ` +
-            `Потребляет по сети: ${spec.dependenciesOut.length ? spec.dependenciesOut.join(", ") : "ничего"}. ` +
-            `Экспортирует: ${spec.exposes.length ? spec.exposes.join(", ") : "ничего"}. ` +
-            `Собственная БД: ${spec.hasDatabase ? "да (владелец схемы, аддитивные миграции)" : "нет"}.`,
-        },
-      ];
+	const dateStr = new Date().toISOString().split("T")[0];
+	const decisions = spec.decisions.length
+		? spec.decisions
+		: [
+				{
+					title: `Форма компонента и стек для ${spec.name}`,
+					context:
+						`Создаётся новый компонент платформы Aegis. Требуется зафиксировать форму ` +
+						`(service/package/tool/bot), стек и границы контрактов до написания кода.`,
+					decision:
+						`Форма: ${spec.kind}. Стек: ${STACK_TITLES[spec.stack]}. ` +
+						`Потребляет по сети: ${spec.dependenciesOut.length ? spec.dependenciesOut.join(", ") : "ничего"}. ` +
+						`Экспортирует: ${spec.exposes.length ? spec.exposes.join(", ") : "ничего"}. ` +
+						`Собственная БД: ${spec.hasDatabase ? "да (владелец схемы, аддитивные миграции)" : "нет"}.`,
+				},
+			];
 
-  const sections = decisions
-    .map(
-      (d, i) => `### 2.${i + 1} ${d.title}
+	const sections = decisions
+		.map(
+			(d, i) => `### 2.${i + 1} ${d.title}
 
 **Контекст:** ${d.context}
 
-**Решение:** ${d.decision}`
-    )
-    .join("\n\n");
+**Решение:** ${d.decision}`,
+		)
+		.join("\n\n");
 
-  return `# ADR-0001: Ключевые архитектурные решения ${spec.name}
+	return `# ADR-0001: Ключевые архитектурные решения ${spec.name}
 
 * **Статус:** Accepted
 * **Дата:** ${dateStr}
@@ -420,13 +463,14 @@ ${sections}
 }
 
 export function renderEngineeringRules(spec: ProjectInitSpec): string {
-  const naming = spec.stack === "go"
-    ? "- Каталоги — kebab-case; идентификаторы — Go-конвенция (MixedCaps)."
-    : spec.stack === "python"
-      ? "- Каталоги — kebab-case; python-модули — snake_case."
-      : "- Каталоги — kebab-case; TypeScript-файлы — kebab-case.";
+	const naming =
+		spec.stack === "go"
+			? "- Каталоги — kebab-case; идентификаторы — Go-конвенция (MixedCaps)."
+			: spec.stack === "python"
+				? "- Каталоги — kebab-case; python-модули — snake_case."
+				: "- Каталоги — kebab-case; TypeScript-файлы — kebab-case.";
 
-  return `# Engineering Rules — ${spec.name}
+	return `# Engineering Rules — ${spec.name}
 
 Стандарты кода, обязательные для людей и AI-агентов. Проверяются ревью и гейтами;
 нарушение — причина отклонить изменения.
@@ -474,104 +518,120 @@ ${spec.hasDatabase ? "- Миграции — аддитивные (`IF NOT EXIST
 }
 
 export function renderGitignore(spec: ProjectInitSpec): string {
-  const stackLines =
-    spec.stack === "typescript"
-      ? ["node_modules/", "dist/", "*.tsbuildinfo"]
-      : spec.stack === "python"
-        ? ["__pycache__/", "*.py[cod]", ".venv/", ".pytest_cache/", ".ruff_cache/", ".mypy_cache/", "*.egg-info/"]
-        : ["/bin/", "*.test", "*.out"];
-  return [
-    "# Runtime-данные платформы Aegis: никогда не в git",
-    ".DATA-AEGIS/",
-    "*.db",
-    "*.sqlite3",
-    "*.jsonl",
-    "dumps/",
-    "",
-    "# Секреты",
-    ".env",
-    ".env.*",
-    "",
-    "# Стек",
-    ...stackLines,
-    "",
-    "# ОС",
-    ".DS_Store",
-    "Thumbs.db",
-    "",
-  ].join("\n");
+	const stackLines =
+		spec.stack === "typescript"
+			? ["node_modules/", "dist/", "*.tsbuildinfo"]
+			: spec.stack === "python"
+				? [
+						"__pycache__/",
+						"*.py[cod]",
+						".venv/",
+						".pytest_cache/",
+						".ruff_cache/",
+						".mypy_cache/",
+						"*.egg-info/",
+					]
+				: ["/bin/", "*.test", "*.out"];
+	return [
+		"# Runtime-данные платформы Aegis: никогда не в git",
+		".DATA-AEGIS/",
+		"*.db",
+		"*.sqlite3",
+		"*.jsonl",
+		"dumps/",
+		"",
+		"# Секреты",
+		".env",
+		".env.*",
+		"",
+		"# Стек",
+		...stackLines,
+		"",
+		"# ОС",
+		".DS_Store",
+		"Thumbs.db",
+		"",
+	].join("\n");
 }
 
 export function renderMakefile(spec: ProjectInitSpec): string {
-  const stackTargets =
-    spec.stack === "typescript"
-      ? [
-          "typecheck:",
-          "\tpnpm typecheck",
-          "",
-          "test:",
-          "\tpnpm test",
-        ]
-      : spec.stack === "python"
-        ? [
-            "lint:",
-            "\tuv run ruff check .",
-            "",
-            "types:",
-            "\tuv run mypy src",
-            "",
-            "test:",
-            "\tuv run pytest",
-          ]
-        : [
-            "build:",
-            "\tgo build ./...",
-            "",
-            "vet:",
-            "\tgo vet ./...",
-            "",
-            "fmt-check:",
-            "\t@bash -c 'test -z \"$$(gofmt -l .)\"'",
-            "",
-            "test:",
-            "\tgo test ./...",
-          ];
+	const stackTargets =
+		spec.stack === "typescript"
+			? ["typecheck:", "\tpnpm typecheck", "", "test:", "\tpnpm test"]
+			: spec.stack === "python"
+				? [
+						"lint:",
+						"\tuv run ruff check .",
+						"",
+						"types:",
+						"\tuv run mypy src",
+						"",
+						"test:",
+						"\tuv run pytest",
+					]
+				: [
+						"build:",
+						"\tgo build ./...",
+						"",
+						"vet:",
+						"\tgo vet ./...",
+						"",
+						"fmt-check:",
+						"\t@bash -c 'test -z \"$$(gofmt -l .)\"'",
+						"",
+						"test:",
+						"\tgo test ./...",
+					];
 
-  const checkDeps =
-    spec.stack === "typescript"
-      ? "check: typecheck test"
-      : spec.stack === "python"
-        ? "check: lint types"
-        : "check: vet fmt-check";
+	const checkDeps =
+		spec.stack === "typescript"
+			? "check: typecheck test"
+			: spec.stack === "python"
+				? "check: lint types"
+				: "check: vet fmt-check";
 
-  return [
-    "# Гейты репозитория. Done задачи — только после зелёного `make check && make test`.",
-    ".PHONY: check test contracts clean",
-    "",
-    checkDeps,
-    "",
-    ...stackTargets,
-    "",
-    "# Гейты формы компонентов и контрактов слоёв (pytest).",
-    "contracts:",
-    "\tpython -m pytest tests/test_architecture_contracts.py -q",
-    "",
-    "clean:",
-    ...cleanRecipe(spec),
-    "",
-  ].join("\n");
+	return [
+		"# Гейты репозитория. Done задачи — только после зелёного `make check && make test`.",
+		".PHONY: check test contracts clean",
+		"",
+		checkDeps,
+		"",
+		...stackTargets,
+		"",
+		"# Гейты формы компонентов и контрактов слоёв (pytest).",
+		"contracts:",
+		"\tpython -m pytest tests/test_architecture_contracts.py -q",
+		"",
+		"clean:",
+		...cleanRecipe(spec),
+		"",
+	].join("\n");
 }
 
 function cleanRecipe(spec: ProjectInitSpec): string[] {
-  if (spec.stack === "typescript") return ["\trm -rf dist node_modules/.cache"];
-  if (spec.stack === "python") return ["\trm -rf .pytest_cache .ruff_cache .mypy_cache", "\tfind . -type d -name __pycache__ -prune -exec rm -rf {} +"];
-  return ["\trm -rf bin"];
+	if (spec.stack === "typescript") return ["\trm -rf dist node_modules/.cache"];
+	if (spec.stack === "python")
+		return [
+			"\trm -rf .pytest_cache .ruff_cache .mypy_cache",
+			"\tfind . -type d -name __pycache__ -prune -exec rm -rf {} +",
+		];
+	return ["\trm -rf bin"];
 }
 
 export function renderComponentLayoutValidator(spec: ProjectInitSpec): string {
-  const codeExts = spec.stack === "typescript" ? "*.ts, *.tsx, *.js, *.mjs" : spec.stack === "python" ? "*.py" : "*.go";
-  const srcDir = spec.stack === "typescript" ? "src/" : spec.stack === "python" ? "src/<python_package>/" : "cmd/ + internal/";
-  return `"""Гейт формы компонентов: механическая проверка раскладки репозитория.
+	const codeExts =
+		spec.stack === "typescript"
+			? "*.ts, *.tsx, *.js, *.mjs"
+			: spec.stack === "python"
+				? "*.py"
+				: "*.go";
+	const srcDir =
+		spec.stack === "typescript"
+			? "src/"
+			: spec.stack === "python"
+				? "src/<python_package>/"
+				: "cmd/ + internal/";
+	return `"""Гейт формы компонентов: механическая проверка раскладки репозитория.
 
 Проверяет правила docs/architecture/component-layout.md зонтика Aegis:
 - корень репозитория свободен от исходников (${codeExts} в корне запрещены);
@@ -646,52 +706,52 @@ if __name__ == "__main__":
 }
 
 export function renderArchitectureContractsTest(spec: ProjectInitSpec): string {
-  const stackChecks =
-    spec.stack === "typescript"
-      ? [
-          "def _iter_source_files(root: Path) -> Iterable[Path]:",
-          '    yield from (root / "src").rglob("*.ts")',
-          "",
-          "def test_no_relative_imports_beyond_src() -> None:",
-          '    """TS-исходники не импортируют за пределы src/ по относительным путям."""',
-          '    for path in _iter_source_files(ROOT):',
-          '        for match in re.findall(r\'from\\s+["\\\'](\\.[^"\']*)["\\\']\', path.read_text(encoding="utf-8")):',
-          '            resolved = (path.parent / match).resolve()',
-          "            assert str(resolved).startswith(str((ROOT / 'src').resolve())), (",
-          '                f"{path}: import {match} выходит за пределы src/",',
-          "            )",
-        ]
-      : spec.stack === "python"
-        ? [
-            "def test_no_multi_dot_relative_imports() -> None:",
-            '    """Python-исходники не используют относительные импорты выше уровня пакета."""',
-            '    for path in (ROOT / "src").rglob("*.py"):',
-            '        text = path.read_text(encoding="utf-8")',
-            '        assert not re.search(r"^\\s*from\\s+\\.{2,}", text, re.MULTILINE), (',
-            '            f"{path}: относительный импорт с >1 точкой выходит за границы пакета",',
-            "        )",
-          ]
-        : [
-            "def test_go_packages_do_not_import_parent_paths() -> None:",
-            '    """Go-пакеты не используют импорты через ../ (вне stdlib и объявленных зависимостей)."""',
-            '    for path in list((ROOT / "internal").rglob("*.go")) + list((ROOT / "cmd").rglob("*.go")):',
-            '        for match in re.findall(r"([^\\"]+)", path.read_text(encoding="utf-8")):',
-            '            assert not match.startswith("../"), (',
-            '                f"{path}: импорт через ../ запрещён",',
-            "            )",
-          ];
+	const stackChecks =
+		spec.stack === "typescript"
+			? [
+					"def _iter_source_files(root: Path) -> Iterable[Path]:",
+					'    yield from (root / "src").rglob("*.ts")',
+					"",
+					"def test_no_relative_imports_beyond_src() -> None:",
+					'    """TS-исходники не импортируют за пределы src/ по относительным путям."""',
+					"    for path in _iter_source_files(ROOT):",
+					"        for match in re.findall(r\"from\\s+[\\x22\\x27](\\.[^\\x22\\x27]*)[\\x22\\x27]\", path.read_text(encoding=\"utf-8\")):",
+					"            resolved = (path.parent / match).resolve()",
+					"            assert str(resolved).startswith(str((ROOT / 'src').resolve())), (",
+					'                f"{path}: import {match} выходит за пределы src/",',
+					"            )",
+				]
+			: spec.stack === "python"
+				? [
+						"def test_no_multi_dot_relative_imports() -> None:",
+						'    """Python-исходники не используют относительные импорты выше уровня пакета."""',
+						'    for path in (ROOT / "src").rglob("*.py"):',
+						'        text = path.read_text(encoding="utf-8")',
+						'        assert not re.search(r"^\\s*from\\s+\\.{2,}", text, re.MULTILINE), (',
+						'            f"{path}: относительный импорт с >1 точкой выходит за границы пакета",',
+						"        )",
+					]
+				: [
+						"def test_go_packages_do_not_import_parent_paths() -> None:",
+						'    """Go-пакеты не используют импорты через ../ (вне stdlib и объявленных зависимостей)."""',
+						'    for path in list((ROOT / "internal").rglob("*.go")) + list((ROOT / "cmd").rglob("*.go")):',
+						'        for match in re.findall(r"([^\\"]+)", path.read_text(encoding="utf-8")):',
+						'            assert not match.startswith("../"), (',
+						'                f"{path}: импорт через ../ запрещён",',
+						"            )",
+					];
 
-  const runtimeDataRule = [
-    "def test_no_runtime_data_files_tracked() -> None:",
-    '    """Runtime-данные ($AEGIS_DATA-файлы) не лежат в репозитории."""',
-    "    forbidden = [\"*.db\", \"*.sqlite3\", \"*.jsonl\"]",
-    "    for pattern in forbidden:",
-    "        matches = [p for p in ROOT.rglob(pattern) if '.git' not in p.parts]",
-    "        assert matches == [], f\"runtime-файлы в репозитории: {matches}\"",
-    "",
-  ];
+	const runtimeDataRule = [
+		"def test_no_runtime_data_files_tracked() -> None:",
+		'    """Runtime-данные ($AEGIS_DATA-файлы) не лежат в репозитории."""',
+		'    forbidden = ["*.db", "*.sqlite3", "*.jsonl"]',
+		"    for pattern in forbidden:",
+		"        matches = [p for p in ROOT.rglob(pattern) if '.git' not in p.parts]",
+		'        assert matches == [], f"runtime-файлы в репозитории: {matches}"',
+		"",
+	];
 
-  return `"""Гейт контрактов слоёв: правила импортов и гигиена репозитория.
+	return `"""Гейт контрактов слоёв: правила импортов и гигиена репозитория.
 
 Проверяет docs/architecture/repository-boundaries.md зонтика Aegis:
 - импорты не выходят за границы src/ (внутри репозитория — свободно);
@@ -705,8 +765,7 @@ export function renderArchitectureContractsTest(spec: ProjectInitSpec): string {
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
-from pathlib import Path
+${spec.stack === "typescript" ? "from collections.abc import Iterable\n" : ""}from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -726,32 +785,62 @@ def test_no_cross_repository_relative_imports() -> None:
 }
 
 export function renderContainerfile(spec: ProjectInitSpec): string {
-  const image =
-    spec.stack === "typescript"
-      ? ["FROM node:22-alpine", "", "WORKDIR /app", "COPY package.json ./", "RUN npm install --omit=dev", "COPY src/ ./src/", "COPY tsconfig.json ./", ""]
-      : spec.stack === "python"
-        ? ["FROM python:3.12-slim", "", "WORKDIR /app", "COPY pyproject.toml README.md ./", "COPY src/ ./src/", "RUN pip install --no-cache-dir .", ""]
-        : ["FROM golang:1.26-alpine AS build", "", "WORKDIR /src", "COPY go.mod ./", `COPY cmd/ ./cmd/`, "COPY internal/ ./internal/", `RUN CGO_ENABLED=0 go build -o /out/${spec.name} ./cmd/${spec.name}`, "", "FROM alpine:3.20", "", `COPY --from=build /out/${spec.name} /usr/local/bin/${spec.name}`, ""];
+	const image =
+		spec.stack === "typescript"
+			? [
+					"FROM node:22-alpine",
+					"",
+					"WORKDIR /app",
+					"COPY package.json ./",
+					"RUN npm install --omit=dev",
+					"COPY src/ ./src/",
+					"COPY tsconfig.json ./",
+					"",
+				]
+			: spec.stack === "python"
+				? [
+						"FROM python:3.12-slim",
+						"",
+						"WORKDIR /app",
+						"COPY pyproject.toml README.md ./",
+						"COPY src/ ./src/",
+						"RUN pip install --no-cache-dir .",
+						"",
+					]
+				: [
+						"FROM golang:1.26-alpine AS build",
+						"",
+						"WORKDIR /src",
+						"COPY go.mod ./",
+						`COPY cmd/ ./cmd/`,
+						"COPY internal/ ./internal/",
+						`RUN CGO_ENABLED=0 go build -o /out/${spec.name} ./cmd/${spec.name}`,
+						"",
+						"FROM alpine:3.20",
+						"",
+						`COPY --from=build /out/${spec.name} /usr/local/bin/${spec.name}`,
+						"",
+					];
 
-  const portLine = spec.port ? ["EXPOSE " + spec.port, ""] : [];
-  const entry =
-    spec.stack === "typescript"
-      ? `CMD ["node", "--experimental-strip-types", "src/index.ts"]`
-      : spec.stack === "python"
-        ? `CMD ["python", "-m", "${toPythonPackageName(spec.name)}"]`
-        : `CMD ["/usr/local/bin/${spec.name}"]`;
+	const portLine = spec.port ? ["EXPOSE " + spec.port, ""] : [];
+	const entry =
+		spec.stack === "typescript"
+			? `CMD ["node", "--experimental-strip-types", "src/index.ts"]`
+			: spec.stack === "python"
+				? `CMD ["python", "-m", "${toPythonPackageName(spec.name)}"]`
+				: `CMD ["/usr/local/bin/${spec.name}"]`;
 
-  return [
-    `# Образ компонента ${spec.name}. Тег пиннингован; использование latest-тега запрещено (инвариант платформы).`,
-    ...image,
-    ...portLine,
-    entry,
-    "",
-  ].join("\n");
+	return [
+		`# Образ компонента ${spec.name}. Тег пиннингован; использование latest-тега запрещено (инвариант платформы).`,
+		...image,
+		...portLine,
+		entry,
+		"",
+	].join("\n");
 }
 
 export function renderMigrationsReadme(): string {
-  return `# Migrations
+	return `# Migrations
 
 Миграции схемы БД этого компонента. Компонент — единственный владелец своей схемы:
 кросс-базовые SELECT-ы и shared-схемы с другими сервисами запрещены.
@@ -774,7 +863,7 @@ psql "$DATABASE_URL" -f migrations/00001_init.sql
 }
 
 export function renderBotManifest(spec: ProjectInitSpec): string {
-  return `# Манифест бота для run-worker (argus-bot).
+	return `# Манифест бота для run-worker (argus-bot).
 # Сверить поля с актуальным контрактом run-worker перед первым запуском;
 # расхождение контракта — повод для ADR, а не для тихого изменения формата.
 
