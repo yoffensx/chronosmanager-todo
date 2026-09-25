@@ -185,6 +185,22 @@ const TOOLS: Tool[] = [
 				},
 				completedAt: { type: "string", description: "Alias for completed_at" },
 				due_date: { type: "string" },
+				tokens_in: {
+					type: "number",
+					description: "Number of input tokens consumed",
+				},
+				tokens_out: {
+					type: "number",
+					description: "Number of output tokens generated",
+				},
+				cost_est: {
+					type: "number",
+					description: "Estimated cost in USD (e.g. 0.045)",
+				},
+				duration_sec: {
+					type: "number",
+					description: "Execution duration in seconds",
+				},
 			},
 		},
 	},
@@ -216,6 +232,22 @@ const TOOLS: Tool[] = [
 					type: "string",
 					description:
 						"Current working directory to bind Git commit and branch to completion report",
+				},
+				tokens_in: {
+					type: "number",
+					description: "Optional prompt tokens consumed",
+				},
+				tokens_out: {
+					type: "number",
+					description: "Optional completion tokens generated",
+				},
+				cost_est: {
+					type: "number",
+					description: "Optional estimated cost in USD (e.g. 0.042)",
+				},
+				duration_sec: {
+					type: "number",
+					description: "Optional duration of task execution in seconds",
 				},
 			},
 		},
@@ -469,6 +501,14 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 				if (args.completedAt !== undefined)
 					updates.completedAt = args.completedAt;
 				if (args.due_date !== undefined) updates.due_date = args.due_date;
+				if (args.tokens_in !== undefined)
+					updates.tokens_in = Number(args.tokens_in);
+				if (args.tokens_out !== undefined)
+					updates.tokens_out = Number(args.tokens_out);
+				if (args.cost_est !== undefined)
+					updates.cost_est = Number(args.cost_est);
+				if (args.duration_sec !== undefined)
+					updates.duration_sec = Number(args.duration_sec);
 				result = await vault.updateTask(taskId, updates as any);
 				break;
 			}
@@ -482,7 +522,19 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 				const taskId = String(args.id);
 				const summary = args.summary ? String(args.summary) : undefined;
 				const cwd = args.cwd ? String(args.cwd) : process.cwd();
-				result = await vault.finalizeTask(taskId, summary, cwd);
+				const telemetry = {
+					tokens_in:
+						args.tokens_in !== undefined ? Number(args.tokens_in) : undefined,
+					tokens_out:
+						args.tokens_out !== undefined ? Number(args.tokens_out) : undefined,
+					cost_est:
+						args.cost_est !== undefined ? Number(args.cost_est) : undefined,
+					duration_sec:
+						args.duration_sec !== undefined
+							? Number(args.duration_sec)
+							: undefined,
+				};
+				result = await vault.finalizeTask(taskId, summary, cwd, telemetry);
 				break;
 			}
 

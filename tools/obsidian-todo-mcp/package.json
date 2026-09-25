@@ -11,7 +11,7 @@
 		"build": "tsc",
 		"dev": "tsc --watch",
 		"start": "node dist/server.js",
-		"test": "node --test tests/project-resolver.test.ts tests/text-utils.test.ts tests/vault-fs.subtasks.test.ts",
+		"test": "node --test tests/project-resolver.test.ts tests/text-utils.test.ts tests/vault-fs.subtasks.test.ts tests/vault-fs.telemetry.test.ts",
 		"typecheck": "tsc --noEmit"
 	},
 	"dependencies": {

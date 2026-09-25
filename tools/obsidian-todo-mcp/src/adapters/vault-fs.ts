@@ -524,6 +524,16 @@ export class VaultFS {
 			completed_at: newCompletedAt,
 			due_date: newDueDate,
 			filePath: targetFilePath,
+			tokens_in:
+				updates.tokens_in !== undefined ? updates.tokens_in : task.tokens_in,
+			tokens_out:
+				updates.tokens_out !== undefined ? updates.tokens_out : task.tokens_out,
+			cost_est:
+				updates.cost_est !== undefined ? updates.cost_est : task.cost_est,
+			duration_sec:
+				updates.duration_sec !== undefined
+					? updates.duration_sec
+					: task.duration_sec,
 		};
 
 		await this.writeTaskFile(updatedTask);
@@ -539,8 +549,41 @@ export class VaultFS {
 	async finalizeTask(
 		id: string,
 		summary?: string,
-		cwd?: string,
+		cwdOrTelemetry?:
+			| string
+			| {
+					tokens_in?: number;
+					tokens_out?: number;
+					cost_est?: number;
+					duration_sec?: number;
+			  },
+		explicitTelemetry?: {
+			tokens_in?: number;
+			tokens_out?: number;
+			cost_est?: number;
+			duration_sec?: number;
+		},
 	): Promise<Task> {
+		let cwd: string | undefined;
+		let telemetry:
+			| {
+					tokens_in?: number;
+					tokens_out?: number;
+					cost_est?: number;
+					duration_sec?: number;
+			  }
+			| undefined;
+
+		if (typeof cwdOrTelemetry === "string") {
+			cwd = cwdOrTelemetry;
+			telemetry = explicitTelemetry;
+		} else if (cwdOrTelemetry && typeof cwdOrTelemetry === "object") {
+			telemetry = cwdOrTelemetry;
+			cwd = undefined;
+		} else {
+			telemetry = explicitTelemetry;
+		}
+
 		const task = await this.findTaskById(id);
 		if (!task) throw new Error(`Task not found: ${id}`);
 
@@ -564,7 +607,47 @@ export class VaultFS {
 			}
 		}
 
-		// Append summary and git metadata to description
+		// Calculate cost_est and format telemetry section
+		let telemetrySection = "";
+		const tokensIn = telemetry?.tokens_in;
+		const tokensOut = telemetry?.tokens_out;
+		let costEst = telemetry?.cost_est;
+		const durationSec = telemetry?.duration_sec;
+
+		if (
+			tokensIn !== undefined ||
+			tokensOut !== undefined ||
+			costEst !== undefined ||
+			durationSec !== undefined
+		) {
+			if (
+				costEst === undefined &&
+				(tokensIn !== undefined || tokensOut !== undefined)
+			) {
+				// Default blended tariff: $3.00/1M prompt, $15.00/1M completion
+				const inCost = ((tokensIn || 0) * 3.0) / 1_000_000;
+				const outCost = ((tokensOut || 0) * 15.0) / 1_000_000;
+				costEst = Math.round((inCost + outCost) * 10000) / 10000;
+			}
+			const tParts: string[] = [];
+			if (tokensIn !== undefined) {
+				tParts.push(`- **Tokens In:** ${tokensIn.toLocaleString("en-US")}`);
+			}
+			if (tokensOut !== undefined) {
+				tParts.push(`- **Tokens Out:** ${tokensOut.toLocaleString("en-US")}`);
+			}
+			if (costEst !== undefined) {
+				tParts.push(`- **Cost Est:** $${costEst.toFixed(4)}`);
+			}
+			if (durationSec !== undefined) {
+				tParts.push(`- **Duration:** ${durationSec}s`);
+			}
+			if (tParts.length > 0) {
+				telemetrySection = `\n\n## Метаданные завершения (Телеметрия)\n${tParts.join("\n")}`;
+			}
+		}
+
+		// Append summary, git metadata and telemetry to description
 		let newDescription = task.description;
 		if (summary && summary.trim()) {
 			newDescription = newDescription.trim()
@@ -574,6 +657,9 @@ export class VaultFS {
 		if (gitSection) {
 			newDescription = `${newDescription.trim()}${gitSection}`;
 		}
+		if (telemetrySection) {
+			newDescription = `${newDescription.trim()}${telemetrySection}`;
+		}
 
 		const completedAt = new Date().toISOString();
 
@@ -582,6 +668,10 @@ export class VaultFS {
 			status: "Done",
 			completed_at: completedAt,
 			description: newDescription,
+			tokens_in: tokensIn,
+			tokens_out: tokensOut,
+			cost_est: costEst,
+			duration_sec: durationSec,
 		});
 
 		updatedTask.subtasks = completedSubtasks;
@@ -1184,6 +1274,22 @@ export class VaultFS {
 				submodule: data.submodule ? String(data.submodule) : undefined,
 				position: Number(data.position || 0),
 				filePath,
+				tokens_in:
+					data.tokens_in !== undefined && data.tokens_in !== null
+						? Number(data.tokens_in)
+						: undefined,
+				tokens_out:
+					data.tokens_out !== undefined && data.tokens_out !== null
+						? Number(data.tokens_out)
+						: undefined,
+				cost_est:
+					data.cost_est !== undefined && data.cost_est !== null
+						? Number(data.cost_est)
+						: undefined,
+				duration_sec:
+					data.duration_sec !== undefined && data.duration_sec !== null
+						? Number(data.duration_sec)
+						: undefined,
 			};
 		} catch {
 			return null;
@@ -1216,6 +1322,18 @@ export class VaultFS {
 
 		if (task.submodule) {
 			frontmatter.submodule = task.submodule;
+		}
+		if (task.tokens_in !== undefined && task.tokens_in !== null) {
+			frontmatter.tokens_in = task.tokens_in;
+		}
+		if (task.tokens_out !== undefined && task.tokens_out !== null) {
+			frontmatter.tokens_out = task.tokens_out;
+		}
+		if (task.cost_est !== undefined && task.cost_est !== null) {
+			frontmatter.cost_est = task.cost_est;
+		}
+		if (task.duration_sec !== undefined && task.duration_sec !== null) {
+			frontmatter.duration_sec = task.duration_sec;
 		}
 
 		const bodyParts: string[] = [`# ${task.title}`, ""];

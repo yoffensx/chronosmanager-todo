@@ -39,6 +39,10 @@ export interface Task {
 	submodule?: string;
 	position: number;
 	filePath?: string;
+	tokens_in?: number;
+	tokens_out?: number;
+	cost_est?: number;
+	duration_sec?: number;
 }
 
 export interface Column {
