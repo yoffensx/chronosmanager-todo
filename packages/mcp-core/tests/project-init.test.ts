@@ -350,17 +350,30 @@ describe("Project Init Tool", () => {
 			const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "py-compile-"));
 			const files: string[] = [];
 			for (const stack of stacks) {
-				const project = generateProjectFiles(normalizeProjectSpec({ ...BASE_SPEC, stack }));
+				const project = generateProjectFiles(
+					normalizeProjectSpec({ ...BASE_SPEC, stack }),
+				);
 				const dir = path.join(tmp, stack);
 				fs.mkdirSync(dir, { recursive: true });
-				for (const f of project.files.filter((file) => file.path.endsWith(".py"))) {
+				for (const f of project.files.filter((file) =>
+					file.path.endsWith(".py"),
+				)) {
 					const target = path.join(dir, path.basename(f.path));
 					fs.writeFileSync(target, f.content);
 					files.push(target);
 				}
 			}
-			assert.ok(files.length >= 6, "expected layout gate + contracts test per stack");
-			const res = spawnSync("python", ["-X", "utf8", "-m", "py_compile", ...files]);
+			assert.ok(
+				files.length >= 6,
+				"expected layout gate + contracts test per stack",
+			);
+			const res = spawnSync("python", [
+				"-X",
+				"utf8",
+				"-m",
+				"py_compile",
+				...files,
+			]);
 			assert.equal(res.status, 0, res.stderr.toString());
 		});
 

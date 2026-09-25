@@ -188,24 +188,24 @@ function renderPackageJson(spec: ProjectInitSpec): string {
 }
 
 function renderTsconfig(_spec: ProjectInitSpec): string {
-  return `${JSON.stringify(
-    {
-      compilerOptions: {
-        target: "ES2022",
-        module: "NodeNext",
-        moduleResolution: "NodeNext",
-        strict: true,
-        noUncheckedIndexedAccess: true,
-        exactOptionalPropertyTypes: true,
-        declaration: true,
-        outDir: "dist",
-        skipLibCheck: true,
-      },
-      include: ["src/**/*.ts", "tests/**/*.ts"],
-    },
-    null,
-    2
-  )}\n`;
+	return `${JSON.stringify(
+		{
+			compilerOptions: {
+				target: "ES2022",
+				module: "NodeNext",
+				moduleResolution: "NodeNext",
+				strict: true,
+				noUncheckedIndexedAccess: true,
+				exactOptionalPropertyTypes: true,
+				declaration: true,
+				outDir: "dist",
+				skipLibCheck: true,
+			},
+			include: ["src/**/*.ts", "tests/**/*.ts"],
+		},
+		null,
+		2,
+	)}\n`;
 }
 
 /**
@@ -215,7 +215,7 @@ function renderTsconfig(_spec: ProjectInitSpec): string {
  * `pnpm install` падает с ERR_PNPM_IGNORED_BUILDS.
  */
 function renderPnpmWorkspace(_spec: ProjectInitSpec): string {
-  return "allowBuilds:\n  esbuild: true\n";
+	return "allowBuilds:\n  esbuild: true\n";
 }
 
 function renderTsIndex(spec: ProjectInitSpec): string {

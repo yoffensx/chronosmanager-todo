@@ -715,7 +715,7 @@ export function renderArchitectureContractsTest(spec: ProjectInitSpec): string {
 					"def test_no_relative_imports_beyond_src() -> None:",
 					'    """TS-исходники не импортируют за пределы src/ по относительным путям."""',
 					"    for path in _iter_source_files(ROOT):",
-					"        for match in re.findall(r\"from\\s+[\\x22\\x27](\\.[^\\x22\\x27]*)[\\x22\\x27]\", path.read_text(encoding=\"utf-8\")):",
+					'        for match in re.findall(r"from\\s+[\\x22\\x27](\\.[^\\x22\\x27]*)[\\x22\\x27]", path.read_text(encoding="utf-8")):',
 					"            resolved = (path.parent / match).resolve()",
 					"            assert str(resolved).startswith(str((ROOT / 'src').resolve())), (",
 					'                f"{path}: import {match} выходит за пределы src/",',
