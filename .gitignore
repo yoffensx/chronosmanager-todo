@@ -1,0 +1,34 @@
+# ── Python ──
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.hypothesis/
+.coverage
+htmlcov/
+build/
+
+# ── Node / pnpm ──
+node_modules/
+dist/
+.turbo/
+*.tsbuildinfo
+
+# ── Desktop-артефакты (apps/chronos) ──
+release/
+win-unpacked/
+dist-electron/
+
+# ── Runtime state ──
+.talos/
+*.log
+.DS_Store
+
+# ── Вложенные легаси-клоны (поглощаются контролируемыми merge-коммитами, в репо не попадают) ──
+/chronosmanager-todo/
+/hephaestus-tools/
+/talos-orchestrator/
