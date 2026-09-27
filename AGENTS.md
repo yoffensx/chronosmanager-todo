@@ -67,3 +67,13 @@ When the **`chronosmanager`** MCP server is active, agents can use the following
 - **Build Windows Executables**: `pnpm electron:build:win`
 - **Build MCP Server**: `cd chronosmanager-todo-mcp-server && npm run build`
 - **Launch Desktop App**: `Start-Process -FilePath "release\win-unpacked\Chronosmanager.exe"`
+
+---
+
+## 6. Инварианты экосистемы и ведение задач
+
+1. Язык общения — русский; ответ агента завершается маркером `✅`; перед началом работы — обязательный пошаговый PLAN.
+2. **Задачи самого проекта Chronosmanager** ведутся на доске **`chronosmanager-todo`** (boardId `be61cf93-9b24-47d2-bbc8-eedfcfba8464`, колонки `To Do` / `In Progress` / `Done`) через собственный MCP-сервер `chronosmanager`. Жизненный цикл `To Do → In Progress → Done` с реальной `completedAt` ISO 8601 (например `2026-09-17T20:30:00.000Z`); без карточки работу не начинать.
+3. **Каноническая структура инженерных досок экосистемы — три колонки `To Do / In Progress / Done`** (см. корневой `D:/git/aegis-platform/AGENTS.md`). Любые изменения генерации досок (`create_board`, `generate_board_template`) обязаны сохранять эту конвенцию.
+4. Изменения инструментов MCP-сервера (раздел 4) и схемы БД (раздел 3) синхронно отражаются в этом файле и в README.
+5. Runtime-данные (`%APPDATA%\chronosmanager\todo.db`, дампы) в git не коммитить.
