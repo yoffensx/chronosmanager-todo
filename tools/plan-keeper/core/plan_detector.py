@@ -189,3 +189,22 @@ def select_active_task(candidates: list[dict[str, Any]]) -> dict[str, Any] | Non
             клиенты получали одинаковый выбор.
     """
     return candidates[0] if candidates else None
+
+
+def filter_in_scope(
+    candidates: list[dict[str, Any]], scope: set[str] | None
+) -> list[dict[str, Any]]:
+    """Фильтрует кандидатов по скоупу сессии — изоляция workspace (чистая функция).
+
+    Контракт:
+        args:
+            candidates: TaskInfo-словари;
+            scope:      имена проектов Obsidian, разрешённые сессии, или None —
+                ограничение не задано (поведение без изоляции).
+        returns:
+            Кандидаты, чей `project` входит в scope; при scope=None вход без
+            изменений. Задача проекта вне скоупа сессии не может стать активной.
+    """
+    if scope is None:
+        return candidates
+    return [task for task in candidates if task.get("project") in scope]

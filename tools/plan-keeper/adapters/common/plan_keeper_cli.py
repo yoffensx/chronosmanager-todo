@@ -52,9 +52,11 @@ from plan_detector import infer_project_from_path
 import journal
 import session_state
 from vault import (
+    in_scope_projects,
     load_active_task,
     load_project_routes,
     resolve_projects_dir,
+    resolve_workspace_scope_root,
 )
 
 # Клиенты с JSON-конвенцией Claude Code (одинаковый payload, различие — только
@@ -153,19 +155,41 @@ def run_hook(
         if not project and hint:
             project = infer_project_from_path(hint, routes)
 
+        # Изоляция workspace: активная задача выбирается только среди проектов
+        # workspace, которому принадлежит cwd сессии (payload.cwd). Задача из
+        # репозитория вне скоупа сессию не возглавляет — разработка в каждом
+        # workspace изолирована.
+        scope: set[str] | None = None
+        if hint:
+            scope = in_scope_projects(
+                resolve_workspace_scope_root(Path(hint)), routes
+            )
+
         if client == "antigravity":
-            task = load_active_task(projects_dir, project) if projects_dir else None
+            task = (
+                load_active_task(projects_dir, project, scope=scope)
+                if projects_dir
+                else None
+            )
             return json.dumps(
                 antigravity_payload(sticky_banner(task)), ensure_ascii=False
             )
         if client == "kimi":
-            task = load_active_task(projects_dir, project) if projects_dir else None
+            task = (
+                load_active_task(projects_dir, project, scope=scope)
+                if projects_dir
+                else None
+            )
             return kimi_payload(sticky_banner(task))
 
         if client in CLAUDE_STYLE_CLIENTS:
             if event not in ("SessionStart", "UserPromptSubmit", "PostToolUse", "Stop"):
                 return ""
-            task = load_active_task(projects_dir, project) if projects_dir else None
+            task = (
+                load_active_task(projects_dir, project, scope=scope)
+                if projects_dir
+                else None
+            )
             banner = sticky_banner(task)
             session_id = str(payload.get("session_id") or "unknown")
 
@@ -238,7 +262,11 @@ def run_hook(
             return json.dumps(hook_payload, ensure_ascii=False) if hook_payload else ""
 
         # Неизвестный клиент — plain-баннер (осторожный общий знаменатель).
-        task = load_active_task(projects_dir, project) if projects_dir else None
+        task = (
+            load_active_task(projects_dir, project, scope=scope)
+            if projects_dir
+            else None
+        )
         return sticky_banner(task)
     except Exception:  # noqa: BLE001 — fail-open: хук никогда не падает
         return ""

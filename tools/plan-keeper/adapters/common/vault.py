@@ -43,7 +43,7 @@ _CORE_DIR = PACKAGE_ROOT / "core"
 if str(_CORE_DIR) not in sys.path:
     sys.path.insert(0, str(_CORE_DIR))
 
-from plan_detector import parse_task_content, select_active_task
+from plan_detector import PROJECT_ROUTES, filter_in_scope, parse_task_content, select_active_task
 
 # Уникальный маркер workspace-корня aegis-platform (резервный, самый специфичный).
 WORKSPACE_ADR_MARKER = Path("docs") / "adr" / "adr-0001-no-vanilla-playwright.md"
@@ -98,6 +98,24 @@ def looks_like_projects_dir(path: Path) -> bool:
     return False
 
 
+def _matches_workspace_markers(path: Path) -> bool:
+    """Проверяет каталог по маркерам workspace-корня (см. workspace_root).
+
+    Контракт:
+        args:
+            path: кандидат-каталог.
+        returns:
+            True, если каталог распознаётся как корень workspace (достаточно
+            одного признака: AGENTS.md + docs/adr, каталог .DATA-AEGIS или
+            уникальный ADR платформы).
+    """
+    has_agents = (path / "AGENTS.md").is_file()
+    has_adr_dir = (path / "docs" / "adr").is_dir()
+    has_data_root = (path / ".DATA-AEGIS").is_dir()
+    has_unique_adr = (path / WORKSPACE_ADR_MARKER).is_file()
+    return (has_agents and has_adr_dir) or has_data_root or has_unique_adr
+
+
 def workspace_root() -> Path | None:
     """Находит корень workspace aegis-platform по комбинации маркеров (без хардкода путей).
 
@@ -112,13 +130,73 @@ def workspace_root() -> Path | None:
             скрипт запущен вне workspace. Поиск — подъёмом от корня пакета.
     """
     for ancestor in [PACKAGE_ROOT, *PACKAGE_ROOT.parents[:_MAX_ANCESTORS]]:
-        has_agents = (ancestor / "AGENTS.md").is_file()
-        has_adr_dir = (ancestor / "docs" / "adr").is_dir()
-        has_data_root = (ancestor / ".DATA-AEGIS").is_dir()
-        has_unique_adr = (ancestor / WORKSPACE_ADR_MARKER).is_file()
-        if (has_agents and has_adr_dir) or has_data_root or has_unique_adr:
+        if _matches_workspace_markers(ancestor):
             return ancestor
     return None
+
+
+def resolve_workspace_scope_root(cwd: Path) -> Path:
+    """Внешний предок cwd с маркерами workspace-корня — скоуп изоляции сессии.
+
+    Правило изоляции разработки: сессии, открытые в репозитории зонтика,
+    получают скоуп всего зонтика — среди предков cwd берётся ПОСЛЕДНИЙ
+    (внешний) каталог с маркерами workspace-корня, потому что маркеры есть и у
+    отдельных репозиториев зонтика, и у их общего корня. Standalone-репозиторий
+    вне зонтика (маркеры только у него самого) скоупится сам на себя. Если не
+    совпал ни один предок — скоупом становится сам cwd (изоляция по умолчанию:
+    чужие задачи в такую сессию не попадают).
+
+    Контракт:
+        args:
+            cwd: рабочий каталог клиентской сессии (payload.cwd хука).
+        returns:
+            Каталог-скоуп (всегда непустой).
+    """
+    try:
+        resolved = cwd.resolve()
+    except OSError:
+        return cwd
+    matched: Path | None = None
+    for ancestor in [resolved, *resolved.parents[:_MAX_ANCESTORS]]:
+        if _matches_workspace_markers(ancestor):
+            matched = ancestor
+    return matched if matched is not None else resolved
+
+
+def in_scope_projects(
+    scope_root: Path, routes: dict[str, str] | None = None
+) -> set[str]:
+    """Имена проектов Obsidian, разрешённые в скоупе workspace-корня.
+
+    Скоуп = имя самого корня (проект зонтика: aegis-platform,
+    metis-notes-keeper, ...) + имена репозиториев-каталогов внутри корня
+    (argus-bot, athena-brain, ...) + цели маршрутизации этих каталогов
+    (ops-meta/hephaestus-tools → их проекты). Имена без проекта в vault
+    безвредны: фильтр кандидатов просто не совпадёт.
+
+    Контракт:
+        args:
+            scope_root: корень workspace-скоупа (resolve_workspace_scope_root);
+            routes:     внешние переопределения маршрутизации (фрагмент → проект).
+        returns:
+            Множество имён проектов, разрешённых в сессиях этого workspace.
+    """
+    merged = dict(PROJECT_ROUTES)
+    if routes:
+        merged.update(routes)
+    names: set[str] = {scope_root.name}
+    try:
+        children = list(scope_root.iterdir())
+    except OSError:
+        return names
+    for child in children:
+        if not child.is_dir() or child.name.startswith((".", "_", "$")):
+            continue
+        names.add(child.name)
+        route_target = merged.get(child.name)
+        if route_target:
+            names.add(route_target)
+    return names
 
 
 def data_root() -> Path | None:
@@ -383,7 +461,7 @@ def parse_task_file(task_path: Path) -> dict[str, Any]:
 
 
 def load_active_task(
-    projects_dir: Path, project: str | None = None
+    projects_dir: Path, project: str | None = None, scope: set[str] | None = None
 ) -> dict[str, Any] | None:
     """Возвращает TaskInfo активной задачи (правило выбора — select_active_task).
 
@@ -391,10 +469,13 @@ def load_active_task(
         args:
             projects_dir: каталог проектов;
             project:      приоритетный фильтр проекта; если в нём задач нет —
-                fallback на все проекты (локальная сессия не должна скрывать
-                общеплатформенную активную задачу).
+                fallback на остальные проекты СКОУПА;
+            scope:        разрешённые проекты сессии (in_scope_projects) или
+                None — без ограничения (утилитный режим вне хуков). Изоляция
+                workspace: задача проекта вне скоупа сессии не может стать
+                активной ни в основном проходе, ни в fallback.
         returns:
-            TaskInfo наиболее свежей карточки In Progress или None.
+            TaskInfo наиболее свежей карточки In Progress внутри скоупа или None.
     """
     candidates = [
         t
@@ -403,12 +484,17 @@ def load_active_task(
         )
         if t
     ]
+    candidates = filter_in_scope(candidates, scope)
     if not candidates and project:
-        candidates = [
-            t
-            for t in (
-                parse_task_file(p) for p in find_in_progress_tasks(projects_dir, None)
-            )
-            if t
-        ]
+        candidates = filter_in_scope(
+            [
+                t
+                for t in (
+                    parse_task_file(p)
+                    for p in find_in_progress_tasks(projects_dir, None)
+                )
+                if t
+            ],
+            scope,
+        )
     return select_active_task(candidates)

@@ -17,6 +17,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import unittest.mock
 from collections.abc import Iterator
@@ -78,13 +79,21 @@ def override_env(env: dict[str, str | None]) -> Iterator[None]:
 
 
 def make_fake_vault(root: Path) -> Path:
-    """Создаёт минимальный валидный vault: маркер + проект с In Progress карточкой."""
+    """Создаёт минимальный валидный vault: маркер + проект с In Progress карточкой.
+
+    Корень (root) заодно размечается маркерами workspace-корня (AGENTS.md +
+    docs/adr) и каталогом-репо проекта (DemoProject): скоуп-изоляция хука
+    разрешает в сессии с cwd=root только проект из скоупа этого workspace.
+    """
     projects = root / "Projects"
     projects.mkdir(parents=True, exist_ok=True)
     (projects / "_kanban.md").write_text("# kanban\n", encoding="utf-8")
     task_dir = projects / "DemoProject" / "In Progress"
     task_dir.mkdir(parents=True)
     (task_dir / "Демо задача.md").write_text(TASK_CARD, encoding="utf-8")
+    (root / "docs" / "adr").mkdir(parents=True, exist_ok=True)
+    (root / "AGENTS.md").write_text("# workspace\n", encoding="utf-8")
+    (root / "DemoProject").mkdir(exist_ok=True)
     return projects
 
 
@@ -389,7 +398,7 @@ class TestInstaller(unittest.TestCase, ZCodeConfigTestMixin):
                 "--event",
                 "UserPromptSubmit",
             ],
-            input=json.dumps({"cwd": str(self.root)}),
+            input=json.dumps({"cwd": str(self.root / "vault")}),
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -644,7 +653,8 @@ class TestHookRunnerE2E(unittest.TestCase):
 
     def test_zcode_process_hook_injects_plan(self) -> None:
         result = self._run_cli(
-            ["--hook", "--client", "zcode", "--event", "SessionStart"]
+            ["--hook", "--client", "zcode", "--event", "SessionStart"],
+            stdin_text=json.dumps({"cwd": str(self.root)}),
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         payload = json.loads(result.stdout)
@@ -652,7 +662,8 @@ class TestHookRunnerE2E(unittest.TestCase):
 
     def test_antigravity_hook_payload(self) -> None:
         result = self._run_cli(
-            ["--hook", "--client", "antigravity", "--event", "PreInvocation"]
+            ["--hook", "--client", "antigravity", "--event", "PreInvocation"],
+            stdin_text=json.dumps({"cwd": str(self.root)}),
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         payload = json.loads(result.stdout)
@@ -691,6 +702,120 @@ class TestHookRunnerE2E(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(formats.BANNER_SIGNATURE, result.stdout)
         self.assertIn("Шаг второй", result.stdout)
+
+
+class WorkspaceScopeIsolationTests(unittest.TestCase):
+    """Изоляция workspace: задача чужого workspace не возглавляет сессию.
+
+    Воспроизведение инцидента 2026-09-27: сессия в корне aegis-platform
+    получила sticky-баннер карточки metis-notes-keeper (cwd корня не матчится
+    PROJECT_ROUTES → project=None → fallback на все проекты vault).
+    """
+
+    def _make_workspace(self, root: Path) -> Path:
+        (root / "docs" / "adr").mkdir(parents=True, exist_ok=True)
+        (root / "AGENTS.md").write_text("# workspace", encoding="utf-8")
+        return root
+
+    def _make_card(
+        self,
+        projects_dir: Path,
+        project: str,
+        title: str,
+        mtime_offset: float = 0.0,
+    ) -> None:
+        card_dir = projects_dir / project / "In Progress"
+        card_dir.mkdir(parents=True, exist_ok=True)
+        path = card_dir / f"{title}.md"
+        path.write_text(TASK_CARD, encoding="utf-8")
+        stamp = time.time() + mtime_offset
+        os.utime(path, (stamp, stamp))
+
+    def test_filter_in_scope_pure(self) -> None:
+        candidates = [{"project": "aegis-platform"}, {"project": "metis-notes-keeper"}]
+        self.assertEqual(plan_detector.filter_in_scope(candidates, None), candidates)
+        scoped = plan_detector.filter_in_scope(candidates, {"aegis-platform"})
+        self.assertEqual([c["project"] for c in scoped], ["aegis-platform"])
+
+    def test_scope_root_outermost_for_umbrella_and_self_for_standalone(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            umbrella = self._make_workspace(base / "aegis-platform")
+            repo_inside = self._make_workspace(umbrella / "athena-brain")
+            standalone = self._make_workspace(base / "metis-notes-keeper")
+            # Репо внутри зонтика → скоуп всего зонтика (внешний подходящий предок).
+            self.assertEqual(vault.resolve_workspace_scope_root(repo_inside), umbrella)
+            self.assertEqual(vault.resolve_workspace_scope_root(umbrella), umbrella)
+            # Standalone-репо вне зонтика → скоуп сам на себя.
+            self.assertEqual(
+                vault.resolve_workspace_scope_root(standalone), standalone
+            )
+
+    def test_in_scope_projects_covers_root_repos_and_routes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            umbrella = self._make_workspace(Path(tmp) / "aegis-platform")
+            (umbrella / "athena-brain").mkdir()
+            (umbrella / "ops-meta").mkdir()
+            scope = vault.in_scope_projects(umbrella, {"ops-meta": "aegis-platform"})
+            self.assertIn("aegis-platform", scope)
+            self.assertIn("athena-brain", scope)
+            self.assertNotIn("metis-notes-keeper", scope)
+
+    def test_load_active_task_fallback_stays_in_scope(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            projects = Path(tmp) / "Projects"
+            self._make_card(projects, "aegis-platform", "Platform Task")
+            # Чужая карточка свежее — без скоупа она бы победила.
+            self._make_card(
+                projects, "metis-notes-keeper", "Metis Task", mtime_offset=100.0
+            )
+            task = vault.load_active_task(projects, scope={"aegis-platform"})
+            self.assertEqual(task["title"], "Platform Task")
+            # Без скоупа — прежнее правило «последняя тронутая карточка».
+            self.assertEqual(vault.load_active_task(projects)["title"], "Metis Task")
+
+    def test_hook_session_gets_only_own_workspace_task(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            umbrella = self._make_workspace(base / "aegis-platform")
+            standalone = self._make_workspace(base / "metis-notes-keeper")
+            projects = base / "Projects"
+            self._make_card(projects, "aegis-platform", "Platform Task")
+            self._make_card(
+                projects, "metis-notes-keeper", "Metis Task", mtime_offset=100.0
+            )
+            # Сессия в метисе: платформенная задача не пробрасывается.
+            metis_out = run_hook(
+                client="zcode",
+                event="SessionStart",
+                vault=projects,
+                cwd_hint=str(standalone),
+            )
+            self.assertNotIn("Platform Task", metis_out)
+            self.assertIn("Metis Task", metis_out)
+            # Сессия в зонтике: карточка чужого standalone не пробрасывается.
+            aegis_out = run_hook(
+                client="zcode",
+                event="SessionStart",
+                vault=projects,
+                cwd_hint=str(umbrella),
+            )
+            self.assertIn("Platform Task", aegis_out)
+            self.assertNotIn("Metis Task", aegis_out)
+
+    def test_hook_outside_any_workspace_is_isolated(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            projects = Path(tmp) / "Projects"
+            self._make_card(projects, "aegis-platform", "Platform Task")
+            nowhere = Path(tmp) / "random-dir"
+            nowhere.mkdir()
+            out = run_hook(
+                client="zcode",
+                event="SessionStart",
+                vault=projects,
+                cwd_hint=str(nowhere),
+            )
+            self.assertNotIn("Platform Task", out)
 
 
 if __name__ == "__main__":
