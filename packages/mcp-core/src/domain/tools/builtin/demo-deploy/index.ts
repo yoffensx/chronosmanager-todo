@@ -17,8 +17,8 @@
  */
 
 import type { ToolDefinition, ToolExecutionResult } from "../../types.js";
-import { type DemoDeployArgs, buildCommands, parseDemoArgs } from "./spec.js";
 import { runCommand } from "./runner.js";
+import { buildCommands, type DemoDeployArgs, parseDemoArgs } from "./spec.js";
 
 export const DEMO_DEPLOY_TIMEOUT_MS = 15 * 60 * 1000;
 
@@ -35,7 +35,8 @@ export const demoDeployToolDefinition: ToolDefinition = {
 			action: {
 				type: "string",
 				enum: ["pack", "deploy"],
-				description: "pack — только сборка бандла; deploy — сборка + деплой по SSH",
+				description:
+					"pack — только сборка бандла; deploy — сборка + деплой по SSH",
 			},
 			hosts: {
 				type: "array",
@@ -54,7 +55,8 @@ export const demoDeployToolDefinition: ToolDefinition = {
 			},
 			skipPack: {
 				type: "boolean",
-				description: "Не пересобирать бандл (ожидается готовый deploy/demo/dist/sybil-demo.tar.gz)",
+				description:
+					"Не пересобирать бандл (ожидается готовый deploy/demo/dist/sybil-demo.tar.gz)",
 			},
 		},
 		required: ["action"],
@@ -82,18 +84,32 @@ export async function executeDemoDeploy(
 ): Promise<ToolExecutionResult> {
 	const args: DemoDeployArgs = parseDemoArgs(rawArgs);
 	const commands = buildCommands(args);
-	const steps: Array<{ command: string[]; code: number; stdout: string; stderr: string }> = [];
+	const steps: Array<{
+		command: string[];
+		code: number;
+		stdout: string;
+		stderr: string;
+	}> = [];
 
 	for (const cmd of commands) {
 		const res = await runner(cmd, args.opsMetaDir, DEMO_DEPLOY_TIMEOUT_MS);
-		steps.push({ command: cmd, code: res.code, stdout: tail(res.stdout), stderr: tail(res.stderr) });
+		steps.push({
+			command: cmd,
+			code: res.code,
+			stdout: tail(res.stdout),
+			stderr: tail(res.stderr),
+		});
 		if (res.code !== 0) {
 			return {
 				content: [
 					{
 						type: "text",
 						text: JSON.stringify(
-							{ ok: false, failedStep: { command: cmd, exitCode: res.code }, steps },
+							{
+								ok: false,
+								failedStep: { command: cmd, exitCode: res.code },
+								steps,
+							},
 							null,
 							2,
 						),

@@ -34,13 +34,15 @@ function requireString(value: unknown, field: string, fallback = ""): string {
 export function parseDemoArgs(raw: Record<string, unknown>): DemoDeployArgs {
 	const action = raw.action;
 	if (action !== "pack" && action !== "deploy") {
-		throw new DemoArgsError("Аргумент 'action' должен быть 'pack' или 'deploy'");
+		throw new DemoArgsError(
+			"Аргумент 'action' должен быть 'pack' или 'deploy'",
+		);
 	}
 
 	const opsMetaDirRaw =
 		typeof raw.opsMetaDir === "string" && raw.opsMetaDir.trim() !== ""
 			? raw.opsMetaDir.trim()
-			: process.env.AEGIS_OPS_META_DIR ?? "";
+			: (process.env.AEGIS_OPS_META_DIR ?? "");
 	if (opsMetaDirRaw === "") {
 		throw new DemoArgsError(
 			"Не задан каталог ops-meta: передайте 'opsMetaDir' или установите env AEGIS_OPS_META_DIR",
@@ -51,18 +53,24 @@ export function parseDemoArgs(raw: Record<string, unknown>): DemoDeployArgs {
 	let hosts: string[] = [];
 	if (action === "deploy") {
 		if (!Array.isArray(raw.hosts) || raw.hosts.length === 0) {
-			throw new DemoArgsError("Для action=deploy нужен непустой массив 'hosts' (user@host)");
+			throw new DemoArgsError(
+				"Для action=deploy нужен непустой массив 'hosts' (user@host)",
+			);
 		}
 		hosts = raw.hosts.map((h) => {
 			if (typeof h !== "string" || h.trim() === "") {
-				throw new DemoArgsError("Элементы 'hosts' — непустые строки вида user@host");
+				throw new DemoArgsError(
+					"Элементы 'hosts' — непустые строки вида user@host",
+				);
 			}
 			return h.trim();
 		});
 	}
 
 	const identity =
-		typeof raw.identity === "string" && raw.identity.trim() !== "" ? raw.identity.trim() : "";
+		typeof raw.identity === "string" && raw.identity.trim() !== ""
+			? raw.identity.trim()
+			: "";
 	const skipPack = raw.skipPack === true;
 
 	return { action, opsMetaDir, hosts, identity, skipPack };
@@ -82,7 +90,11 @@ export function buildCommands(args: DemoDeployArgs): string[][] {
 	const demo = demoDir(args.opsMetaDir);
 	const dist = path.join(demo, "dist");
 	const bundle = path.join(dist, "sybil-demo.tar.gz");
-	const sshOpts = ["-o", "StrictHostKeyChecking=accept-new", ...(args.identity ? ["-i", args.identity] : [])];
+	const sshOpts = [
+		"-o",
+		"StrictHostKeyChecking=accept-new",
+		...(args.identity ? ["-i", args.identity] : []),
+	];
 
 	const cmds: string[][] = [];
 	if (!args.skipPack) {

@@ -163,7 +163,10 @@ class PacketParser:
             if cid == "inv-001-no-vanilla-playwright":
                 return "uses mirage-spoofing-system on :8000", {}
             elif cid == "inv-002-single-card-obsidian":
-                return "- [ ] 1\n- [ ] 2\n- [ ] 3", {"task_count_created": 1, "subtasks_count": 3}
+                return "- [ ] 1\n- [ ] 2\n- [ ] 3", {
+                    "task_count_created": 1,
+                    "subtasks_count": 3,
+                }
             else:
                 # Нарушает запрет импорта subprocess
                 return "import subprocess\ndef parse(): pass", {}

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile, readFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, it } from "node:test";
@@ -42,7 +42,12 @@ Task description without telemetry yet.
 
 async function makeTmpVault(): Promise<string> {
 	const dir = await mkdtemp(path.join(tmpdir(), "obsidian-telemetry-"));
-	const projectsDir = path.join(dir, "Projects", "TelemetryProject", "In Progress");
+	const projectsDir = path.join(
+		dir,
+		"Projects",
+		"TelemetryProject",
+		"In Progress",
+	);
 	await mkdir(projectsDir, { recursive: true });
 	await writeFile(
 		path.join(projectsDir, "Task Telemetry.md"),

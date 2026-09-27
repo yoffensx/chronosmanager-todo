@@ -262,6 +262,21 @@ const TOOLS: Tool[] = [
 		},
 	},
 	{
+		name: "sync_changelog",
+		description:
+			"Synchronize changelog files across Obsidian Vault (_changelog.md) and repository documentation (docs/CHANGELOG.md) in all Aegis Platform submodules and modules.",
+		inputSchema: {
+			type: "object",
+			properties: {
+				aegisRoot: {
+					type: "string",
+					description:
+						"Optional custom root directory of aegis-platform workspace (defaults to D:/git/aegis-platform or auto-detected)",
+				},
+			},
+		},
+	},
+	{
 		name: "audit_tasks",
 		description:
 			"Audit tasks in 'In Progress' status to identify abandoned, forgotten, or stale tasks across projects.",
@@ -540,6 +555,12 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
 			case "sync_dashboard":
 				result = { success: true, path: await vault.syncDashboard() };
+				break;
+
+			case "sync_changelog":
+				result = await vault.syncChangelog(
+					args.aegisRoot ? String(args.aegisRoot) : undefined,
+				);
 				break;
 
 			case "audit_tasks": {

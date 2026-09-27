@@ -23,8 +23,8 @@ import {
 	executeGetContext,
 } from "../../domain/tools/builtin/context-resolver.js";
 import {
-	executeDemoDeploy,
 	demoDeployToolDefinition,
+	executeDemoDeploy,
 } from "../../domain/tools/builtin/demo-deploy/index.js";
 import {
 	executeProjectInit,

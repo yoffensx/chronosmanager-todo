@@ -398,10 +398,10 @@ describe("UpstreamManager", () => {
 				);
 
 				const processOnly = env.mgr.listTools(["process"]);
-				assert.deepEqual(
-					processOnly.map((t) => t.name).sort(),
-					["gamma__echo", "gateway__demo_deploy"],
-				);
+				assert.deepEqual(processOnly.map((t) => t.name).sort(), [
+					"gamma__echo",
+					"gateway__demo_deploy",
+				]);
 
 				assert.equal(
 					env.mgr.listTools([]).length,

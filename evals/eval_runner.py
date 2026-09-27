@@ -56,7 +56,10 @@ def calculate_cyclomatic_complexity(code_str: str) -> int:
         complexity = 1
         for line in code_str.splitlines():
             stripped = line.strip()
-            if any(stripped.startswith(k) for k in ("if ", "elif ", "for ", "while ", "except ")):
+            if any(
+                stripped.startswith(k)
+                for k in ("if ", "elif ", "for ", "while ", "except ")
+            ):
                 complexity += 1
             if " and " in stripped or " or " in stripped:
                 complexity += 1
@@ -76,7 +79,9 @@ def calculate_cyclomatic_complexity(code_str: str) -> int:
 
             self.generic_visit(node)
 
-            self.max_complexity = max(self.max_complexity, self.current_function_complexity)
+            self.max_complexity = max(
+                self.max_complexity, self.current_function_complexity
+            )
 
             self.in_function = old_in_func
             self.current_function_complexity = old_complexity
@@ -152,7 +157,9 @@ def extract_imported_modules(code_str: str) -> set[str]:
     return imported
 
 
-def run_assertion(assertion: dict[str, Any], diff_text: str, context: dict[str, Any] | None = None) -> AssertionResult:
+def run_assertion(
+    assertion: dict[str, Any], diff_text: str, context: dict[str, Any] | None = None
+) -> AssertionResult:
     """Выполняет проверку одного assertion над текстом диффа и контекстом сессии.
 
     Контракт:
@@ -189,7 +196,10 @@ def run_assertion(assertion: dict[str, Any], diff_text: str, context: dict[str, 
 
     if "assert_task_count_created" in assertion:
         expected = assertion["assert_task_count_created"]
-        actual = ctx.get("task_count_created", 1 if ("# [" in diff_text or "title:" in diff_text) else 0)
+        actual = ctx.get(
+            "task_count_created",
+            1 if ("# [" in diff_text or "title:" in diff_text) else 0,
+        )
         passed = actual == expected
         return AssertionResult(
             assertion_type="assert_task_count_created",

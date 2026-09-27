@@ -17,7 +17,9 @@ from agent_guard import GitSafetyGuard, RepoSnapshot
 class MockGitRunner:
     """Mock-адаптер для 100% in-memory тестирования GitSafetyGuard."""
 
-    def __init__(self, head: str = "abc1234", status: str = "", stash_create_res: str = ""):
+    def __init__(
+        self, head: str = "abc1234", status: str = "", stash_create_res: str = ""
+    ):
         self.head = head
         self.status = status
         self.stash_create_res = stash_create_res
@@ -33,7 +35,9 @@ class MockGitRunner:
             return self.stash_create_res
         return ""
 
-    def run(self, args: list[str], cwd: str, check: bool = True) -> subprocess.CompletedProcess[str]:
+    def run(
+        self, args: list[str], cwd: str, check: bool = True
+    ) -> subprocess.CompletedProcess[str]:
         self.calls.append(("run", args, cwd))
         return subprocess.CompletedProcess(
             args=["git", *args], returncode=0, stdout="", stderr=""
@@ -81,13 +85,17 @@ class TestGitSafetyGuard(unittest.TestCase):
     def test_rollback_clean_snapshot(self):
         mock_runner = MockGitRunner(head="commit_ccc")
         guard = GitSafetyGuard("/fake/repo", runner=mock_runner)
-        snapshot = RepoSnapshot(repo_path="/fake/repo", base_commit="commit_ccc", stash_ref=None)
+        snapshot = RepoSnapshot(
+            repo_path="/fake/repo", base_commit="commit_ccc", stash_ref=None
+        )
 
         guard.rollback(snapshot, reason="Linter failed")
 
         # Должен сбросить base_commit и очистить untracked, без stash apply
         run_commands = [c[1] for c in mock_runner.calls if c[0] == "run"]
-        self.assertEqual(run_commands, [["reset", "--hard", "commit_ccc"], ["clean", "-fd"]])
+        self.assertEqual(
+            run_commands, [["reset", "--hard", "commit_ccc"], ["clean", "-fd"]]
+        )
 
     def test_rollback_dirty_snapshot_restores_stash(self):
         mock_runner = MockGitRunner(head="commit_ddd")

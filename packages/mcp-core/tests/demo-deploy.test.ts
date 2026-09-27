@@ -4,17 +4,17 @@
  * (реальный процесс не запускается).
  */
 
-import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
+import { describe, it } from "node:test";
+import {
+	demoDeployToolDefinition,
+	executeDemoDeploy,
+} from "../src/domain/tools/builtin/demo-deploy/index.js";
 import {
 	buildCommands,
 	parseDemoArgs,
 } from "../src/domain/tools/builtin/demo-deploy/spec.js";
-import {
-	executeDemoDeploy,
-	demoDeployToolDefinition,
-} from "../src/domain/tools/builtin/demo-deploy/index.js";
 
 const OPS = path.resolve("/tmp/ops-meta");
 
@@ -39,7 +39,10 @@ describe("demo_deploy: валидация аргументов", () => {
 
 	it("pack без opsMetaDir — ошибка с подсказкой про env", () => {
 		delete process.env.AEGIS_OPS_META_DIR;
-		assert.throws(() => parseDemoArgs({ action: "pack" }), /AEGIS_OPS_META_DIR/);
+		assert.throws(
+			() => parseDemoArgs({ action: "pack" }),
+			/AEGIS_OPS_META_DIR/,
+		);
 	});
 
 	it("pack: env fallback для opsMetaDir", () => {
@@ -51,11 +54,17 @@ describe("demo_deploy: валидация аргументов", () => {
 	});
 
 	it("deploy без hosts — ошибка", () => {
-		assert.throws(() => parseDemoArgs({ ...baseArgs, action: "deploy" }), /hosts/);
+		assert.throws(
+			() => parseDemoArgs({ ...baseArgs, action: "deploy" }),
+			/hosts/,
+		);
 	});
 
 	it("deploy с пустой строкой в hosts — ошибка", () => {
-		assert.throws(() => parseDemoArgs({ ...baseArgs, action: "deploy", hosts: [""] }), /hosts/);
+		assert.throws(
+			() => parseDemoArgs({ ...baseArgs, action: "deploy", hosts: [""] }),
+			/hosts/,
+		);
 	});
 });
 
@@ -69,7 +78,11 @@ describe("demo_deploy: сборка команд", () => {
 
 	it("deploy — pack + (scp, ssh) на каждый хост; skipPack убирает pack", () => {
 		const withPack = buildCommands(
-			parseDemoArgs({ ...baseArgs, action: "deploy", hosts: ["root@h1", "root@h2"] }),
+			parseDemoArgs({
+				...baseArgs,
+				action: "deploy",
+				hosts: ["root@h1", "root@h2"],
+			}),
 		);
 		assert.equal(withPack.length, 5); // pack + 2×(scp+ssh)
 		assert.equal(withPack[0]![0], "bash");
@@ -78,7 +91,12 @@ describe("demo_deploy: сборка команд", () => {
 		assert.ok(withPack[2]!.at(-1)!.includes("./deploy.sh"));
 
 		const skip = buildCommands(
-			parseDemoArgs({ ...baseArgs, action: "deploy", hosts: ["root@h1"], skipPack: true }),
+			parseDemoArgs({
+				...baseArgs,
+				action: "deploy",
+				hosts: ["root@h1"],
+				skipPack: true,
+			}),
 		);
 		assert.equal(skip.length, 2);
 		assert.equal(skip[0]![0], "scp");
@@ -111,7 +129,10 @@ describe("demo_deploy: выполнение (fake runner)", () => {
 			},
 		);
 		assert.equal(res.isError, undefined);
-		const parsed = JSON.parse(res.content[0]!.text ?? "{}") as { ok: boolean; steps: unknown[] };
+		const parsed = JSON.parse(res.content[0]!.text ?? "{}") as {
+			ok: boolean;
+			steps: unknown[];
+		};
 		assert.equal(parsed.ok, true);
 		assert.equal(parsed.steps.length, 2);
 		assert.equal(seen.length, 2);

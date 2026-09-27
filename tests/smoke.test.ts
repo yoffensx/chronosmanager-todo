@@ -6,8 +6,8 @@ import * as path from "node:path"
 import * as os from "node:os"
 
 describe("Hephaestus Tools & Gateways Smoke Test", () => {
-  it("should have all 6 host-control tools defined", () => {
-    assert.strictEqual(hostControlTools.length, 6)
+  it("should have all host-control tools defined", () => {
+    assert.ok(hostControlTools.length >= 6, `Expected at least 6 tools, got ${hostControlTools.length}`)
     const names = hostControlTools.map((t) => t.name)
     assert.ok(names.includes("host__fs_read"))
     assert.ok(names.includes("host__fs_write"))

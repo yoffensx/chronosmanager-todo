@@ -23,11 +23,18 @@ export function runCommand(
 		execFile(
 			cmd[0],
 			cmd.slice(1),
-			{ cwd, timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024, windowsHide: true },
+			{
+				cwd,
+				timeout: timeoutMs,
+				maxBuffer: 16 * 1024 * 1024,
+				windowsHide: true,
+			},
 			(error, stdout, stderr) => {
 				const code =
-					error && typeof (error as NodeJS.ErrnoException & { code?: unknown }).code === "number"
-						? ((error as unknown as { code: number }).code)
+					error &&
+					typeof (error as NodeJS.ErrnoException & { code?: unknown }).code ===
+						"number"
+						? (error as unknown as { code: number }).code
 						: error
 							? 1
 							: 0;

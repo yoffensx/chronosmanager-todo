@@ -45,6 +45,7 @@ PROJECT_ROUTES: dict[str, str] = {
     "mirage-spoofing-system": "mirage-spoofing-system",
     "patched-chromium": "patched-chromium",
     "metis-notes-keeper": "metis-notes-keeper",
+    "poe-bot": "poe-bot",
 }
 
 # Финальная стадия задачи без явных чекбоксов — приёмка и закрытие.

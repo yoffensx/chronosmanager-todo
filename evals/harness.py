@@ -55,7 +55,9 @@ class EvalSummary:
 class EvalHarness:
     """Harness для изолированного запуска сценариев и валидации инвариантов."""
 
-    def __init__(self, cases_file: str | Path, repo_path: str | Path | None = None) -> None:
+    def __init__(
+        self, cases_file: str | Path, repo_path: str | Path | None = None
+    ) -> None:
         self.cases_file = Path(cases_file)
         self.repo_path = Path(repo_path) if repo_path else None
 

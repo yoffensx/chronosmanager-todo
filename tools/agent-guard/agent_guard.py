@@ -57,7 +57,9 @@ class GitRunnerPort(Protocol):
         """Выполняет команду Git и возвращает stdout (strip)."""
         ...
 
-    def run(self, args: list[str], cwd: str, check: bool = True) -> subprocess.CompletedProcess[str]:
+    def run(
+        self, args: list[str], cwd: str, check: bool = True
+    ) -> subprocess.CompletedProcess[str]:
         """Выполняет команду Git с проверкой кода возврата."""
         ...
 
@@ -70,7 +72,9 @@ class SubprocessGitRunner:
             ["git", *args], cwd=cwd, text=True, encoding="utf-8", errors="replace"
         ).strip()
 
-    def run(self, args: list[str], cwd: str, check: bool = True) -> subprocess.CompletedProcess[str]:
+    def run(
+        self, args: list[str], cwd: str, check: bool = True
+    ) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
             ["git", *args],
             cwd=cwd,
@@ -97,26 +101,38 @@ class GitSafetyGuard:
         status = self.runner.check_output(["status", "--porcelain"], cwd=self.repo_path)
         stash_ref: str | None = None
         if status:
-            raw_stash = self.runner.check_output(["stash", "create"], cwd=self.repo_path)
+            raw_stash = self.runner.check_output(
+                ["stash", "create"], cwd=self.repo_path
+            )
             stash_ref = raw_stash if raw_stash else None
 
-        return RepoSnapshot(repo_path=self.repo_path, base_commit=head, stash_ref=stash_ref)
+        return RepoSnapshot(
+            repo_path=self.repo_path, base_commit=head, stash_ref=stash_ref
+        )
 
     def rollback(self, snapshot: RepoSnapshot, reason: str) -> None:
         """Откатывает репозиторий к исходному чекпоинту, очищая сломанные агентом правки."""
         _safe_log(f"[GitSafetyGuard] ⚠️ Инициирован откат изменений: {reason}")
         # Жесткий сброс рабочего дерева и индекса к base_commit
-        self.runner.run(["reset", "--hard", snapshot.base_commit], cwd=self.repo_path, check=True)
+        self.runner.run(
+            ["reset", "--hard", snapshot.base_commit], cwd=self.repo_path, check=True
+        )
         self.runner.run(["clean", "-fd"], cwd=self.repo_path, check=True)
 
         # Если были незакоммиченные пользовательские файлы до сессии — восстанавливаем
         if snapshot.stash_ref:
-            self.runner.run(["stash", "apply", snapshot.stash_ref], cwd=self.repo_path, check=True)
+            self.runner.run(
+                ["stash", "apply", snapshot.stash_ref], cwd=self.repo_path, check=True
+            )
 
-        _safe_log("[GitSafetyGuard] ✅ Репозиторий успешно возвращен в исходное состояние.")
+        _safe_log(
+            "[GitSafetyGuard] ✅ Репозиторий успешно возвращен в исходное состояние."
+        )
 
     @contextmanager
-    def guarded_session(self, reason_on_failure: str = "Gates failed") -> Iterator[RepoSnapshot]:
+    def guarded_session(
+        self, reason_on_failure: str = "Gates failed"
+    ) -> Iterator[RepoSnapshot]:
         """Контекстный менеджер безопасной агентной сессии с автооткатом при ошибках."""
         snapshot = self.create_checkpoint()
         try:

@@ -44,6 +44,7 @@ import {
 	sanitizeFolderName,
 } from "../core/types.js";
 import { syncDashboard } from "./dashboard.js";
+import { syncAllChangelogs, type ChangelogSyncResult } from "./changelog.js";
 import { getGitMetadata } from "./git-cli.js";
 
 export class VaultFS {
@@ -537,6 +538,12 @@ export class VaultFS {
 		};
 
 		await this.writeTaskFile(updatedTask);
+
+		if (newCol.toLowerCase() === "done" && oldCol.toLowerCase() !== "done") {
+			this.syncDashboard().catch(() => {});
+			this.syncChangelog().catch(() => {});
+		}
+
 		return updatedTask;
 	}
 
@@ -679,12 +686,25 @@ export class VaultFS {
 
 		await this.syncProjectKanban(updatedTask.project).catch(() => {});
 		await this.syncDashboard().catch(() => {});
+		await this.syncChangelog().catch(() => {});
 
 		return updatedTask;
 	}
 
 	async syncDashboard(): Promise<string> {
 		return syncDashboard(this.projectsDir);
+	}
+
+	async syncChangelog(customAegisRoot?: string): Promise<ChangelogSyncResult> {
+		const aegisRoot =
+			customAegisRoot ||
+			process.env.AEGIS_ROOT ||
+			(process.cwd().toLowerCase().includes("aegis-platform")
+				? process.cwd().slice(0, process.cwd().toLowerCase().indexOf("aegis-platform") + "aegis-platform".length)
+				: "D:\\git\\aegis-platform");
+
+		const allTasks = await this.listTasks();
+		return syncAllChangelogs(this.projectsDir, aegisRoot, allTasks);
 	}
 
 	async auditTasks(projectQuery?: string): Promise<{
