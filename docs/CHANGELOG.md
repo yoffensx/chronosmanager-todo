@@ -1,14 +1,19 @@
 # 📜 Changelog — hephaestus-tools
 
 > **Модуль / Подсистема:** `hephaestus-tools`  
-> **Всего завершено задач:** 52  
-> **Период:** с 2026-09-06 по 2026-09-26  
-> **Последнее обновление:** `2026-09-27T03:19:01.576Z`  
+> **Всего завершено задач:** 53  
+> **Период:** с 2026-09-06 по 2026-09-27  
+> **Последнее обновление:** `2026-09-27T16:19:14.100Z`  
 > **Источник:** Obsidian Task Tracker (`obsidian-todo-mcp`)
 
 ---
 
 ## ⚡ Недавние действия (Recent Actions)
+
+### 🔹 `[llm-gateway]` [llm-gateway] zcode-rotator декомпозиция god-файла switcher client-switcher.ts (CX 154)
+- **Дата:** `2026-09-27` | **Приоритет:** `[high]`
+
+Декомпозиция client-switcher.ts (CX 154, 518 строк) верифицирована и закрыта. Сама декомпозиция выполнена коммитом 917a67a в сабмодуле zcode-rotator: god-файл сокращён до 214 строк-оркестратора ClientSwitcher (getActiveClientInfo / hasZCodeCompatibleSession / preserveCurrentClientLogin / switchToAccount), логика разнесена по сфокусированным модулям без дублирования: zcode-paths.ts (пути состояния/бинаря), client-process.ts (запущен/kill/launch), identity-ids.ts (виртуальные deviceMid/armsUid), state-files.ts (атомарная запись JSON + бэкап), credentials-builder.ts (синтез credentials.json/config.json), anti-fraud.ts (спуфинг телеметрии, plan-cache, arms, setting.json), client-state.ts (чтение логина, сопоставление с пулом, снапшот текущего логина); публичный реэкспорт killZCode сохранён для 4 импортеров (cli/commands.ts, proxy/server.ts, rotator/client-auto-switcher.ts, tui/tui-app.ts). Инвариант «текущий логин снапшотится в пул до перезаписи» сохранён. Definition of Done: (1) typecheck всего rotator зелёный — npx tsc --noEmit exit 0; попутно устранён до-декомпозиционный tsc-баг в tests/captcha-happy-core.test.ts (Record<string,any> → Record<PropertyKey,any> для symbol-индексации PropertySymbol.evaluateScript), файл исторически не входил в npm test; (2) тесты зелёные — npm test 41/41, exit 0; (3) дублирования логики нет, один адресат ответственности на модуль. Коммиты: zcode-rotator 94869a7 (fix test-typing) + push origin/main; athena-brain 3b8136a (bump указателя сабмодуля) + push origin/main.
 
 ### 🔹 `[llm-gateway]` [llm-gateway] P3 llm-gateway — дедуп запросов, usage-отчёты, TPM pre-check
 - **Дата:** `2026-09-26` | **Приоритет:** `[normal]`
@@ -106,17 +111,11 @@ Plan Keeper v1 работает только в OpenCode (плагин), Antigra
 2. Реализовано автоопределение проекта по пути CWD (сканирование сегментов от наиболее глубоких к корню), предотвращающее ошибочное отнесение к umbrella-корню aegis-platform.
 3. Добавлен выброс информативной ошибки со списком доступных проектов в Vault при невозможности определить проект.
 
-### 🔹 `[aegis-platform]` [hephaestus-tools] Полный переход AI-агентов на obsidian-todo-mcp и вывод chronosmanager из конфигураций
-- **Дата:** `2026-09-23` | **Приоритет:** `[high]`
-
-1. Изучено расположение Chronosmanager: исторический SQLite-сервер находился вне hephaestus-tools и был заменён на tools/obsidian-todo-mcp.
-2. В hephaestus-tools chronosmanager был отключен в конфигурациях шлюзов и заменен на @aegis/obsidian-todo-mcp.
-3. Устаревший сервер chronosmanager удален из конфигурации Antigravity (~/.gemini/config/mcp_config.json).
-
 ---
 
-## 📋 Полная хронология задач (52)
+## 📋 Полная хронология задач (53)
 
+- **[llm-gateway] zcode-rotator декомпозиция god-файла switcher client-switcher.ts (CX 154)** (`2026-09-27`)
 - **[llm-gateway] P3 llm-gateway — дедуп запросов, usage-отчёты, TPM pre-check** (`2026-09-26`)
 - **[llm-gateway] Динамические пулы и группы моделей (Model Groups & Provider Pools)** (`2026-09-26`)
 - **[hephaestus-tools] Добавление обновления changelog в obsidian-todo-mcp и генерация недавних действий в docs модулей** (`2026-09-26`)
