@@ -1,0 +1,37 @@
+{
+	"name": "@aegis/talos",
+	"version": "0.1.0",
+	"private": true,
+	"description": "TALOS — детерминированный супервизор задач, гейты качества, MCP-шлюзы и арсенал дисциплины агентов (Z.A.E.B.A.L., Plan Keeper)",
+	"type": "module",
+	"scripts": {
+		"test": "pnpm tsx --test tests/smoke.test.ts tests/choirboy.test.ts tests/choirboy-gateway.test.ts tests/client-setup.test.ts && pnpm --filter @aegis/mcp-core test && python -X utf8 tools/zaebal/tests/test_antigravity_adapter.py && python -X utf8 tools/zaebal/tests/test_zcode_host.py && python -X utf8 tools/choirboy/tests/test_antigravity_hook.py && python -X utf8 tools/plan-keeper/tests/test_plan_keeper.py && python -X utf8 tools/flare/tests/test_flare_daemon.py && python -X utf8 tools/plan-keeper/tests/test_context_keeper.py",
+		"plan-keeper:install": "python -X utf8 tools/plan-keeper/install.py",
+		"plan-keeper:status": "python -X utf8 tools/plan-keeper/install.py --status",
+		"plan-keeper:remove": "python -X utf8 tools/plan-keeper/install.py --remove",
+		"typecheck": "pnpm -r run typecheck",
+		"start:dev": "pnpm --filter @aegis/dev-gateway start",
+		"flare:start": "python -X utf8 tools/flare/flare_daemon.py start",
+		"flare:stop": "python -X utf8 tools/flare/flare_daemon.py stop",
+		"flare:status": "python -X utf8 tools/flare/flare_daemon.py status",
+		"update:zaebal": "python -X utf8 tools/zaebal/scripts/update.py",
+		"update:choirboy": "python -X utf8 tools/choirboy/scripts/update.py",
+		"status": "git status"
+	},
+	"devDependencies": {
+		"@aegis/host-control": "workspace:*",
+		"@aegis/mcp-core": "workspace:*",
+		"tsx": "^4.19.2"
+	},
+	"keywords": [
+		"aegis",
+		"talos",
+		"mcp",
+		"tools",
+		"zaebal",
+		"choirboy",
+		"automation"
+	],
+	"author": "Aegis Platform Team",
+	"license": "MIT"
+}

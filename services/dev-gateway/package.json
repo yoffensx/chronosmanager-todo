@@ -1,0 +1,28 @@
+{
+  "name": "@aegis/dev-gateway",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "tsx src/index.ts",
+    "dev": "tsx watch src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "sync-rules": "tsx scripts/sync-agent-rules.ts",
+    "setup-zcode": "node scripts/setup-zcode-mcp.mjs"
+  },
+  "dependencies": {
+    "@aegis/host-control": "workspace:*",
+    "@aegis/mcp-core": "workspace:*",
+    "@hono/node-server": "^1.19.14",
+    "@modelcontextprotocol/sdk": "^1.6.1",
+    "hono": "^4.12.25",
+    "js-yaml": "^4.3.2",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/js-yaml": "^4.0.9",
+    "@types/node": "^24",
+    "tsx": "^4.19.2",
+    "typescript": "5.7.3"
+  }
+}
