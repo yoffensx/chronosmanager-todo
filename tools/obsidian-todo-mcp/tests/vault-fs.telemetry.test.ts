@@ -106,6 +106,9 @@ describe("VaultFS telemetry support", () => {
 		cleanupDir = await makeTmpVault();
 		const vault = new VaultFS(cleanupDir);
 
+		// Mark subtask done before finalizing (or use force)
+		await vault.updateSubtask("task-simple-1", "1", true);
+
 		// tokens_in: 100,000 ($3/M = $0.30), tokens_out: 20,000 ($15/M = $0.30) => total cost = $0.60
 		const finalized = await vault.finalizeTask(
 			"task-simple-1",

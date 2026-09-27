@@ -44,7 +44,12 @@ async function makeTmpVault(): Promise<string> {
 let cleanupDir: string | null = null;
 afterEach(async () => {
 	if (cleanupDir) {
-		await rm(cleanupDir, { recursive: true, force: true });
+		await rm(cleanupDir, {
+			recursive: true,
+			force: true,
+			maxRetries: 5,
+			retryDelay: 100,
+		});
 		cleanupDir = null;
 	}
 });
@@ -106,5 +111,56 @@ describe("VaultFS subtask scoping", () => {
 
 		const afterA = await vault.findTaskById("task-a");
 		assert.equal(afterA?.subtasks[0].done, false);
+	});
+
+	it("finalizeTask throws IncompleteSubtasksError when subtasks are incomplete without force", async () => {
+		cleanupDir = await makeTmpVault();
+		const vault = new VaultFS(cleanupDir);
+
+		await assert.rejects(
+			() => vault.finalizeTask("task-a", "Premature finish attempt"),
+			/IncompleteSubtasksError/,
+		);
+
+		const taskA = await vault.findTaskById("task-a");
+		assert.equal(taskA?.column, "In Progress");
+	});
+
+	it("finalizeTask succeeds when force: true is passed", async () => {
+		cleanupDir = await makeTmpVault();
+		const vault = new VaultFS(cleanupDir);
+
+		const finalized = await vault.finalizeTask(
+			"task-a",
+			"Force completed",
+			undefined,
+			undefined,
+			true,
+		);
+		assert.equal(finalized.column, "Done");
+	});
+
+	it("updateTask throws IncompleteSubtasksError when moving to Done without force", async () => {
+		cleanupDir = await makeTmpVault();
+		const vault = new VaultFS(cleanupDir);
+
+		await assert.rejects(
+			() => vault.updateTask("task-b", { column: "Done" }),
+			/IncompleteSubtasksError/,
+		);
+
+		const taskB = await vault.findTaskById("task-b");
+		assert.equal(taskB?.column, "In Progress");
+	});
+
+	it("updateTask succeeds moving to Done when force: true is provided", async () => {
+		cleanupDir = await makeTmpVault();
+		const vault = new VaultFS(cleanupDir);
+
+		const updated = await vault.updateTask("task-b", {
+			column: "Done",
+			force: true,
+		});
+		assert.equal(updated.column, "Done");
 	});
 });

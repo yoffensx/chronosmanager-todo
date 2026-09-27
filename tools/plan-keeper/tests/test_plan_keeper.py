@@ -747,9 +747,7 @@ class WorkspaceScopeIsolationTests(unittest.TestCase):
             self.assertEqual(vault.resolve_workspace_scope_root(repo_inside), umbrella)
             self.assertEqual(vault.resolve_workspace_scope_root(umbrella), umbrella)
             # Standalone-репо вне зонтика → скоуп сам на себя.
-            self.assertEqual(
-                vault.resolve_workspace_scope_root(standalone), standalone
-            )
+            self.assertEqual(vault.resolve_workspace_scope_root(standalone), standalone)
 
     def test_in_scope_projects_covers_root_repos_and_routes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

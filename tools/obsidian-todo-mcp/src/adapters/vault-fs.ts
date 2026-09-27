@@ -438,6 +438,7 @@ export class VaultFS {
 		updates: Partial<Omit<Task, "id">> & {
 			columnId?: string;
 			completedAt?: string;
+			force?: boolean;
 		},
 	): Promise<Task> {
 		const task = await this.findTaskById(id);
@@ -478,6 +479,20 @@ export class VaultFS {
 			newCol.toLowerCase() === "done" &&
 			oldCol.toLowerCase() !== "done"
 		) {
+			const incomplete = task.subtasks.filter((s) => !s.done);
+			if (incomplete.length > 0 && !updates.force) {
+				const preview = incomplete
+					.slice(0, 5)
+					.map((s) => `  - [ ] ${s.title}`)
+					.join("\n");
+				const extra =
+					incomplete.length > 5
+						? `\n  ... и ещё ${incomplete.length - 5} подзадач`
+						: "";
+				throw new Error(
+					`[IncompleteSubtasksError] 🛑 ЗАПРЕЩЕНО перемещать незавершённую задачу в Done! В задаче "${task.title}" (ID: ${id}) обнаружено ${incomplete.length} из ${task.subtasks.length} незавершённых подзадач:\n${preview}${extra}\n\nСначала завершите подзадачи (update_subtask) или передайте force: true при осознанном принудительном закрытии.`,
+				);
+			}
 			newCompletedAt = new Date().toISOString();
 		} else if (
 			newCol.toLowerCase() !== "done" &&
@@ -570,6 +585,7 @@ export class VaultFS {
 			cost_est?: number;
 			duration_sec?: number;
 		},
+		force?: boolean,
 	): Promise<Task> {
 		let cwd: string | undefined;
 		let telemetry:
@@ -593,6 +609,30 @@ export class VaultFS {
 
 		const task = await this.findTaskById(id);
 		if (!task) throw new Error(`Task not found: ${id}`);
+
+		const incomplete = task.subtasks.filter((s) => !s.done);
+		if (incomplete.length > 0 && !force) {
+			const preview = incomplete
+				.slice(0, 5)
+				.map((s) => `  - [ ] ${s.title}`)
+				.join("\n");
+			const extra =
+				incomplete.length > 5
+					? `\n  ... и ещё ${incomplete.length - 5} подзадач`
+					: "";
+			throw new Error(
+				`[IncompleteSubtasksError] 🛑 ЗАПРЕЩЕНО закрывать незавершённую задачу! Задача "${task.title}" (ID: ${id}) содержит ${incomplete.length} незавершённых подзадач:\n${preview}${extra}\n\nСначала выполните подзадачи через update_subtask(id, done=true). Если задача многофазная и работа продолжается — держите её в 'In Progress'! Для осознанного досрочного закрытия передайте force: true.`,
+			);
+		}
+
+		const uncheckedMatches = task.description.match(/^[ \t]*- \[ \]/gm);
+		const uncheckedCount = uncheckedMatches ? uncheckedMatches.length : 0;
+		if (uncheckedCount > 0 && !force) {
+			throw new Error(
+				`[IncompleteChecklistError] 🛑 ЗАПРЕЩЕНО закрывать задачу с невыполненным чеклистом! В описании задачи "${task.title}" (ID: ${id}) обнаружено ${uncheckedCount} невыполненных чекбоксов (- [ ]).\n` +
+					`Отметьте выполненные пункты чеклиста или передайте force: true при осознанном принудительном закрытии.`,
+			);
+		}
 
 		// Mark all subtasks as done
 		const completedSubtasks = task.subtasks.map((s) => ({ ...s, done: true }));
@@ -668,6 +708,10 @@ export class VaultFS {
 			newDescription = `${newDescription.trim()}${telemetrySection}`;
 		}
 
+		if (incomplete.length > 0 && force) {
+			newDescription = `${newDescription.trim()}\n\n> ⚠️ **Внимание:** Задача закрыта принудительно (force: true) с ${incomplete.length} незавершёнными подзадачами.`;
+		}
+
 		const completedAt = new Date().toISOString();
 
 		const updatedTask = await this.updateTask(id, {
@@ -679,6 +723,7 @@ export class VaultFS {
 			tokens_out: tokensOut,
 			cost_est: costEst,
 			duration_sec: durationSec,
+			force: true,
 		});
 
 		updatedTask.subtasks = completedSubtasks;

@@ -201,6 +201,11 @@ const TOOLS: Tool[] = [
 					type: "number",
 					description: "Execution duration in seconds",
 				},
+				force: {
+					type: "boolean",
+					description:
+						"Принудительно переместить в Done, даже если остались незавершённые подзадачи (по умолчанию false)",
+				},
 			},
 		},
 	},
@@ -218,7 +223,7 @@ const TOOLS: Tool[] = [
 	{
 		name: "finalize_task",
 		description:
-			"Finalize an active task in 1 step: marks all subtasks as done, records Git commit/branch metadata, sets column and status to Done, records completed_at timestamp, appends summary report to description, moves file to Done/, and syncs project _kanban.md and _dashboard.md.",
+			"Finalize a fully completed active task: verifies that all subtasks and checklist items are done (or force=true), records Git commit/branch metadata, sets column and status to Done, records completed_at timestamp, appends summary report to description, moves file to Done/, and syncs project _kanban.md and _dashboard.md. 🛑 ЗАПРЕЩЕНО закрывать задачи с незавершёнными подзадачами!",
 		inputSchema: {
 			type: "object",
 			required: ["id"],
@@ -248,6 +253,11 @@ const TOOLS: Tool[] = [
 				duration_sec: {
 					type: "number",
 					description: "Optional duration of task execution in seconds",
+				},
+				force: {
+					type: "boolean",
+					description:
+						"Принудительно закрыть задачу в Done, даже если остались незавершённые подзадачи или чекбоксы (по умолчанию false)",
 				},
 			},
 		},
@@ -524,6 +534,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 					updates.cost_est = Number(args.cost_est);
 				if (args.duration_sec !== undefined)
 					updates.duration_sec = Number(args.duration_sec);
+				if (args.force !== undefined) updates.force = Boolean(args.force);
 				result = await vault.updateTask(taskId, updates as any);
 				break;
 			}
@@ -549,7 +560,14 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 							? Number(args.duration_sec)
 							: undefined,
 				};
-				result = await vault.finalizeTask(taskId, summary, cwd, telemetry);
+				const force = Boolean(args.force);
+				result = await vault.finalizeTask(
+					taskId,
+					summary,
+					cwd,
+					telemetry,
+					force,
+				);
 				break;
 			}
 

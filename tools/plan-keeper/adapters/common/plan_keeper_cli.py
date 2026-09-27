@@ -161,9 +161,7 @@ def run_hook(
         # workspace изолирована.
         scope: set[str] | None = None
         if hint:
-            scope = in_scope_projects(
-                resolve_workspace_scope_root(Path(hint)), routes
-            )
+            scope = in_scope_projects(resolve_workspace_scope_root(Path(hint)), routes)
 
         if client == "antigravity":
             task = (

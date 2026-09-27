@@ -43,7 +43,12 @@ _CORE_DIR = PACKAGE_ROOT / "core"
 if str(_CORE_DIR) not in sys.path:
     sys.path.insert(0, str(_CORE_DIR))
 
-from plan_detector import PROJECT_ROUTES, filter_in_scope, parse_task_content, select_active_task
+from plan_detector import (
+    PROJECT_ROUTES,
+    filter_in_scope,
+    parse_task_content,
+    select_active_task,
+)
 
 # Уникальный маркер workspace-корня aegis-platform (резервный, самый специфичный).
 WORKSPACE_ADR_MARKER = Path("docs") / "adr" / "adr-0001-no-vanilla-playwright.md"

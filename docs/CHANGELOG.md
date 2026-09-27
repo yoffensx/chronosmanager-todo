@@ -1,14 +1,21 @@
 # 📜 Changelog — hephaestus-tools
 
 > **Модуль / Подсистема:** `hephaestus-tools`  
-> **Всего завершено задач:** 54  
+> **Всего завершено задач:** 55  
 > **Период:** с 2026-09-06 по 2026-09-27  
-> **Последнее обновление:** `2026-09-27T17:08:39.672Z`  
+> **Последнее обновление:** `2026-09-27T21:28:50.388Z`  
 > **Источник:** Obsidian Task Tracker (`obsidian-todo-mcp`)
 
 ---
 
 ## ⚡ Недавние действия (Recent Actions)
+
+### 🔹 `[hephaestus]` [hephaestus] athena-brain деплой-компоуз llm-gateway и mcp-gateway в фасад
+- **Дата:** `2026-09-27` | **Приоритет:** `[normal]`
+
+Добавить в ops-meta/deploy/compose/ llm-gateway.yaml (отдельная БД, внутр. порт 8788) и mcp-gateway.yaml (:8790), включить в фасад athena-brain.yaml; сверить hermes.yaml (api+worker :8080) и bitwarden.yaml (:3003); сети platform-net/gateway-net; env через шаблоны + secret_ref (bitwarden://); пиннинг образов без :latest. Smoke: /health четырёх сервисов + сквозной сценарий (dev, uv run aegis). Этап 5 плана миграции athena-brain.
+---
+**Дополнение 2026-09-27 (вечер) — сверка фактов + smoke (частично зелёный):**
 
 ### 🔹 `[hephaestus]` [hephaestus] Plan Keeper — скоуп-изоляция активной задачи по workspace сессии
 - **Дата:** `2026-09-27` | **Приоритет:** `[high]`
@@ -102,17 +109,11 @@ Plan Keeper v1 работает только в OpenCode (плагин), Antigra
 Единый универсальный Plan Keeper: чистое ядро + адаптеры для всех AI-агентов, автоматический поиск vault и конфигов клиентов, кросс-платформенный установщик.
 **Архитектура (hexagonal):**
 
-### 🔹 `[ops]` [ops] Реализация 5 улучшений obsidian-todo-mcp: внешний конфиг, дедупликация, git-traceability, дашборд и двусторонние чекбоксы
-- **Дата:** `2026-09-24` | **Приоритет:** `[high]`
-
-Реализованы все 5 запланированных улучшений в obsidian-todo-mcp:
-1. Внешний конфиг D:/STORAGEKIR/Projects/_config.json: динамическое добавление алиасов и параметров дедупликации/git без пересборки TypeScript.
-2. Smart Deduplication: функция calculateSimilarity (Jaccard + Dice) в create_task с порогом 0.75; предотвращает дублирование открытых задач (с возможностью обойти через force: true).
-
 ---
 
-## 📋 Полная хронология задач (54)
+## 📋 Полная хронология задач (55)
 
+- **[hephaestus] athena-brain деплой-компоуз llm-gateway и mcp-gateway в фасад** (`2026-09-27`)
 - **[hephaestus] Plan Keeper — скоуп-изоляция активной задачи по workspace сессии** (`2026-09-27`)
 - **[llm-gateway] zcode-rotator декомпозиция god-файла switcher client-switcher.ts (CX 154)** (`2026-09-27`)
 - **[llm-gateway] P3 llm-gateway — дедуп запросов, usage-отчёты, TPM pre-check** (`2026-09-26`)

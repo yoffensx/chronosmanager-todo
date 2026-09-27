@@ -61,6 +61,17 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+if hasattr(sys.stdout, "reconfigure"):
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, OSError):
+        pass
+if hasattr(sys.stderr, "reconfigure"):
+    try:
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, OSError):
+        pass
+
 _TOOL_ROOT = Path(__file__).resolve().parent
 for _dir in (_TOOL_ROOT / "core", _TOOL_ROOT / "adapters" / "common"):
     if str(_dir) not in sys.path:
