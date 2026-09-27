@@ -27,13 +27,13 @@ import {
 	executeGetContext,
 } from "../../domain/tools/builtin/context-resolver.js";
 import {
-	diffReviewToolDefinition,
-	executeDiffReview,
-} from "../../domain/tools/builtin/diff-review/index.js";
-import {
 	demoDeployToolDefinition,
 	executeDemoDeploy,
 } from "../../domain/tools/builtin/demo-deploy/index.js";
+import {
+	diffReviewToolDefinition,
+	executeDiffReview,
+} from "../../domain/tools/builtin/diff-review/index.js";
 import {
 	executeMigrationAudit,
 	migrationAuditToolDefinition,
