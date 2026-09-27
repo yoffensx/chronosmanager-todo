@@ -43,8 +43,8 @@ import {
 	sanitizeFilename,
 	sanitizeFolderName,
 } from "../core/types.js";
+import { type ChangelogSyncResult, syncAllChangelogs } from "./changelog.js";
 import { syncDashboard } from "./dashboard.js";
-import { syncAllChangelogs, type ChangelogSyncResult } from "./changelog.js";
 import { getGitMetadata } from "./git-cli.js";
 
 export class VaultFS {
@@ -700,7 +700,13 @@ export class VaultFS {
 			customAegisRoot ||
 			process.env.AEGIS_ROOT ||
 			(process.cwd().toLowerCase().includes("aegis-platform")
-				? process.cwd().slice(0, process.cwd().toLowerCase().indexOf("aegis-platform") + "aegis-platform".length)
+				? process
+						.cwd()
+						.slice(
+							0,
+							process.cwd().toLowerCase().indexOf("aegis-platform") +
+								"aegis-platform".length,
+						)
 				: "D:\\git\\aegis-platform");
 
 		const allTasks = await this.listTasks();

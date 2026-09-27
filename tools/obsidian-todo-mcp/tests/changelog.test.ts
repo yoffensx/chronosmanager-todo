@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { describe, it } from "node:test";
 import {
 	extractTaskSummary,
 	formatDate,
@@ -21,7 +21,8 @@ describe("Changelog Adapter Unit Tests", () => {
 			column: "Done",
 			status: "Done",
 			title: "[android-farm] Fix ADB multi-device reconnection daemon",
-			description: "Task description\n\n## Результаты реализации\n- Stabilized ADB bridge.\n- Added heartbeat polling.\n\n## Метаданные завершения (Git)\n- **Коммит:** `abc1234`",
+			description:
+				"Task description\n\n## Результаты реализации\n- Stabilized ADB bridge.\n- Added heartbeat polling.\n\n## Метаданные завершения (Git)\n- **Коммит:** `abc1234`",
 			priority: "high",
 			labels: ["android", "daemon"],
 			subtasks: [],
@@ -37,7 +38,8 @@ describe("Changelog Adapter Unit Tests", () => {
 			column: "Done",
 			status: "Done",
 			title: "[hermes] Implement semantic search with pgvector",
-			description: "Integrate vector embeddings.\n\n## Summary\n- Created pgvector schema\n- Optimized index lookups",
+			description:
+				"Integrate vector embeddings.\n\n## Summary\n- Created pgvector schema\n- Optimized index lookups",
 			priority: "critical",
 			labels: ["rag", "hermes"],
 			subtasks: [],
@@ -53,7 +55,8 @@ describe("Changelog Adapter Unit Tests", () => {
 			column: "Done",
 			status: "Done",
 			title: "[hephaestus] Add changelog sync tool to obsidian-todo-mcp",
-			description: "Automated changelog generation across repositories.\n\n## Отчёт о реализации\n- Added changelog adapter\n- Added sync_changelog tool",
+			description:
+				"Automated changelog generation across repositories.\n\n## Отчёт о реализации\n- Added changelog adapter\n- Added sync_changelog tool",
 			priority: "high",
 			labels: ["mcp", "tools"],
 			subtasks: [],
@@ -79,7 +82,10 @@ describe("Changelog Adapter Unit Tests", () => {
 		assert.equal(extractTaskSummary(desc2), "- Key feature added");
 
 		const desc3 = "Direct plain text line 1\nDirect plain text line 2";
-		assert.equal(extractTaskSummary(desc3), "Direct plain text line 1\nDirect plain text line 2");
+		assert.equal(
+			extractTaskSummary(desc3),
+			"Direct plain text line 1\nDirect plain text line 2",
+		);
 	});
 
 	it("isTaskForModule accurately routes tasks to corresponding repos", () => {
@@ -98,7 +104,11 @@ describe("Changelog Adapter Unit Tests", () => {
 		assert.ok(content.includes("# 🚀 Aegis Platform Changelog"));
 		assert.ok(content.includes("> **Всего завершено задач:** 3"));
 		assert.ok(content.includes("## ⚡ Недавние действия платформы"));
-		assert.ok(content.includes("[android-farm] Fix ADB multi-device reconnection daemon"));
+		assert.ok(
+			content.includes(
+				"[android-farm] Fix ADB multi-device reconnection daemon",
+			),
+		);
 		assert.ok(content.includes("## 📦 `argus-bot` (1 задач)"));
 	});
 
@@ -106,7 +116,11 @@ describe("Changelog Adapter Unit Tests", () => {
 		const content = generateModuleChangelogContent("argus-bot", mockTasks);
 		assert.ok(content.includes("# 📜 Changelog — argus-bot"));
 		assert.ok(content.includes("> **Всего завершено задач:** 1"));
-		assert.ok(content.includes("### 🔹 `[android-farm]` [android-farm] Fix ADB multi-device reconnection daemon"));
+		assert.ok(
+			content.includes(
+				"### 🔹 `[android-farm]` [android-farm] Fix ADB multi-device reconnection daemon",
+			),
+		);
 		assert.ok(content.includes("Stabilized ADB bridge."));
 	});
 

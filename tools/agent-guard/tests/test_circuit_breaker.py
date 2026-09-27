@@ -128,7 +128,9 @@ class TestCircuitBreaker(unittest.TestCase):
         report = cb.get_escalation_report()
         self.assertIn("CIRCUIT BREAKER: REPEATED ERROR DETECTED", report)
         self.assertIn("2 раза подряд", report)
-        self.assertIn("Запрещено предпринимать повторную попытку тем же способом", report)
+        self.assertIn(
+            "Запрещено предпринимать повторную попытку тем же способом", report
+        )
 
     def test_different_errors_do_not_trip_by_repetition(self):
         cb = CircuitBreaker(max_retries=3, max_consecutive_identical_errors=2)
@@ -149,4 +151,3 @@ class TestCircuitBreaker(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-

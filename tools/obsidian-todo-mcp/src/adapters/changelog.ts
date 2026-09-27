@@ -32,17 +32,43 @@ export interface ModuleMappingInfo {
 export const MODULE_REPO_MAP: Record<string, ModuleMappingInfo> = {
 	"aegis-platform": {
 		repoDir: ".",
-		submodules: ["aegis", "ops-meta", "ops", "deploy", "compose", "fleet", "backup", "hephaestus", "gateway"],
+		submodules: [
+			"aegis",
+			"ops-meta",
+			"ops",
+			"deploy",
+			"compose",
+			"fleet",
+			"backup",
+			"hephaestus",
+			"gateway",
+		],
 		vaultProjects: ["aegis-platform"],
 	},
 	"argus-bot": {
 		repoDir: "argus-bot",
-		submodules: ["argus", "android-farm", "android-bot", "identity", "ocr", "ocr-captcha", "browser"],
+		submodules: [
+			"argus",
+			"android-farm",
+			"android-bot",
+			"identity",
+			"ocr",
+			"ocr-captcha",
+			"browser",
+		],
 		vaultProjects: ["argus-bot"],
 	},
 	"athena-brain": {
 		repoDir: "athena-brain",
-		submodules: ["athena", "hermes", "llm-gateway", "bitwarden", "vault-sync", "telegram-bot", "control-api"],
+		submodules: [
+			"athena",
+			"hermes",
+			"llm-gateway",
+			"bitwarden",
+			"vault-sync",
+			"telegram-bot",
+			"control-api",
+		],
 		vaultProjects: ["athena-brain"],
 	},
 	"behemoth-pentest": {
@@ -52,7 +78,15 @@ export const MODULE_REPO_MAP: Record<string, ModuleMappingInfo> = {
 	},
 	"hephaestus-tools": {
 		repoDir: "hephaestus-tools",
-		submodules: ["hephaestus", "gateway", "choirboy", "obsidian", "obsidian-todo-mcp", "flare", "zaebal"],
+		submodules: [
+			"hephaestus",
+			"gateway",
+			"choirboy",
+			"obsidian",
+			"obsidian-todo-mcp",
+			"flare",
+			"zaebal",
+		],
 		vaultProjects: ["hephaestus-tools", "aegis-platform"],
 	},
 	"mirage-spoofing-system": {
@@ -60,7 +94,7 @@ export const MODULE_REPO_MAP: Record<string, ModuleMappingInfo> = {
 		submodules: ["mirage", "proteus", "fingerprint", "stealth"],
 		vaultProjects: ["mirage-spoofing-system"],
 	},
-	"netfp": {
+	netfp: {
 		repoDir: "netfp",
 		submodules: ["netfp", "netstack", "egress", "tunnel"],
 		vaultProjects: ["netfp"],
@@ -72,7 +106,14 @@ export const MODULE_REPO_MAP: Record<string, ModuleMappingInfo> = {
 	},
 	"sybil-recon": {
 		repoDir: "sybil-recon",
-		submodules: ["sybil", "surface-recon", "totalen", "totalen-seeker", "zeroday", "zeroday-seeker"],
+		submodules: [
+			"sybil",
+			"surface-recon",
+			"totalen",
+			"totalen-seeker",
+			"zeroday",
+			"zeroday-seeker",
+		],
 		vaultProjects: ["sybil-recon"],
 	},
 };
@@ -112,12 +153,11 @@ export function extractTaskSummary(description: string, maxLines = 4): string {
 	if (!description || !description.trim()) return "";
 
 	// Look for Report / Summary / Changes sections
-	const sectionRegex = /##\s+(?:Отчёт о реализации|Отчет о реализации|Summary|Изменения|Результаты|Метаданные завершения)[\s\S]*?(?=\n##\s+|$)/i;
+	const sectionRegex =
+		/##\s+(?:Отчёт о реализации|Отчет о реализации|Summary|Изменения|Результаты|Метаданные завершения)[\s\S]*?(?=\n##\s+|$)/i;
 	const match = description.match(sectionRegex);
 	if (match) {
-		const body = match[0]
-			.replace(/##\s+[^\n]+\n/, "")
-			.trim();
+		const body = match[0].replace(/##\s+[^\n]+\n/, "").trim();
 		const lines = body.split("\n").filter((l) => l.trim().length > 0);
 		if (lines.length > 0) {
 			return lines.slice(0, maxLines).join("\n").trim();
@@ -129,7 +169,13 @@ export function extractTaskSummary(description: string, maxLines = 4): string {
 	const meaningful: string[] = [];
 	for (const line of lines) {
 		const trimmed = line.trim();
-		if (!trimmed || trimmed.startsWith("#") || trimmed.startsWith("- [") || trimmed.startsWith("```") || trimmed.startsWith("<!--")) {
+		if (
+			!trimmed ||
+			trimmed.startsWith("#") ||
+			trimmed.startsWith("- [") ||
+			trimmed.startsWith("```") ||
+			trimmed.startsWith("<!--")
+		) {
 			continue;
 		}
 		meaningful.push(trimmed);
@@ -166,7 +212,10 @@ export function isTaskForModule(task: Task, moduleKey: string): boolean {
 
 	// Submodule match
 	for (const sub of info.submodules) {
-		if (taskSubmodule === sub.toLowerCase() || taskSubmodule.includes(sub.toLowerCase())) {
+		if (
+			taskSubmodule === sub.toLowerCase() ||
+			taskSubmodule.includes(sub.toLowerCase())
+		) {
 			return true;
 		}
 		if (
@@ -179,7 +228,10 @@ export function isTaskForModule(task: Task, moduleKey: string): boolean {
 	}
 
 	// Module key in title or submodule
-	if (taskTitle.includes(`[${moduleKey.toLowerCase()}]`) || taskSubmodule.includes(moduleKey.toLowerCase())) {
+	if (
+		taskTitle.includes(`[${moduleKey.toLowerCase()}]`) ||
+		taskSubmodule.includes(moduleKey.toLowerCase())
+	) {
 		return true;
 	}
 
@@ -198,7 +250,9 @@ export function sortDoneTasks(tasks: Task[]): Task[] {
 		if (dateA && dateB && dateA !== dateB) {
 			return dateB.localeCompare(dateA);
 		}
-		return (b.completed_at || b.created_at || "").localeCompare(a.completed_at || a.created_at || "");
+		return (b.completed_at || b.created_at || "").localeCompare(
+			a.completed_at || a.created_at || "",
+		);
 	});
 }
 
@@ -206,7 +260,9 @@ export function sortDoneTasks(tasks: Task[]): Task[] {
  * Generate Obsidian Vault root `_changelog.md`.
  */
 export function generateVaultChangelogContent(tasks: Task[]): string {
-	const rawDone = tasks.filter((t) => t.status === "Done" || t.column === "Done");
+	const rawDone = tasks.filter(
+		(t) => t.status === "Done" || t.column === "Done",
+	);
 	const doneTasks = sortDoneTasks(rawDone);
 
 	const totalCount = doneTasks.length;
@@ -215,7 +271,8 @@ export function generateVaultChangelogContent(tasks: Task[]): string {
 		.filter((d) => d && d.startsWith("20"))
 		.sort();
 	const minDate = validDates[0] || "2025-07-03";
-	const maxDate = validDates[validDates.length - 1] || formatDate(new Date().toISOString());
+	const maxDate =
+		validDates[validDates.length - 1] || formatDate(new Date().toISOString());
 	const nowStr = new Date().toISOString();
 
 	// Group tasks by project
@@ -234,9 +291,12 @@ export function generateVaultChangelogContent(tasks: Task[]): string {
 		.map((t) => {
 			const d = formatDate(t.completed_at || t.created_at);
 			const sub = t.submodule ? `\`[${t.submodule}]\` ` : "";
-			const prio = t.priority === "critical" ? " 🔥" : t.priority === "high" ? " ⚡" : "";
+			const prio =
+				t.priority === "critical" ? " 🔥" : t.priority === "high" ? " ⚡" : "";
 			const summary = extractTaskSummary(t.description, 2);
-			const summaryText = summary ? `\n  > ${summary.replace(/\n/g, "\n  > ")}` : "";
+			const summaryText = summary
+				? `\n  > ${summary.replace(/\n/g, "\n  > ")}`
+				: "";
 			return `- **${sub}${t.title}** (\`${d}\`)${prio}${summaryText}`;
 		})
 		.join("\n");
@@ -251,7 +311,9 @@ export function generateVaultChangelogContent(tasks: Task[]): string {
 			})
 			.join("\n");
 
-		projectSections.push(`## 📦 \`${pName}\` (${pTasks.length} задач)\n\n${items}`);
+		projectSections.push(
+			`## 📦 \`${pName}\` (${pTasks.length} задач)\n\n${items}`,
+		);
 	}
 
 	return `# 🚀 Aegis Platform Changelog (${minDate} — ${maxDate})
@@ -276,9 +338,15 @@ ${projectSections.join("\n\n---\n\n")}
 /**
  * Generate Module `docs/CHANGELOG.md` content.
  */
-export function generateModuleChangelogContent(moduleKey: string, tasks: Task[]): string {
-	const rawModuleTasks = tasks
-		.filter((t) => (t.status === "Done" || t.column === "Done") && isTaskForModule(t, moduleKey));
+export function generateModuleChangelogContent(
+	moduleKey: string,
+	tasks: Task[],
+): string {
+	const rawModuleTasks = tasks.filter(
+		(t) =>
+			(t.status === "Done" || t.column === "Done") &&
+			isTaskForModule(t, moduleKey),
+	);
 	const moduleTasks = sortDoneTasks(rawModuleTasks);
 
 	const totalCount = moduleTasks.length;
@@ -287,29 +355,41 @@ export function generateModuleChangelogContent(moduleKey: string, tasks: Task[])
 		.filter((d) => d && d.startsWith("20"))
 		.sort();
 	const minDate = validDates[0] || "2025-07-03";
-	const maxDate = validDates[validDates.length - 1] || formatDate(new Date().toISOString());
+	const maxDate =
+		validDates[validDates.length - 1] || formatDate(new Date().toISOString());
 	const nowStr = new Date().toISOString();
 
 	// Recent actions (top 15 latest tasks)
 	const recentTasks = moduleTasks.slice(0, 15);
-	const recentBlocks = recentTasks.length > 0
-		? recentTasks.map((t) => {
-			const d = formatDate(t.completed_at || t.created_at);
-			const sub = t.submodule ? `\`[${t.submodule}]\` ` : "";
-			const prioBadge = t.priority === "critical" ? " `[critical]`" : t.priority === "high" ? " `[high]`" : "";
-			const summary = extractTaskSummary(t.description, 3);
-			const summaryMd = summary ? `\n\n${summary}` : "";
-			return `### 🔹 ${sub}${t.title}\n- **Дата:** \`${d}\` | **Приоритет:**${prioBadge || " `[normal]`"}${summaryMd}`;
-		}).join("\n\n")
-		: "_Пока нет завершённых задач в данном модуле._";
+	const recentBlocks =
+		recentTasks.length > 0
+			? recentTasks
+					.map((t) => {
+						const d = formatDate(t.completed_at || t.created_at);
+						const sub = t.submodule ? `\`[${t.submodule}]\` ` : "";
+						const prioBadge =
+							t.priority === "critical"
+								? " `[critical]`"
+								: t.priority === "high"
+									? " `[high]`"
+									: "";
+						const summary = extractTaskSummary(t.description, 3);
+						const summaryMd = summary ? `\n\n${summary}` : "";
+						return `### 🔹 ${sub}${t.title}\n- **Дата:** \`${d}\` | **Приоритет:**${prioBadge || " `[normal]`"}${summaryMd}`;
+					})
+					.join("\n\n")
+			: "_Пока нет завершённых задач в данном модуле._";
 
 	// Chronological task list
-	const historyList = moduleTasks.length > 0
-		? moduleTasks.map((t) => {
-			const d = formatDate(t.completed_at || t.created_at);
-			return `- **${t.title}** (\`${d}\`)`;
-		}).join("\n")
-		: "_История пуста._";
+	const historyList =
+		moduleTasks.length > 0
+			? moduleTasks
+					.map((t) => {
+						const d = formatDate(t.completed_at || t.created_at);
+						return `- **${t.title}** (\`${d}\`)`;
+					})
+					.join("\n")
+			: "_История пуста._";
 
 	return `# 📜 Changelog — ${moduleKey}
 
@@ -368,7 +448,9 @@ export async function syncAllChangelogs(
 		}
 	}
 
-	const totalDone = tasks.filter((t) => t.status === "Done" || t.column === "Done").length;
+	const totalDone = tasks.filter(
+		(t) => t.status === "Done" || t.column === "Done",
+	).length;
 
 	return {
 		vaultChangelogPath,
