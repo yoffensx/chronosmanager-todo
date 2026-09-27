@@ -19,16 +19,16 @@ import http from "node:http";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-	handleHostControlToolCall,
 	type HostToolDefinition,
+	handleHostControlToolCall,
 	hostControlTools,
 } from "@aegis/host-control";
 import {
 	executeProjectInit,
 	projectInitToolDefinition,
+	resolveWorkspaceRoot,
 	type ToolDefinition,
 	type ToolExecutionResult,
-	resolveWorkspaceRoot,
 } from "@aegis/mcp-core";
 import { getRequestListener } from "@hono/node-server";
 import { Hono } from "hono";
