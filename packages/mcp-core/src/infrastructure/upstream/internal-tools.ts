@@ -15,6 +15,10 @@ import {
 	executeAdrCreate,
 } from "../../domain/tools/builtin/adr-generator.js";
 import {
+	changelogToolDefinition,
+	executeChangelog,
+} from "../../domain/tools/builtin/changelog/index.js";
+import {
 	codeSkeletonToolDefinition,
 	executeCodeSkeleton,
 } from "../../domain/tools/builtin/code-skeleton.js";
@@ -23,9 +27,17 @@ import {
 	executeGetContext,
 } from "../../domain/tools/builtin/context-resolver.js";
 import {
+	diffReviewToolDefinition,
+	executeDiffReview,
+} from "../../domain/tools/builtin/diff-review/index.js";
+import {
 	demoDeployToolDefinition,
 	executeDemoDeploy,
 } from "../../domain/tools/builtin/demo-deploy/index.js";
+import {
+	executeMigrationAudit,
+	migrationAuditToolDefinition,
+} from "../../domain/tools/builtin/migration-audit/index.js";
 import {
 	executeProjectInit,
 	projectInitToolDefinition,
@@ -34,6 +46,10 @@ import {
 	executePromptEnhance,
 	promptEnhanceToolDefinition,
 } from "../../domain/tools/builtin/prompt-enhancer.js";
+import {
+	executeRepoMap,
+	repoMapToolDefinition,
+} from "../../domain/tools/builtin/repo-map/index.js";
 import {
 	executeSyncRulesTool,
 	syncRulesToolDefinition,
@@ -68,6 +84,10 @@ const INTERNAL_TOOLS: readonly ToolDefinition[] = [
 	syncRulesToolDefinition,
 	projectInitToolDefinition,
 	demoDeployToolDefinition,
+	repoMapToolDefinition,
+	changelogToolDefinition,
+	diffReviewToolDefinition,
+	migrationAuditToolDefinition,
 ];
 
 export type CustomToolHandler = (
@@ -155,6 +175,14 @@ export class InternalToolRegistry {
 				result = executeProjectInit(args);
 			} else if (tool.originalName === "demo_deploy") {
 				result = await executeDemoDeploy(args);
+			} else if (tool.originalName === "repo_map") {
+				result = executeRepoMap(args);
+			} else if (tool.originalName === "changelog") {
+				result = executeChangelog(args);
+			} else if (tool.originalName === "diff_review") {
+				result = await executeDiffReview(args);
+			} else if (tool.originalName === "migration_audit") {
+				result = executeMigrationAudit(args);
 			} else {
 				throw new Error(`Unknown internal tool: ${tool.originalName}`);
 			}
