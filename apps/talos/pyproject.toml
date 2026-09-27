@@ -1,0 +1,35 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "talos-supervisor"
+version = "0.1.0"
+description = "Deterministic Task Orchestration, Zero-Trust Quality Gates & Windowed Context Projector for AI Agents"
+requires-python = ">=3.10"
+license = "MIT"
+authors = [
+    { name = "Aegis Core Architecture", email = "core@aegis.internal" },
+]
+dependencies = [
+    "pyyaml>=6.0",
+    "pydantic>=2.0.0",
+    "mcp>=1.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "ruff>=0.3.0",
+    "mypy>=1.9.0",
+]
+
+[project.scripts]
+talos = "talos.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/talos"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
