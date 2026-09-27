@@ -32,3 +32,6 @@ dist-electron/
 /chronosmanager-todo/
 /hephaestus-tools/
 /talos-orchestrator/
+
+# ── Локальные артефакты инструментов ──
+.zcode/
