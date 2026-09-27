@@ -1,14 +1,19 @@
 # 📜 Changelog — hephaestus-tools
 
 > **Модуль / Подсистема:** `hephaestus-tools`  
-> **Всего завершено задач:** 53  
+> **Всего завершено задач:** 54  
 > **Период:** с 2026-09-06 по 2026-09-27  
-> **Последнее обновление:** `2026-09-27T16:19:14.100Z`  
+> **Последнее обновление:** `2026-09-27T17:08:39.672Z`  
 > **Источник:** Obsidian Task Tracker (`obsidian-todo-mcp`)
 
 ---
 
 ## ⚡ Недавние действия (Recent Actions)
+
+### 🔹 `[hephaestus]` [hephaestus] Plan Keeper — скоуп-изоляция активной задачи по workspace сессии
+- **Дата:** `2026-09-27` | **Приоритет:** `[high]`
+
+Plan Keeper: скоуп-изоляция активной задачи по workspace сессии. Причина инцидента 2026-09-27: cwd корня aegis-platform не матчится ни одним фрагментом PROJECT_ROUTES (ключа «aegis-platform» не было), project=None → load_active_task фолбэкался на ВСЕ проекты vault → sticky-баннер сессии в aegis возглавляла карточка [metis-notes-keeper] (репозиторий вне workspace). Реализована изоляция: (1) core/plan_detector.py — чистая filter_in_scope(candidates, scope); (2) adapters/common/vault.py — resolve_workspace_scope_root(cwd) (внешний предок cwd с маркерами workspace: AGENTS.md+docs/adr | .DATA-AEGIS | ADR-0001; репо внутри зонтика → скоуп всего зонтика, standalone-репо → сам на себя, без маркеров → сам cwd — изоляция по умолчанию) + in_scope_projects(scope_root, routes) (имя корня + репо-каталоги + цели маршрутизации); (3) load_active_task(..., scope=None) — fallback ограничен скоупом; (4) plan_keeper_cli.run_hook вычисляет scope из payload.cwd и передаёт во все ветки клиентов (zcode/claude/codex/antigravity/kimi/plain); утилитный режим (--format) без скоупа — прежнее поведение. Эффект: сессия в D:/git/aegis-platform видит только задачи проектов зонтика (metis отфильтрован), сессия в metis-notes-keeper — только metis; при отсутствии In Progress-задач в скоупе баннер пустой (sticky-давление отсутствует). Установленный shim (runner.path → файл в репо) подхватывает правки без переустановки. Тесты: 43/43 OK (было 30, добавлено 6 скоуп-тестов: чистый фильтр, внешний предок зонтик/standalone, состав скоупа, fallback в скоупе, E2E хука на двух workspace, изоляция вне workspace); фикстура make_fake_vault размечена маркерами workspace + каталогом DemoProject, zcode/antigravity E2E получают явный cwd в stdin. E2E-смоук на реальном vault: cwd=aegis → баннер aegis-карточки, метис отсутствует; cwd=metis → баннер metis-карточки, aegis отсутствует. Гейт: ruff чисто. Коммит 6c408af [task: 466f8bc2].
 
 ### 🔹 `[llm-gateway]` [llm-gateway] zcode-rotator декомпозиция god-файла switcher client-switcher.ts (CX 154)
 - **Дата:** `2026-09-27` | **Приоритет:** `[high]`
@@ -104,17 +109,11 @@ Plan Keeper v1 работает только в OpenCode (плагин), Antigra
 1. Внешний конфиг D:/STORAGEKIR/Projects/_config.json: динамическое добавление алиасов и параметров дедупликации/git без пересборки TypeScript.
 2. Smart Deduplication: функция calculateSimilarity (Jaccard + Dice) в create_task с порогом 0.75; предотвращает дублирование открытых задач (с возможностью обойти через force: true).
 
-### 🔹 `[ops]` [ops] Улучшение obsidian-todo-mcp: роутинг проектов, алиасы сабмодулей и устранение чеклист-спама
-- **Дата:** `2026-09-24` | **Приоритет:** `[high]`
-
-1. Внедрен чистый доменный резолвер project-resolver.ts: устранена тихая деградация к первому проекту, добавлена поддержка алиасов всех сабмодулей Aegis (hermes, android-farm, totalen, surface-recon и др.) с автоматическим добавлением стандартизированных префиксов в заголовок.
-2. Реализовано автоопределение проекта по пути CWD (сканирование сегментов от наиболее глубоких к корню), предотвращающее ошибочное отнесение к umbrella-корню aegis-platform.
-3. Добавлен выброс информативной ошибки со списком доступных проектов в Vault при невозможности определить проект.
-
 ---
 
-## 📋 Полная хронология задач (53)
+## 📋 Полная хронология задач (54)
 
+- **[hephaestus] Plan Keeper — скоуп-изоляция активной задачи по workspace сессии** (`2026-09-27`)
 - **[llm-gateway] zcode-rotator декомпозиция god-файла switcher client-switcher.ts (CX 154)** (`2026-09-27`)
 - **[llm-gateway] P3 llm-gateway — дедуп запросов, usage-отчёты, TPM pre-check** (`2026-09-26`)
 - **[llm-gateway] Динамические пулы и группы моделей (Model Groups & Provider Pools)** (`2026-09-26`)
