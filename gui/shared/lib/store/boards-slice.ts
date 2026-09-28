@@ -1,7 +1,7 @@
 import { BOARD_COLORS, isActiveTask } from "@/shared/lib/types"
 import type { Board, Column } from "@/shared/lib/types"
 import { uid } from "@/shared/lib/utils"
-import { getDefaultColumnNames } from "@/shared/lib/i18n"
+import { getDefaultColumns } from "@/shared/lib/i18n"
 import type { PersistFn } from "./persist"
 import type { Slice, StoreGet, StoreSet } from "./types"
 
@@ -34,11 +34,12 @@ export function createBoardsSlice(
         position,
         createdAt: new Date().toISOString(),
       }
-      const cols: Column[] = getDefaultColumnNames().map((n, i) => ({
+      const cols: Column[] = getDefaultColumns().map(({ name, kind }, i) => ({
         id: uid(),
         boardId: id,
-        name: n,
+        name,
         position: i,
+        kind,
       }))
       set((prev) => ({
         boards: [...prev.boards, board],

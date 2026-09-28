@@ -38,6 +38,7 @@ interface ColumnRow {
   name: string
   position: number
   wip_limit?: number | null
+  kind?: string | null
 }
 interface TaskRow {
   id: string
@@ -301,6 +302,7 @@ export abstract class BaseSqlStorage implements Storage {
         name: c.name,
         position: c.position,
         wipLimit: c.wip_limit !== undefined ? c.wip_limit : null,
+        kind: (c.kind ?? null) as Column["kind"],
       })),
       tasks: taskRows.map((t) => ({
         id: t.id,
@@ -391,16 +393,16 @@ export abstract class BaseSqlStorage implements Storage {
   // columns
   async createColumn(column: Column): Promise<void> {
     await this.t.execute(
-      "INSERT INTO columns (id, board_id, name, position, wip_limit) VALUES ($1,$2,$3,$4,$5)",
-      [column.id, column.boardId, column.name, column.position, column.wipLimit ?? null],
+      "INSERT INTO columns (id, board_id, name, position, wip_limit, kind) VALUES ($1,$2,$3,$4,$5,$6)",
+      [column.id, column.boardId, column.name, column.position, column.wipLimit ?? null, column.kind ?? null],
     )
   }
   async createColumns(columns: Column[]): Promise<void> {
     await this.tx(async () => {
       for (const column of columns) {
         await this.t.execute(
-          "INSERT INTO columns (id, board_id, name, position, wip_limit) VALUES ($1,$2,$3,$4,$5)",
-          [column.id, column.boardId, column.name, column.position, column.wipLimit ?? null],
+          "INSERT INTO columns (id, board_id, name, position, wip_limit, kind) VALUES ($1,$2,$3,$4,$5,$6)",
+          [column.id, column.boardId, column.name, column.position, column.wipLimit ?? null, column.kind ?? null],
         )
       }
     })
@@ -694,8 +696,8 @@ export abstract class BaseSqlStorage implements Storage {
       }
       for (const c of snapshot.columns) {
         await this.t.execute(
-          "INSERT INTO columns (id, board_id, name, position) VALUES ($1,$2,$3,$4)",
-          [c.id, c.boardId, c.name, c.position],
+          "INSERT INTO columns (id, board_id, name, position, wip_limit, kind) VALUES ($1,$2,$3,$4,$5,$6)",
+          [c.id, c.boardId, c.name, c.position, c.wipLimit ?? null, c.kind ?? null],
         )
       }
       for (const l of snapshot.labels) {

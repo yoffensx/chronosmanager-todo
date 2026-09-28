@@ -1,5 +1,8 @@
 export type Priority = "low" | "medium" | "high"
 
+/** Семантическая роль колонки (ADR-0006); null — custom-колонка пользователя. */
+export type ColumnKind = "todo" | "in_progress" | "blocked" | "done"
+
 export interface Board {
   id: string
   name: string
@@ -14,6 +17,7 @@ export interface Column {
   name: string
   position: number
   wipLimit?: number | null
+  kind?: ColumnKind | null
 }
 
 export interface Label {

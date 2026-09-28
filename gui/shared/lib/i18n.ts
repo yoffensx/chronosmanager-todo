@@ -1,6 +1,6 @@
 import { ru, enUS, es, de, fr, pl, type Locale } from "date-fns/locale"
 import { useSettings, getStoredLocale, type LocaleKey } from "@/shared/lib/theme"
-import type { Priority, Recurrence } from "@/shared/lib/types"
+import type { Priority, Recurrence, ColumnKind } from "@/shared/lib/types"
 
 /**
  * Словарь переводов UI в формате «ключ → перевод по локалям».
@@ -338,6 +338,7 @@ const DICT = {
   colTodo: { ru: "К выполнению", en: "To Do", es: "Por hacer", de: "Zu erledigen", fr: "À faire", pl: "Do zrobienia" },
   colDoing: { ru: "В работе", en: "Doing", es: "En curso", de: "In Arbeit", fr: "En cours", pl: "W trakcie" },
   colDone: { ru: "Готово", en: "Done", es: "Hecho", de: "Erledigt", fr: "Terminé", pl: "Zrobione" },
+  colBlocked: { ru: "Заблокировано", en: "Blocked", es: "Bloqueado", de: "Blockiert", fr: "Bloqué", pl: "Zablokowane" },
 
   // --- Резервное копирование ---
   exportBackup: { ru: "Экспорт", en: "Export", es: "Exportar", de: "Export", fr: "Exporter", pl: "Eksport" },
@@ -492,11 +493,19 @@ export function translate(key: TranslationKey, locale: LocaleKey): string {
 }
 
 /**
- * Названия колонок для новой канбан-доски в текущей (сохранённой) локали.
- * Используется в сторе при создании доски — не хук, работает вне React.
+ * Дефолтные колонки новой канбан-доски в текущей (сохранённой) локали: имя
+ * локализуется, семантика закреплена в kind (ADR-0006). Используется в сторе
+ * при создании доски — не хук, работает вне React.
  */
-export function getDefaultColumnNames(locale: LocaleKey = getStoredLocale()): [string, string, string] {
-  return [translate("colTodo", locale), translate("colDoing", locale), translate("colDone", locale)]
+export function getDefaultColumns(
+  locale: LocaleKey = getStoredLocale(),
+): { name: string; kind: ColumnKind }[] {
+  return [
+    { name: translate("colTodo", locale), kind: "todo" },
+    { name: translate("colDoing", locale), kind: "in_progress" },
+    { name: translate("colBlocked", locale), kind: "blocked" },
+    { name: translate("colDone", locale), kind: "done" },
+  ]
 }
 
 export function useI18n() {

@@ -1,7 +1,7 @@
 import type { StorageSnapshot } from "./types"
 import type { Board, Column, Label, Task } from "@/shared/lib/types"
 import { uid } from "@/shared/lib/utils"
-import { translate, getDefaultColumnNames } from "@/shared/lib/i18n"
+import { translate, getDefaultColumns } from "@/shared/lib/i18n"
 import { getStoredLocale } from "@/shared/lib/theme"
 
 /** Build a demo dataset used on first launch, localized to the current locale. */
@@ -24,10 +24,11 @@ export function buildSeed(): StorageSnapshot {
     createdAt: now.toISOString(),
   }
 
-  const [todoName, doingName, doneName] = getDefaultColumnNames(locale)
-  const todo: Column = { id: uid(), boardId, name: todoName, position: 0 }
-  const doing: Column = { id: uid(), boardId, name: doingName, position: 1 }
-  const done: Column = { id: uid(), boardId, name: doneName, position: 2 }
+  const [todoDef, doingDef, blockedDef, doneDef] = getDefaultColumns(locale)
+  const todo: Column = { id: uid(), boardId, name: todoDef.name, kind: todoDef.kind, position: 0 }
+  const doing: Column = { id: uid(), boardId, name: doingDef.name, kind: doingDef.kind, position: 1 }
+  const blocked: Column = { id: uid(), boardId, name: blockedDef.name, kind: blockedDef.kind, position: 2 }
+  const done: Column = { id: uid(), boardId, name: doneDef.name, kind: doneDef.kind, position: 3 }
 
   const labels: Label[] = [
     { id: uid(), name: translate("seedLabelDesign", locale), color: "#a78bfa" },
@@ -103,7 +104,7 @@ export function buildSeed(): StorageSnapshot {
 
   return {
     boards: [board],
-    columns: [todo, doing, done],
+    columns: [todo, doing, blocked, done],
     tasks,
     labels,
     calendars: [],
