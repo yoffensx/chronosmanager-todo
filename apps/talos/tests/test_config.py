@@ -9,7 +9,7 @@ from talos.core.config import TalosPipelineConfig
 
 class TestTalosConfig(unittest.TestCase):
     def test_load_default_config(self):
-        config_path = Path(__file__).resolve().parents[1] / "talos.yaml"
+        config_path = Path(__file__).resolve().parents[3] / "talos.yaml"
         self.assertTrue(config_path.exists(), "talos.yaml должен существовать")
 
         config = TalosPipelineConfig.load_from_file(config_path)

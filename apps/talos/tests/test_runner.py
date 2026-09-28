@@ -10,7 +10,7 @@ from talos.cli import TalosApp
 
 class TestTalosRunner(unittest.TestCase):
     def test_runner_initialization(self):
-        config_path = Path(__file__).resolve().parents[1] / "talos.yaml"
+        config_path = Path(__file__).resolve().parents[3] / "talos.yaml"
         with tempfile.TemporaryDirectory() as tmpdir:
             state_file = Path(tmpdir) / "state.json"
             app = TalosApp(config_path=str(config_path), state_path=str(state_file))
