@@ -1,9 +1,10 @@
 import { useEffect, type ReactNode } from "react"
 import { create } from "zustand"
-import { getStorage, type Storage, isElectron, isTauri } from "@/shared/storage"
+import { getStorage, type Storage, type StorageSnapshot, isElectron, isTauri } from "@/shared/storage"
 import { reportError } from "@/shared/lib/errors"
 import { translate } from "@/shared/lib/i18n"
 import { getStoredLocale } from "@/shared/lib/theme"
+import { isActiveTask } from "@/shared/lib/types"
 import { createBoardsSlice } from "./store/boards-slice"
 import { createCalendarsSlice } from "./store/calendars-slice"
 import { makePersist } from "./store/persist"
@@ -12,6 +13,12 @@ import { createTemplatesSlice } from "./store/templates-slice"
 import type { PrivateStoreState } from "./store/types"
 
 export type { StoreContextValue, StoreState } from "./store/types"
+
+// activeTasks — производное состояния: пересчитывается из tasks при каждом
+// применении снапшота (единообразно для load, fallback, polling и realtime).
+export function snapshotToState(snapshot: StorageSnapshot) {
+  return { ...snapshot, activeTasks: snapshot.tasks.filter(isActiveTask) }
+}
 
 export const useStore = create<PrivateStoreState>((set, get) => {
   // Fire-and-forget persistence helper: on failure it reverts state and alerts.
@@ -40,121 +47,37 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let mounted = true
     let unsubscribe: (() => void) | undefined
-    let realtimeChannel: any = null
-    let pollInterval: any = null
+    let pollInterval: ReturnType<typeof setInterval> | null = null
 
-    const setupRealtime = (s: Storage) => {
+    // Realtime-события Supabase обрабатывает хук useSupabaseRealtime (App.tsx,
+    // 500ms дебаунс). Раньше здесь жил второй канал на те же пять таблиц —
+    // каждое удалённое изменение дважды перечитывало хранилище. Оставлен только
+    // редкий polling: страховка на пропущенные события при разрыве соединения.
+    const setupPolling = (s: Storage) => {
       if (pollInterval) {
         clearInterval(pollInterval)
         pollInterval = null
       }
-      import("@/features/auth/lib/supabase").then(({ supabase, supabaseConfigured }) => {
-        if (!supabaseConfigured || !mounted) return
-        if (s.constructor.name !== "SupabaseSyncStorage" && s.type !== "supabase") return
+      if (s.type !== "supabase") return
 
-        if (realtimeChannel) {
-          console.info("[Realtime] Removing existing subscription...")
-          supabase.removeChannel(realtimeChannel)
-          realtimeChannel = null
-        }
-
-        console.info("[Realtime] Subscribing to Supabase table changes...")
-        realtimeChannel = supabase
-          .channel("supabase-realtime-sync")
-          .on(
-            "postgres_changes",
-            { event: "*", schema: "public", table: "tasks" },
-            async (payload) => {
-              console.log("[Realtime] Tasks change detected:", payload)
-              try {
-                const snapshot = await s.load()
-                if (!mounted) return
-                useStore.setState({
-                  ...snapshot,
-                  activeTasks: snapshot.tasks.filter((t) => !t.archivedAt && !t.deletedAt),
-                })
-              } catch (e) {
-                console.error("[Realtime] Failed to reload tasks on change:", e)
-              }
-            }
-          )
-          .on(
-            "postgres_changes",
-            { event: "*", schema: "public", table: "boards" },
-            async () => {
-              try {
-                const snapshot = await s.load()
-                if (!mounted) return
-                useStore.setState({ ...snapshot })
-              } catch (e) {
-                console.error("[Realtime] Failed to reload boards on change:", e)
-              }
-            }
-          )
-          .on(
-            "postgres_changes",
-            { event: "*", schema: "public", table: "columns" },
-            async () => {
-              try {
-                const snapshot = await s.load()
-                if (!mounted) return
-                useStore.setState({ ...snapshot })
-              } catch (e) {
-                console.error("[Realtime] Failed to reload columns on change:", e)
-              }
-            }
-          )
-          .on(
-            "postgres_changes",
-            { event: "*", schema: "public", table: "labels" },
-            async () => {
-              try {
-                const snapshot = await s.load()
-                if (!mounted) return
-                useStore.setState({ ...snapshot })
-              } catch (e) {
-                console.error("[Realtime] Failed to reload labels on change:", e)
-              }
-            }
-          )
-          .on(
-            "postgres_changes",
-            { event: "*", schema: "public", table: "subtasks" },
-            async () => {
-              try {
-                const snapshot = await s.load()
-                if (!mounted) return
-                useStore.setState({ ...snapshot })
-              } catch (e) {
-                console.error("[Realtime] Failed to reload subtasks on change:", e)
-              }
-            }
-          )
-          .subscribe()
-
-        pollInterval = setInterval(async () => {
-          try {
-            const snapshot = await s.load()
-            if (!mounted) return
-            const currentState = useStore.getState()
-
-            const tasksChanged = JSON.stringify(snapshot.tasks) !== JSON.stringify(currentState.tasks)
-            const boardsChanged = JSON.stringify(snapshot.boards) !== JSON.stringify(currentState.boards)
-            const columnsChanged = JSON.stringify(snapshot.columns) !== JSON.stringify(currentState.columns)
-            const labelsChanged = JSON.stringify(snapshot.labels) !== JSON.stringify(currentState.labels)
-
-            if (tasksChanged || boardsChanged || columnsChanged || labelsChanged) {
-              console.log("[Polling] Changes detected, updating store state")
-              useStore.setState({
-                ...snapshot,
-                activeTasks: snapshot.tasks.filter((t) => !t.archivedAt && !t.deletedAt),
-              })
-            }
-          } catch (e) {
-            console.error("[Polling] Failed to reload Supabase data:", e)
+      pollInterval = setInterval(async () => {
+        try {
+          const snapshot = await s.load()
+          if (!mounted) return
+          const current = useStore.getState()
+          const changed =
+            JSON.stringify(snapshot.tasks) !== JSON.stringify(current.tasks) ||
+            JSON.stringify(snapshot.boards) !== JSON.stringify(current.boards) ||
+            JSON.stringify(snapshot.columns) !== JSON.stringify(current.columns) ||
+            JSON.stringify(snapshot.labels) !== JSON.stringify(current.labels)
+          if (changed) {
+            console.debug("[Polling] Changes detected, updating store state")
+            useStore.setState(snapshotToState(snapshot))
           }
-        }, 3000)
-      })
+        } catch (e) {
+          console.error("[Polling] Failed to reload Supabase data:", e)
+        }
+      }, 30000)
     }
 
     const loadStorage = (forceReset = false) => {
@@ -165,10 +88,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           useStore.setState({
             storage: s,
             ready: true,
-            ...snapshot,
-            activeTasks: snapshot.tasks.filter((t) => !t.archivedAt && !t.deletedAt),
+            ...snapshotToState(snapshot),
           })
-          setupRealtime(s)
+          setupPolling(s)
         })
         .catch(async (err) => {
           if (!mounted) return
@@ -195,8 +117,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             useStore.setState({
               storage: fallbackStore,
               ready: true,
-              ...snapshot,
-              activeTasks: snapshot.tasks.filter((t) => !t.archivedAt && !t.deletedAt),
+              ...snapshotToState(snapshot),
             })
           } catch (fallbackErr) {
             console.error("Critical: Fallback storage failed as well", fallbackErr)
@@ -225,7 +146,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           if (!mounted) return
           const currentId = session?.user?.id ?? null
           if (currentId !== lastUserId) {
-            console.log(`[Store] Auth state changed (${event}): ${lastUserId} -> ${currentId}. Reloading storage.`)
+            console.debug(`[Store] Auth state changed (${event}): ${lastUserId} -> ${currentId}. Reloading storage.`)
             lastUserId = currentId
             useStore.setState({ ready: false })
             loadStorage(true)
@@ -238,11 +159,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => {
       mounted = false
       unsubscribe?.()
-      if (realtimeChannel) {
-        import("@/features/auth/lib/supabase").then(({ supabase }) => {
-          supabase.removeChannel(realtimeChannel)
-        })
-      }
       if (pollInterval) clearInterval(pollInterval)
     }
   }, [])

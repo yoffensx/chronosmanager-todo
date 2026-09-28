@@ -21,6 +21,39 @@ function copyDatabaseMigrations(): Plugin {
   }
 }
 
+// Прод-CSP для десктоп-сборок (Electron грузит file://, Tauri — свой протокол;
+// dev-сервер не трогаем: vite-пreamble/HMR требуют inline-скриптов). Значение
+// синхронно app.security.csp в src-tauri/tauri.conf.json — меняй оба места.
+const DESKTOP_CSP = [
+  "default-src 'self'",
+  "script-src 'self' https://accounts.google.com",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' data: https://fonts.gstatic.com",
+  "img-src 'self' data: blob:",
+  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.googleapis.com https://accounts.google.com",
+  "frame-src https://accounts.google.com",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+].join("; ")
+
+// Injects the CSP meta tag only into the built dist/index.html.
+function cspMeta(): Plugin {
+  return {
+    name: "chronos-csp-meta",
+    apply: "build",
+    transformIndexHtml() {
+      return [
+        {
+          tag: "meta",
+          attrs: { "http-equiv": "Content-Security-Policy", content: DESKTOP_CSP },
+          injectTo: "head-prepend",
+        },
+      ]
+    },
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig({
   // Shared app assets: only web-facing files (favicon/window icons) go into dist;
@@ -28,6 +61,7 @@ export default defineConfig({
   publicDir: "assets/public",
   plugins: [
     copyDatabaseMigrations(),
+    cspMeta(),
     react(),
     tailwindcss(),
     electron([

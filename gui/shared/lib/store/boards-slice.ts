@@ -1,4 +1,4 @@
-import { BOARD_COLORS } from "@/shared/lib/types"
+import { BOARD_COLORS, isActiveTask } from "@/shared/lib/types"
 import type { Board, Column } from "@/shared/lib/types"
 import { uid } from "@/shared/lib/utils"
 import { getDefaultColumnNames } from "@/shared/lib/i18n"
@@ -70,7 +70,7 @@ export function createBoardsSlice(
           boards: prev.boards.filter((b) => b.id !== id),
           columns: prev.columns.filter((c) => c.boardId !== id),
           tasks,
-          activeTasks: tasks.filter((t) => !t.archivedAt && !t.deletedAt),
+          activeTasks: tasks.filter(isActiveTask),
         }
       })
       const s = get().storage!
@@ -106,7 +106,7 @@ export function createBoardsSlice(
         return {
           columns: prev.columns.filter((c) => c.id !== id),
           tasks,
-          activeTasks: tasks.filter((t) => !t.archivedAt && !t.deletedAt),
+          activeTasks: tasks.filter(isActiveTask),
         }
       })
       const s = get().storage!

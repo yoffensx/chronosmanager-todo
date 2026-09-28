@@ -1,4 +1,5 @@
 import type { Label, Subtask, Task } from "@/shared/lib/types"
+import { isActiveTask } from "@/shared/lib/types"
 import { uid } from "@/shared/lib/utils"
 import { translate } from "@/shared/lib/i18n"
 import { getStoredLocale } from "@/shared/lib/theme"
@@ -53,7 +54,7 @@ export function createTasksSlice(
         const tasks = [...prev.tasks, task]
         return {
           tasks,
-          activeTasks: tasks.filter((t) => !t.archivedAt && !t.deletedAt),
+          activeTasks: tasks.filter(isActiveTask),
         }
       })
     },
@@ -65,7 +66,7 @@ export function createTasksSlice(
         const tasks = prev.tasks.map((t) => (t.id === id ? { ...t, focusSeconds } : t))
         return {
           tasks,
-          activeTasks: tasks.filter((t) => !t.archivedAt && !t.deletedAt),
+          activeTasks: tasks.filter(isActiveTask),
         }
       })
       const s = get().storage!
@@ -76,7 +77,7 @@ export function createTasksSlice(
         const tasks = prev.tasks.map((t) => (t.id === id ? { ...t, ...patch } : t))
         return {
           tasks,
-          activeTasks: tasks.filter((t) => !t.archivedAt && !t.deletedAt),
+          activeTasks: tasks.filter(isActiveTask),
         }
       })
       const s = get().storage!
@@ -97,7 +98,7 @@ export function createTasksSlice(
         const tasks = prev.tasks.map((t) => (t.id === id ? { ...t, completedAt } : t))
         return {
           tasks,
-          activeTasks: tasks.filter((t) => !t.archivedAt && !t.deletedAt),
+          activeTasks: tasks.filter(isActiveTask),
         }
       })
       const s = get().storage!
@@ -140,7 +141,7 @@ export function createTasksSlice(
                   const tasks = [...prev.tasks, created]
                   return {
                     tasks,
-                    activeTasks: tasks.filter((t) => !t.archivedAt && !t.deletedAt),
+                    activeTasks: tasks.filter(isActiveTask),
                   }
                 })
               }),
@@ -154,7 +155,7 @@ export function createTasksSlice(
         const tasks = prev.tasks.map((t) => (t.id === id ? { ...t, deletedAt } : t))
         return {
           tasks,
-          activeTasks: tasks.filter((t) => !t.archivedAt && !t.deletedAt),
+          activeTasks: tasks.filter(isActiveTask),
         }
       })
       const s = get().storage!
@@ -166,7 +167,7 @@ export function createTasksSlice(
         const tasks = prev.tasks.map((t) => (t.id === id ? { ...t, archivedAt } : t))
         return {
           tasks,
-          activeTasks: tasks.filter((t) => !t.archivedAt && !t.deletedAt),
+          activeTasks: tasks.filter(isActiveTask),
         }
       })
       const s = get().storage!
@@ -179,7 +180,7 @@ export function createTasksSlice(
         )
         return {
           tasks,
-          activeTasks: tasks.filter((t) => !t.archivedAt && !t.deletedAt),
+          activeTasks: tasks.filter(isActiveTask),
         }
       })
       const s = get().storage!
@@ -190,7 +191,7 @@ export function createTasksSlice(
         const tasks = prev.tasks.filter((t) => t.id !== id)
         return {
           tasks,
-          activeTasks: tasks.filter((t) => !t.archivedAt && !t.deletedAt),
+          activeTasks: tasks.filter(isActiveTask),
         }
       })
       const s = get().storage!
@@ -220,7 +221,7 @@ export function createTasksSlice(
         // Enforce WIP limit check
         const destColumn = currentColumns.find((c) => c.id === movedTask!.columnId)
         if (destColumn && destColumn.wipLimit != null) {
-          const count = currentTasks.filter(ct => ct.columnId === destColumn.id && ct.id !== movedTask!.id && !ct.archivedAt && !ct.deletedAt).length
+          const count = currentTasks.filter(ct => ct.columnId === destColumn.id && ct.id !== movedTask!.id && isActiveTask(ct)).length
           if (count >= destColumn.wipLimit) {
             reportError(translate("wipLimitBlockedMsg", getStoredLocale()))
             return
@@ -233,7 +234,7 @@ export function createTasksSlice(
         const tasks = prev.tasks.map((t) => byId.get(t.id) ?? t)
         return {
           tasks,
-          activeTasks: tasks.filter((t) => !t.archivedAt && !t.deletedAt),
+          activeTasks: tasks.filter(isActiveTask),
         }
       })
       const s = get().storage!
@@ -245,7 +246,7 @@ export function createTasksSlice(
         const tasks = prev.tasks.map((t) => byId.get(t.id) ?? t)
         return {
           tasks,
-          activeTasks: tasks.filter((t) => !t.archivedAt && !t.deletedAt),
+          activeTasks: tasks.filter(isActiveTask),
         }
       })
     },
@@ -267,7 +268,7 @@ export function createTasksSlice(
         return {
           labels: prev.labels.filter((l) => l.id !== id),
           tasks,
-          activeTasks: tasks.filter((t) => !t.archivedAt && !t.deletedAt),
+          activeTasks: tasks.filter(isActiveTask),
         }
       })
       const s = get().storage!
@@ -280,7 +281,7 @@ export function createTasksSlice(
         )
         return {
           tasks,
-          activeTasks: tasks.filter((t) => !t.archivedAt && !t.deletedAt),
+          activeTasks: tasks.filter(isActiveTask),
         }
       })
       const s = get().storage!
@@ -305,7 +306,7 @@ export function createTasksSlice(
         )
         return {
           tasks,
-          activeTasks: tasks.filter((t) => !t.archivedAt && !t.deletedAt),
+          activeTasks: tasks.filter(isActiveTask),
         }
       })
       const s = get().storage!
@@ -321,7 +322,7 @@ export function createTasksSlice(
         }))
         return {
           tasks,
-          activeTasks: tasks.filter((t) => !t.archivedAt && !t.deletedAt),
+          activeTasks: tasks.filter(isActiveTask),
         }
       })
       const s = get().storage!
@@ -337,7 +338,7 @@ export function createTasksSlice(
         }))
         return {
           tasks,
-          activeTasks: tasks.filter((t) => !t.archivedAt && !t.deletedAt),
+          activeTasks: tasks.filter(isActiveTask),
         }
       })
       const s = get().storage!
@@ -353,7 +354,7 @@ export function createTasksSlice(
         }))
         return {
           tasks,
-          activeTasks: tasks.filter((t) => !t.archivedAt && !t.deletedAt),
+          activeTasks: tasks.filter(isActiveTask),
         }
       })
       const s = get().storage!
@@ -377,7 +378,7 @@ export function createTasksSlice(
         )
         return {
           tasks,
-          activeTasks: tasks.filter((t) => !t.archivedAt && !t.deletedAt),
+          activeTasks: tasks.filter(isActiveTask),
         }
       })
       const s = get().storage!
@@ -412,7 +413,7 @@ export function createTasksSlice(
         ]
         return {
           tasks,
-          activeTasks: tasks.filter((t) => !t.archivedAt && !t.deletedAt),
+          activeTasks: tasks.filter(isActiveTask),
         }
       })
       persist(() => s.deleteSubtask(subtaskId))
@@ -425,7 +426,7 @@ export function createTasksSlice(
         }))
         return {
           tasks,
-          activeTasks: tasks.filter((t) => !t.archivedAt && !t.deletedAt),
+          activeTasks: tasks.filter(isActiveTask),
         }
       })
       const s = get().storage!

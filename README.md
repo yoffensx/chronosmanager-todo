@@ -40,7 +40,26 @@ pnpm tauri build
 
 `gui/shared/storage/` содержит общий интерфейс `Storage` и реализации:
 
-- `tauri-sql.ts` — нативный SQLite (используется в собранном приложении)
-- `web-fallback.ts` — localStorage (используется в браузере/превью)
+- `tauri-sql.ts` — нативный SQLite через tauri-plugin-sql (собранное Tauri-приложение)
+- `electron-sql.ts` — нативный SQLite через IPC main-процесса (собранное Electron-приложение)
+- `supabase-sync.ts` — облачная синхронизация Supabase (активна при авторизации)
+- `cloudflare-d1-sync.ts` — вариант с Cloudflare D1 через Edge Function (`VITE_USE_CLOUDFLARE_D1=true`)
+- `web-fallback.ts` — localStorage (браузер/превью)
 
-Выбор реализации происходит автоматически в `gui/shared/storage/index.ts` по наличию Tauri API.
+Выбор реализации происходит автоматически в `gui/shared/storage/index.ts`:
+окружение → сессия Supabase → локальный десктоп-рантайм → localStorage.
+
+## Безопасность
+
+- **Прод-CSP** задан в двух синхронных местах: `app.security.csp` в `src-tauri/tauri.conf.json`
+  и мета-тег, который vite-плагин `cspMeta` (`vite.config.ts`) кладёт в `dist/index.html` на
+  билде. Разрешённые внешние origin: Google Identity Services (`accounts.google.com`),
+  Calendar API (`*.googleapis.com`), шрифты (`fonts.googleapis.com` / `fonts.gstatic.com`),
+  Supabase (`*.supabase.co`, включая realtime-wss). Меняйте оба места одновременно.
+- **Electron IPC**: raw-SQL каналы (`db-select`/`db-execute`) — рабочий транспорт
+  `electron-sql.ts`; каждый вызов проверяет origin фрейма (`assertRenderer`). Типизированный
+  канал `chronos-op` покрывает подмножество операций. Закрыть raw-SQL досрочно (например,
+  для аудита) можно переменной окружения main-процесса `CHRONOS_DENY_RAW_SQL=1` — локальный
+  режим GUI перестанет читать и писать данные.
+- Google OAuth access-токен хранится в localStorage (`kanban-todo:google-token`) — известный
+  компромисс: при XSS токен календаря доступен скрипту.

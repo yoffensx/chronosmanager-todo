@@ -68,6 +68,11 @@ export interface Task {
   dependencyIds?: string[]
 }
 
+/** Задача в активной работе: не архивирована и не удалена (мягкое удаление). */
+export function isActiveTask(t: Pick<Task, "archivedAt" | "deletedAt">): boolean {
+  return !t.archivedAt && !t.deletedAt
+}
+
 /** Snapshot of a task saved as a reusable template. */
 export interface TaskTemplatePayload {
   title: string

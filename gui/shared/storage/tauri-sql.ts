@@ -79,6 +79,13 @@ function parseJSON(raw: string | null | undefined): any[] {
   }
 }
 
+// Ожидаемый отказ ALTER-шима — «колонка уже есть». Любая другая ошибка означает
+// реальную проблему схемы; глушить её нельзя, поэтому пробрасываем дальше.
+function ignoreDuplicateColumn(err: unknown): void {
+  const msg = err instanceof Error ? err.message : String(err)
+  if (!/duplicate column name/i.test(msg)) throw err
+}
+
 interface LabelRow {
   id: string
   name: string
@@ -136,40 +143,40 @@ export class TauriSqlStorage implements Storage {
     // Additive migration: add the deadline end column if an older DB lacks it.
     try {
       await this.db.execute("ALTER TABLE tasks ADD COLUMN due_end TEXT")
-    } catch {
-      // Column already exists — ignore.
+    } catch (err) {
+      ignoreDuplicateColumn(err)
     }
     // Additive migration: store selected weekdays for weekly recurrence as JSON text.
     try {
       await this.db.execute("ALTER TABLE tasks ADD COLUMN recurrence_days TEXT NOT NULL DEFAULT '[]'")
-    } catch {
-      // Column already exists — ignore.
+    } catch (err) {
+      ignoreDuplicateColumn(err)
     }
     // Additive migrations: extended recurrence options (interval / end date / count).
     try {
       await this.db.execute("ALTER TABLE tasks ADD COLUMN recurrence_interval INTEGER NOT NULL DEFAULT 1")
-    } catch {
-      // Column already exists — ignore.
+    } catch (err) {
+      ignoreDuplicateColumn(err)
     }
     try {
       await this.db.execute("ALTER TABLE tasks ADD COLUMN recurrence_end TEXT")
-    } catch {
-      // Column already exists — ignore.
+    } catch (err) {
+      ignoreDuplicateColumn(err)
     }
     try {
       await this.db.execute("ALTER TABLE tasks ADD COLUMN recurrence_count INTEGER")
-    } catch {
-      // Column already exists — ignore.
+    } catch (err) {
+      ignoreDuplicateColumn(err)
     }
     try {
       await this.db.execute("ALTER TABLE columns ADD COLUMN wip_limit INTEGER")
-    } catch {
-      // Column already exists — ignore.
+    } catch (err) {
+      ignoreDuplicateColumn(err)
     }
     try {
       await this.db.execute("ALTER TABLE tasks ADD COLUMN dependency_ids TEXT")
-    } catch {
-      // Column already exists — ignore.
+    } catch (err) {
+      ignoreDuplicateColumn(err)
     }
     // Seed on first run (no boards yet).
     const boards = await this.db.select<BoardRow[]>("SELECT id FROM boards LIMIT 1")

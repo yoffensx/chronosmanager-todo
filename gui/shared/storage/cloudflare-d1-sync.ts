@@ -57,6 +57,17 @@ function userId(): string {
   return getCurrentUserId() ?? "00000000-0000-0000-0000-000000000000"
 }
 
+// JSON-массив из текстовой колонки D1; повреждённые данные не должны ронять load().
+function parseJsonArray<T = string>(raw: string | null | undefined): T[] {
+  if (!raw) return []
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    return Array.isArray(parsed) ? (parsed as T[]) : []
+  } catch {
+    return []
+  }
+}
+
 interface D1Result<T = unknown> {
   success: boolean
   results?: T[]
@@ -242,7 +253,7 @@ export class CloudflareD1SyncStorage implements Storage {
         hasDueTime: t.has_due_time === 1,
         dueEnd: t.due_end || null,
         recurrence: (t.recurrence || "none") as Recurrence,
-        recurrenceDays: t.recurrence_days ? JSON.parse(t.recurrence_days) : [],
+        recurrenceDays: parseJsonArray<number>(t.recurrence_days),
         recurrenceInterval: t.recurrence_interval ?? 1,
         recurrenceEnd: t.recurrence_end || null,
         recurrenceCount: t.recurrence_count ?? null,
@@ -254,7 +265,7 @@ export class CloudflareD1SyncStorage implements Storage {
         focusSeconds: t.focus_seconds ?? 0,
         labelIds: labelsByTask.get(t.id) ?? [],
         subtasks: subtasksByTask.get(t.id) ?? [],
-        dependencyIds: t.dependency_ids ? JSON.parse(t.dependency_ids) : [],
+        dependencyIds: parseJsonArray(t.dependency_ids),
       })),
       labels: labelRows.map((l) => ({
         id: l.id,
