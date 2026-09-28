@@ -10,7 +10,7 @@ This document provides system instructions, architectural context, and operation
 - **Desktop Runtime**: Electron (v42.x) with custom IPC bridges (`electron/main.ts`, `electron/preload.ts`).
 - **Frontend**: React 18, TypeScript, Tailwind CSS v4, Motion, dnd-kit, Lucide Icons (`gui/`).
 - **Storage**: Local SQLite database stored in `%APPDATA%\chronosmanager\todo.db` (and fallback `web-fallback.ts`).
-- **MCP Server**: Model Context Protocol server (вынесен в `services/chronos-mcp/` относительно корня монорепозитория) exposing tools to manage boards, tasks, columns, labels, subtasks, and templates.
+- **MCP Server**: Node MCP-сервер декомиссирован (см. `docs/DECOMMISSION.md`); управление задачами для агентов — через Python MCP `apps/talos-orchestrator` (инструменты `chronos__*`, Chronos SQLite v1).
 
 ---
 
@@ -67,7 +67,6 @@ When the **`chronosmanager`** MCP server is active, agents can use the following
 
 - **Run Dev Server (Web)**: `pnpm dev`
 - **Build Windows Executables**: `pnpm electron:build:win`
-- **Build MCP Server**: `cd services/chronos-mcp && pnpm build` (путь от корня talos)
 - **Launch Desktop App**: `Start-Process -FilePath "release\win-unpacked\Chronosmanager.exe"`
 
 ---
