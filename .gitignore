@@ -1,37 +1,33 @@
-# ── Python ──
-__pycache__/
-*.py[cod]
-*.egg-info/
-.venv/
-venv/
-.mypy_cache/
-.pytest_cache/
-.ruff_cache/
-.hypothesis/
-.coverage
-htmlcov/
-build/
+# v0 sandbox internal files
+__v0_runtime_loader.js
+__v0_devtools.tsx
+__v0_jsx-dev-runtime.ts
+.snowflake/
+.v0-trash/
+.vercel/
 
-# ── Node / pnpm ──
-node_modules/
-dist/
-.turbo/
-*.tsbuildinfo
+# Environment variables (never commit secrets)
+.env
+.env.*
+!.env.example
+.env*.local
 
-# ── Desktop-артефакты (apps/chronos) ──
-release/
-win-unpacked/
-dist-electron/
-
-# ── Runtime state ──
-.talos/
-*.log
+# Common ignores
+node_modules
+.next/
 .DS_Store
 
-# ── Вложенные легаси-клоны (поглощаются контролируемыми merge-коммитами, в репо не попадают) ──
-/chronosmanager-todo/
-/hephaestus-tools/
-/talos-orchestrator/
+# Rust/Tauri build artifacts
+src-tauri/target/
+src-tauri/versoview/versoview-*
+backend/target/
+backend/versoview/versoview-*
 
-# ── Локальные артефакты инструментов ──
-.zcode/
+# Electron/Vite build artifacts
+dist/
+dist-electron/
+release/
+
+# Supabase local configuration & CLI temp files
+supabase/.temp/
+.supabase/
