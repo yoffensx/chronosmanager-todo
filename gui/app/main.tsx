@@ -15,6 +15,10 @@ import { reportError } from "@/shared/lib/errors"
 import { translate } from "@/shared/lib/i18n"
 import { getStoredLocale } from "@/shared/lib/theme"
 import { App } from "@/app/App"
+import { hydrateGoogleToken } from "@/shared/lib/google"
+
+// Прогреваем гидрацию Google-токена из safeStorage параллельно с первым рендером.
+void hydrateGoogleToken()
 
 // Code-split each route so heavy deps (recharts on Stats, react-markdown on
 // task detail, etc.) load on demand instead of blocking the first paint.
@@ -48,7 +52,7 @@ function lazyRoute(Page: ComponentType) {
 const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window
 const isElectron = typeof window !== "undefined" && "electronAPI" in window
 const isFileProtocol = typeof window !== "undefined" && window.location.protocol === "file:"
-console.log("ROUTING DETECTED:", {
+console.debug("ROUTING DETECTED:", {
   href: typeof window !== "undefined" ? window.location.href : "",
   protocol: typeof window !== "undefined" ? window.location.protocol : "",
   isTauri,

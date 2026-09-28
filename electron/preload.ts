@@ -10,4 +10,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
   showNotification: (title: string, body: string) => ipcRenderer.invoke("show-notification", { title, body }),
   setAutostart: (enabled: boolean) => ipcRenderer.invoke("set-autostart", enabled),
   getAutostart: () => ipcRenderer.invoke("get-autostart"),
+  // safeStorage: шифрующее хранилище секретов main-процесса (см. secure-store.ts).
+  secureSet: (key: string, plain: string) => ipcRenderer.invoke("secure-set", key, plain),
+  secureGet: (key: string) => ipcRenderer.invoke("secure-get", key),
+  secureRemove: (key: string) => ipcRenderer.invoke("secure-remove", key),
 })

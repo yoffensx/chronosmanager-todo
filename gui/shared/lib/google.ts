@@ -2,6 +2,7 @@ import type { CalendarEvent, Task } from "@/shared/lib/types"
 import { uid } from "@/shared/lib/utils"
 import { translate } from "@/shared/lib/i18n"
 import { getStoredLocale } from "@/shared/lib/theme"
+import { secureGet, secureRemove, secureSet } from "@/shared/lib/secure-store"
 
 /* ------------------------------------------------------------------ */
 /* Client ID + token storage                                           */
@@ -18,6 +19,38 @@ interface StoredToken {
   expiresAt: number
 }
 
+// Токен хранится через secure-store (Electron: safeStorage), а в памяти держится
+// кэш, чтобы сохранить синхронные сигнатуры для компонентов.
+let tokenCache: StoredToken | null = null
+let hydration: Promise<void> | null = null
+
+function parseStoredToken(raw: string | null): StoredToken | null {
+  if (!raw) return null
+  try {
+    const t = JSON.parse(raw) as StoredToken
+    if (!t || typeof t.accessToken !== "string") return null
+    return t
+  } catch {
+    return null
+  }
+}
+
+/** Одноразовая гидрация токена из безопасного хранилища (+ миграция старого plaintext). */
+export function hydrateGoogleToken(): Promise<void> {
+  if (!hydration) {
+    hydration = (async () => {
+      let raw = await secureGet(TOKEN_KEY)
+      const legacy = localStorage.getItem(TOKEN_KEY)
+      if (!raw && legacy) {
+        await secureSet(TOKEN_KEY, legacy)
+        raw = await secureGet(TOKEN_KEY)
+      }
+      tokenCache = parseStoredToken(raw)
+    })()
+  }
+  return hydration
+}
+
 export function getGoogleClientId(): string {
   return localStorage.getItem(CLIENT_ID_KEY) ?? ""
 }
@@ -27,19 +60,14 @@ export function setGoogleClientId(id: string) {
 }
 
 function getStoredToken(): StoredToken | null {
-  try {
-    const raw = localStorage.getItem(TOKEN_KEY)
-    if (!raw) return null
-    const t = JSON.parse(raw) as StoredToken
-    if (t.expiresAt < Date.now() + 60_000) return null
-    return t
-  } catch {
-    return null
-  }
+  const t = tokenCache
+  if (!t || t.expiresAt < Date.now() + 60_000) return null
+  return t
 }
 
 export function disconnectGoogle() {
-  localStorage.removeItem(TOKEN_KEY)
+  tokenCache = null
+  void secureRemove(TOKEN_KEY)
 }
 
 export function isGoogleConnected(): boolean {
@@ -87,6 +115,7 @@ export async function googleSignIn(): Promise<string> {
   const clientId = getGoogleClientId()
   if (!clientId) throw new Error("Не задан Google Client ID")
 
+  await hydrateGoogleToken()
   const cached = getStoredToken()
   if (cached) return cached.accessToken
 
@@ -104,7 +133,8 @@ export async function googleSignIn(): Promise<string> {
           accessToken: resp.access_token,
           expiresAt: Date.now() + (resp.expires_in ?? 3600) * 1000,
         }
-        localStorage.setItem(TOKEN_KEY, JSON.stringify(token))
+        tokenCache = token
+        void secureSet(TOKEN_KEY, JSON.stringify(token))
         resolve(resp.access_token)
       },
     })

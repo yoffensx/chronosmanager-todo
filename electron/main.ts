@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, Notification, Tray, Menu, nativeImage } from "electron"
+import { app, BrowserWindow, ipcMain, Notification, Tray, Menu, nativeImage, safeStorage } from "electron"
 import { fileURLToPath } from "node:url"
 import path from "node:path"
 import fs from "node:fs"
@@ -350,6 +350,63 @@ ipcMain.handle("set-autostart", (_, enabled: boolean) => {
 
 ipcMain.handle("get-autostart", () => {
   return app.getLoginItemSettings().openAtLogin
+})
+
+// safeStorage: секреты рендера (например, Google OAuth-токен) шифруются ОС
+// (DPAPI/Keychain); шифротекст лежит в userData/secure-store.json, открытый
+// текст нигде не сохраняется. При недоступном шифровании ОС возвращаем false —
+// рендер (secure-store.ts) падает обратно на открытый localStorage.
+function secureStorePath(): string {
+  return path.join(app.getPath("userData"), "secure-store.json")
+}
+
+function readSecureStore(): Record<string, string> {
+  try {
+    return JSON.parse(fs.readFileSync(secureStorePath(), "utf-8")) as Record<string, string>
+  } catch {
+    return {}
+  }
+}
+
+function writeSecureStore(data: Record<string, string>): void {
+  fs.writeFileSync(secureStorePath(), JSON.stringify(data), "utf-8")
+}
+
+function assertKey(key: unknown): asserts key is string {
+  if (typeof key !== "string" || key.length === 0 || key.length > 200) throw new Error("bad key")
+}
+
+ipcMain.handle("secure-set", (event, key: string, plain: string) => {
+  assertRenderer(event)
+  assertKey(key)
+  if (typeof plain !== "string") throw new Error("bad payload")
+  if (!safeStorage.isEncryptionAvailable()) return false
+  const store = readSecureStore()
+  store[key] = safeStorage.encryptString(plain).toString("base64")
+  writeSecureStore(store)
+  return true
+})
+
+ipcMain.handle("secure-get", (event, key: string) => {
+  assertRenderer(event)
+  assertKey(key)
+  const enc = readSecureStore()[key]
+  if (!enc) return null
+  try {
+    return safeStorage.decryptString(Buffer.from(enc, "base64"))
+  } catch {
+    return null
+  }
+})
+
+ipcMain.handle("secure-remove", (event, key: string) => {
+  assertRenderer(event)
+  assertKey(key)
+  const store = readSecureStore()
+  if (key in store) {
+    delete store[key]
+    writeSecureStore(store)
+  }
 })
 
 app.whenReady().then(() => {
