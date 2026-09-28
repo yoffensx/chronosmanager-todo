@@ -37,7 +37,7 @@ import { TimePicker } from "@/shared/ui/time-picker"
 import { PriorityBadge } from "@/features/kanban/components/priority-badge"
 import { SubtaskList } from "./subtask-list"
 import { MarkdownDescription } from "./markdown-description"
-import { supabase } from "@/features/auth/lib/supabase"
+import { requestAiBreakdown } from "../lib/ai-breakdown"
 
 const PRIORITIES: Priority[] = ["high", "medium", "low"]
 const RECURRENCES: Recurrence[] = ["none", "daily", "weekly", "monthly"]
@@ -98,30 +98,16 @@ function TaskDialogBody({ task }: { task: Task }) {
   const handleAIGenerate = async () => {
     setIsGenerating(true)
     try {
-      const { data, error } = await supabase.functions.invoke('ai-breakdown', {
-        body: { 
-          title: task.title, 
-          description: task.description 
-        }
-      })
-
-      if (error) {
-        throw error
+      const breakdown = await requestAiBreakdown(task.title, task.description)
+      if (breakdown.description) {
+        updateTask(task.id, { description: breakdown.description })
       }
-
-      if (data) {
-        if (data.description) {
-          updateTask(task.id, { description: data.description })
-        }
-        if (Array.isArray(data.subtasks)) {
-          for (const sub of data.subtasks) {
-            addSubtask(task.id, sub)
-          }
-        }
+      for (const sub of breakdown.subtasks ?? []) {
+        addSubtask(task.id, sub)
       }
     } catch (err) {
       console.error("AI Generation failed:", err)
-      reportError(t("errorAiGenerationFailed") || "AI Generation failed")
+      reportError(t("errorAiGenerationFailed"))
     } finally {
       setIsGenerating(false)
     }
@@ -689,7 +675,7 @@ function DependenciesEditor({ task }: { task: Task }) {
           </PopoverTrigger>
           <PopoverContent align="start" className="w-64 max-h-60 overflow-y-auto p-1.5">
             {boardTasks.length === 0 ? (
-              <div className="p-2 text-xs text-muted-foreground text-center">No other tasks on this board</div>
+              <div className="p-2 text-xs text-muted-foreground text-center">{t("noOtherTasks")}</div>
             ) : (
               <div className="flex flex-col gap-0.5">
                 {boardTasks.map((t) => (

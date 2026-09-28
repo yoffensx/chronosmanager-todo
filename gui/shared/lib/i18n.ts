@@ -457,6 +457,9 @@ const DICT = {
   uploadLocalToCloud: { ru: "Загрузить локальные данные в облако", en: "Upload local data to cloud", es: "Subir datos locales a la nube", de: "Lokale Daten in die Cloud hochladen", fr: "Télécharger les données locales vers le cloud", pl: "Prześlij dane lokalne do chmury" },
   syncSuccessMsg: { ru: "Локальные данные успешно загружены и синхронизированы с облаком!", en: "Local data successfully uploaded and synced with the cloud!", es: "¡Datos locales subidos y sincronizados con la nube con éxito!", de: "Lokale Daten erfolgreich hochgeladen und mit der Cloud synchronisiert!", fr: "Données locales téléchargées et synchronisées avec le cloud avec succès !", pl: "Dane lokalne zostały pomyślnie przesłane i zsynchronizowane z chmurą!" },
   cloudSyncHeading: { ru: "Облако и Синхронизация", en: "Cloud & Sync", es: "Nube y sincronización", de: "Cloud & Synchronisierung", fr: "Cloud & Synchro", pl: "Chmura i synchronizacja" },
+
+  // --- Зависимости задач ---
+  noOtherTasks: { ru: "На этой доске нет других задач", en: "No other tasks on this board", es: "No hay otras tareas en este tablero", de: "Keine anderen Aufgaben auf diesem Board", fr: "Aucune autre tâche sur ce tableau", pl: "Brak innych zadań na tej tablicy" },
 } satisfies Record<string, Entry>
 
 export type TranslationKey = keyof typeof DICT
