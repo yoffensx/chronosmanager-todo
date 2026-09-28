@@ -40,6 +40,15 @@
 | 3 | `0003_subtasks.sql` | subtasks |
 | 4 | `0004_calendar.sql` | calendars, calendar_events |
 | 5 | `0005_templates.sql` | templates |
+| 6 | `0006_columns_kind_blocked.sql` | kind-роли колонок (todo/in_progress/blocked/done), бэкфилл и сеянный Blocked (ADR-0006) |
+
+**Шим-колонки (исключение из правила «только миграцией»):** `columns.wip_limit` и
+`tasks.dependency_ids` исторически добавлялись runtime-шимом GUI
+(`gui/shared/storage/sql-common.ts`, `ensureAdditiveColumns`) на живых БД. Внести их
+в миграцию нельзя: `ALTER TABLE ADD COLUMN` в SQLite не поддерживает `IF NOT EXISTS`,
+и миграция упала бы на БД, где шим уже отработал. Паритет обеспечивает тот же
+аддитивный шим в `ChronosTaskStore` (Python, PRAGMA-guard); до будущей пересборки
+таблиц эти поля остаются шим-колонками (ADR-0006).
 
 ## Repair (разово, только для БД от старой tauri-сборки)
 

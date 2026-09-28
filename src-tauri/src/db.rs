@@ -35,6 +35,12 @@ pub fn init_plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R, std::op
             sql: include_str!("../database/migrations/0005_templates.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 6,
+            description: "column kinds (todo/in_progress/blocked/done) + seed Blocked",
+            sql: include_str!("../database/migrations/0006_columns_kind_blocked.sql"),
+            kind: MigrationKind::Up,
+        },
     ];
 
     tauri_plugin_sql::Builder::default()

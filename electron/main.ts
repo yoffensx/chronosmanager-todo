@@ -144,6 +144,11 @@ const MIGRATIONS: { version: number; file: string; description: string }[] = [
   { version: 3, file: "0003_subtasks.sql", description: "subtasks" },
   { version: 4, file: "0004_calendar.sql", description: "calendars and calendar_events" },
   { version: 5, file: "0005_templates.sql", description: "templates" },
+  {
+    version: 6,
+    file: "0006_columns_kind_blocked.sql",
+    description: "column kinds (todo/in_progress/blocked/done) + seed Blocked",
+  },
 ]
 
 function migrationsDir(): string {
