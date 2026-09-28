@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useMemo, useRef, useState } from "react"
 import {
   DndContext,
   DragOverlay,
@@ -16,7 +16,7 @@ import {
   arrayMove,
   horizontalListSortingStrategy,
 } from "@dnd-kit/sortable"
-import { Plus, Search, X } from "lucide-react"
+import { Search, X } from "lucide-react"
 import { motion, AnimatePresence } from "motion/react"
 import { useStore } from "@/shared/lib/store"
 import { useI18n } from "@/shared/lib/i18n"
@@ -24,6 +24,8 @@ import type { Board as BoardType, Column as ColumnType, Task } from "@/shared/li
 import { Column } from "./column"
 import { TaskCard } from "./task-card"
 import { TaskDialog } from "./task-dialog"
+import { BoardTitle } from "./board-title"
+import { AddColumn } from "./add-column"
 import { reportError } from "@/shared/lib/errors"
 import { findMoveBlock, applyDropOrder } from "@/shared/lib/move-guards"
 import { useBoardWheelScroll } from "../lib/use-board-wheel"
@@ -331,136 +333,3 @@ export function Board({ board }: { board: BoardType }) {
   )
 }
 
-/**
- * Board title that becomes an inline editor on long-press (mobile) or
- * double-click (desktop), so the board can be renamed straight from the header.
- */
-function BoardTitle({
-  name,
-  onRename,
-}: {
-  name: string
-  onRename: (name: string) => void
-}) {
-  const { t } = useI18n()
-  const [editing, setEditing] = useState(false)
-  const [value, setValue] = useState(name)
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const startPos = useRef<{ x: number; y: number } | null>(null)
-
-  useEffect(() => {
-    setValue(name)
-  }, [name])
-
-  const clearTimer = () => {
-    if (timer.current) {
-      clearTimeout(timer.current)
-      timer.current = null
-    }
-  }
-
-  const commit = () => {
-    const trimmed = value.trim()
-    onRename(trimmed || name)
-    if (!trimmed) setValue(name)
-    setEditing(false)
-  }
-
-  if (editing) {
-    return (
-      <Input
-        autoFocus
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        onFocus={(e) => e.target.select()}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.nativeEvent.isComposing || e.keyCode === 229) return
-          if (e.key === "Enter") commit()
-          if (e.key === "Escape") {
-            setValue(name)
-            setEditing(false)
-          }
-        }}
-        className="h-9 max-w-[min(60vw,20rem)] text-base font-bold md:text-lg"
-      />
-    )
-  }
-
-  return (
-    <h1
-      onPointerDown={(e) => {
-        startPos.current = { x: e.clientX, y: e.clientY }
-        clearTimer()
-        timer.current = setTimeout(() => setEditing(true), 500)
-      }}
-      onPointerMove={(e) => {
-        if (!startPos.current) return
-        const dx = Math.abs(e.clientX - startPos.current.x)
-        const dy = Math.abs(e.clientY - startPos.current.y)
-        if (dx > 8 || dy > 8) clearTimer()
-      }}
-      onPointerUp={clearTimer}
-      onPointerLeave={clearTimer}
-      onPointerCancel={clearTimer}
-      onDoubleClick={() => setEditing(true)}
-      title={t("renameHint")}
-      className="cursor-text select-none truncate text-base font-bold tracking-tight md:text-lg"
-    >
-      {name}
-    </h1>
-  )
-}
-
-function AddColumn({
-  adding,
-  setAdding,
-  onAdd,
-}: {
-  adding: boolean
-  setAdding: (v: boolean) => void
-  onAdd: (name: string) => void
-}) {
-  const { t } = useI18n()
-  const [name, setName] = useState("")
-
-  if (!adding) {
-    return (
-      <Button
-        variant="ghost"
-        onClick={() => setAdding(true)}
-        className="w-72 shrink-0 justify-start border border-dashed border-border text-muted-foreground hover:text-foreground"
-      >
-        <Plus className="h-4 w-4" />
-        {t("addColumn")}
-      </Button>
-    )
-  }
-
-  const commit = () => {
-    if (name.trim()) onAdd(name.trim())
-    setName("")
-    setAdding(false)
-  }
-
-  return (
-    <div className="w-72 shrink-0 rounded-lg border border-border bg-card p-2">
-      <input
-        autoFocus
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.nativeEvent.isComposing || e.keyCode === 229) return
-          if (e.key === "Enter") commit()
-          if (e.key === "Escape") {
-            setName("")
-            setAdding(false)
-          }
-        }}
-        placeholder={t("columnNamePlaceholder")}
-        className="w-full bg-transparent px-1 py-1 text-sm outline-none placeholder:text-muted-foreground"
-      />
-    </div>
-  )
-}
