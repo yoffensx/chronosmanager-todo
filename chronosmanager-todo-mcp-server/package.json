@@ -6,6 +6,8 @@
   "type": "module",
   "scripts": {
     "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/*.test.cjs",
     "start": "node dist/index.js"
   },
   "dependencies": {

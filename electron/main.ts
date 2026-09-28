@@ -46,7 +46,7 @@ function createWindow() {
       preload: path.join(__dirname, "preload.js"),
       contextIsolation: true,
       nodeIntegration: false,
-      webSecurity: false,
+      webSecurity: true,
     },
     width: 1280,
     height: 800,
@@ -76,8 +76,15 @@ function createWindow() {
     win.loadFile(path.join(process.env.DIST!, "index.html"))
   }
 
-  win.on("close", (event) => {
-    // On Linux, GNOME often lacks a tray, so we exit normally on window close.
+  // P0: лимит навигации/окон — только локальный bundle и dev-localhost.
+  win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  win.webContents.on("will-navigate", (event, url) => {
+    if (!(url.startsWith("file://") || url.startsWith("http://localhost:3000"))) {
+      event.preventDefault();
+    }
+  });
+
+  win.on("close", (event) => {    // On Linux, GNOME often lacks a tray, so we exit normally on window close.
     // On other platforms (Windows, macOS), we hide the window instead of quitting.
     if (process.platform !== "linux") {
       event.preventDefault()
@@ -242,7 +249,74 @@ function initDb(dbPath: string) {
   db.exec(migrationSql)
 }
 
-// IPC Handlers
+// IPC Handlers: типизированные команды Chronos (Фаза 8); raw-SQL закрыт по умолчанию.
+// Одинаковая валидация main+MCP; транзакция на привилегированной стороне.
+function assertRenderer(event: Electron.IpcMainInvokeEvent): void {
+  const url = event.senderFrame?.url || event.sender.getURL?.() || "";
+  if (url && !(url.startsWith("file://") || url.startsWith("http://localhost:3000"))) {
+    throw new Error(`IPC denied for frame: ${url}`);
+  }
+}
+
+const ALLOW_RAW_SQL = process.env.CHRONOS_ALLOW_RAW_SQL === "1";
+
+type ChronosOp =
+  | { op: "list-boards" }
+  | { op: "list-columns"; boardId: string }
+  | { op: "list-tasks"; boardId: string; columnId?: string }
+  | { op: "create-task"; boardId: string; columnId: string; title: string; description?: string; priority?: string }
+  | { op: "move-task"; id: string; columnId: string; expectedRevision?: number }
+  | { op: "finalize-task"; id: string; summary?: string };
+
+function validateOp(arg: any): ChronosOp {
+  if (!arg || typeof arg.op !== "string") throw new Error("bad op");
+  if (arg.op === "list-boards") return { op: "list-boards" };
+  if (arg.op === "list-columns" && typeof arg.boardId === "string") return arg;
+  if (arg.op === "list-tasks" && typeof arg.boardId === "string") return arg;
+  if (arg.op === "create-task" && typeof arg.boardId === "string" && typeof arg.columnId === "string" && typeof arg.title === "string" && arg.title.length > 0 && arg.title.length <= 500) return arg;
+  if (arg.op === "move-task" && typeof arg.id === "string" && typeof arg.columnId === "string") {
+    if (arg.expectedRevision !== undefined && !Number.isInteger(arg.expectedRevision)) throw new Error("bad revision");
+    return arg;
+  }
+  if (arg.op === "finalize-task" && typeof arg.id === "string") return arg;
+  throw new Error(`validation failed for op: ${arg.op}`);
+}
+
+ipcMain.handle("chronos-op", (event, arg: ChronosOp) => {
+  assertRenderer(event);
+  if (!db) throw new Error("Database not loaded");
+  const v = validateOp(arg);
+  if (v.op === "list-boards") return db.prepare("SELECT * FROM boards ORDER BY position").all();
+  if (v.op === "list-columns") return db.prepare("SELECT * FROM columns WHERE board_id = ? ORDER BY position").all(v.boardId);
+  if (v.op === "list-tasks") {
+    if (v.columnId) return db.prepare("SELECT * FROM tasks WHERE board_id = ? AND column_id = ? ORDER BY position").all(v.boardId, v.columnId);
+    return db.prepare("SELECT * FROM tasks WHERE board_id = ? ORDER BY position").all(v.boardId);
+  }
+  if (v.op === "create-task") {
+    const id = (globalThis.crypto as any)?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
+    const stmt = db.prepare("INSERT INTO tasks (id, column_id, board_id, title, description, priority, position, created_at) VALUES (?, ?, ?, ?, ?, ?, (SELECT COUNT(*) FROM tasks WHERE column_id = ?), datetime('now'))");
+    stmt.run(id, v.columnId, v.boardId, v.title, v.description ?? "", v.priority ?? "medium", v.columnId);
+    return { id };
+  }
+  if (v.op === "move-task") {
+    if (v.expectedRevision !== undefined) {
+      const cur = db.prepare("SELECT revision FROM tasks WHERE id = ?").get(v.id) as any;
+      if (!cur || cur.revision !== v.expectedRevision) throw new Error("revision conflict");
+    }
+    db.prepare("UPDATE tasks SET column_id = ? WHERE id = ?").run(v.columnId, v.id);
+    return { id: v.id };
+  }
+  if (v.op === "finalize-task") {
+    const t = db.prepare("SELECT id FROM tasks WHERE id = ?").get(v.id) as any;
+    if (!t) throw new Error("task not found");
+    const open = db.prepare("SELECT COUNT(*) AS n FROM subtasks WHERE task_id = ? AND done = 0").get(v.id) as any;
+    if (open && Number(open.n) > 0) throw new Error("open subtasks — finalize запрещён без force");
+    db.prepare("UPDATE tasks SET completed_at = datetime('now') WHERE id = ?").run(v.id);
+    return { id: v.id, status: "Done" };
+  }
+  throw new Error("unreachable");
+});
+
 ipcMain.handle("db-load", (_, dbName: string) => {
   try {
     const dbPath = getDbPath(dbName)
@@ -254,8 +328,10 @@ ipcMain.handle("db-load", (_, dbName: string) => {
   }
 })
 
-ipcMain.handle("db-select", (_, { query, params }: { query: string; params: any[] }) => {
+ipcMain.handle("db-select", (event, { query, params }: { query: string; params: any[] }) => {
   try {
+    assertRenderer(event);
+    if (!ALLOW_RAW_SQL) throw new Error("raw-SQL IPC закрыт (Фаза 8): используйте chronos-op");
     if (!db) throw new Error("Database not loaded")
     const transformedQuery = query.replace(/\$\d+/g, "?")
     const stmt = db.prepare(transformedQuery)
@@ -266,8 +342,10 @@ ipcMain.handle("db-select", (_, { query, params }: { query: string; params: any[
   }
 })
 
-ipcMain.handle("db-execute", (_, { query, params }: { query: string; params: any[] }) => {
+ipcMain.handle("db-execute", (event, { query, params }: { query: string; params: any[] }) => {
   try {
+    assertRenderer(event);
+    if (!ALLOW_RAW_SQL) throw new Error("raw-SQL IPC закрыт (Фаза 8): используйте chronos-op");
     if (!db) throw new Error("Database not loaded")
     // Transaction queries: BEGIN, COMMIT, ROLLBACK don't need parameters.
     const upper = query.trim().toUpperCase()
