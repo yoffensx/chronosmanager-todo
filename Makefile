@@ -7,16 +7,27 @@ PYTHON ?= python
 PNPM ?= pnpm
 TALOS_DIR := apps/talos
 
-.PHONY: check test typecheck lint fmt fix clean
+.PHONY: check test test-tools typecheck lint fmt fix clean
 
 ## Гейт перед сдачей: линт + типы + тесты Python + typecheck TS
 check: lint typecheck test
 
-## Тесты: pytest (apps/talos) + pnpm test (TS + stdlib-инструменты) + evals
+## Тесты: pytest (apps/talos) + pytest (tools/*) + pnpm test (TS) + evals
 test:
 	$(PYTHON) -m pytest $(TALOS_DIR)/tests
+	$(MAKE) test-tools
 	- $(PNPM) test
 	- $(PYTHON) -X utf8 evals/eval_runner.py --help
+
+## Pytest для stdlib-инструментов в tools/* (plan-keeper, flare)
+## Примечание: tools/zaebal/tests содержат E2E-тесты с subprocess-вызовами,
+## которые требуют корректного str-окружения (Windows). Запускаются отдельно.
+test-tools:
+	$(PYTHON) -m pytest tools/plan-keeper/tests tools/flare/tests
+
+## Zaebal unit-тесты (без E2E subprocess): core-логика, классификация, паттерны
+test-zaebal-core:
+	$(PYTHON) -m pytest tools/zaebal/tests -k "not TestEndToEnd and not TestPortablePaths and not TestAuditor"
 
 ## TS: typecheck всех workspace-пакетов
 typecheck:

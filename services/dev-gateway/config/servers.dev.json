@@ -27,6 +27,17 @@
 			"category": "general",
 			"enabled": true
 		},
+		"obsidian-todo-mcp": {
+			"transport": "stdio",
+			"command": "node",
+			"args": [
+				"--import", "tsx/esm",
+				"${PLATFORM_ROOT}/talos/tools/obsidian-todo-mcp/src/index.ts"
+			],
+			"description": "Obsidian Todo MCP — TS STDIO proxy над talos.connectors.mcp.server (альтернатива для агентов без Python)",
+			"category": "general",
+			"enabled": false
+		},
 		"code-quality": {
 			"transport": "stdio",
 			"command": "uv",
