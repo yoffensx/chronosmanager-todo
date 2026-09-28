@@ -150,7 +150,7 @@
 2. **Git Auto-Rollback при провале:** 
    - Перед сложными рефакторингами агент фиксирует контрольную точку (`GitSafetyGuard`). При неудаче или тупике репозиторий атомарно сбрасывается к базовому коммиту.
 3. **Repo-Level Evals (Harness):** 
-   - Все архитектурные инварианты валидируются автоматическими тестами агента в `hephaestus-tools/evals/`.
+   - Все архитектурные инварианты валидируются автоматическими тестами агента в `talos/evals/`.
 
 ---
 
@@ -158,14 +158,15 @@
 
 | Репозиторий / Модуль | Папка проекта в Obsidian | Профиль ответственности / Подмодули |
 | :--- | :--- | :--- |
-| `aegis-platform` | `Projects/aegis-platform` | Общеплатформенные, межмодульные и архитектурные задачи, ops-meta (префиксы: `[ops]`, `[deploy]`, `[hephaestus]`, `[backup]`) |
+| `aegis-platform` | `Projects/aegis-platform` | Общеплатформенные, межмодульные и архитектурные задачи, ops-meta (префиксы: `[ops]`, `[deploy]`, `[talos]`, `[backup]`) |
+| `talos` | `Projects/talos-orchestrator` | Детерминированный супервизор задач, гейты качества, нативный obsidian-todo MCP, арсенал дисциплины агентов (Z.A.E.B.A.L., Plan Keeper). Префикс: `[talos]` |
 | `argus-bot` | `Projects/argus-bot` | Фреймворк ботов, control plane, сценарии. **Подмодули:** `[android-farm]`, `[identity]`, `[ocr-captcha]` |
 | `athena-brain` | `Projects/athena-brain` | Hermes-оркестрация, control-api, LLM-шлюз. **Подмодули:** `[hermes]`, `[llm-gateway]`, `[bitwarden]` |
 | `sybil-recon` | `Projects/sybil-recon` | Разведка: surface-recon (ASM/CVE), totalen-seeker (OSINT), zeroday-seeker. **Подмодули:** `[surface-recon]`, `[totalen]`, `[zeroday-seeker]` |
 | `behemoth-pentest` | `Projects/behemoth-pentest` | Offensive-арсенал, эксплойты, брутфорс, killchain |
 | `mirage-spoofing-system` | `Projects/mirage-spoofing-system` | Антидетект, рантайм спуфинга, proteus daemon `:8000` |
 | `netfp` | `Projects/netfp` | Egress control plane, netns-пулы, stealth netstack, ротация |
-| `ops-meta` | `Projects/aegis-platform` | Деплой, compose-манифесты, бэкапы, bootstrap, CLI/TUI `aegis`, `hephaestus-tools`. Задачи ведутся в `aegis-platform` с префиксом `[ops]` |
+| `ops-meta` | `Projects/aegis-platform` | Деплой, compose-манифесты, бэкапы, bootstrap, CLI/TUI `aegis`. Задачи ведутся в `aegis-platform` с префиксом `[ops]` |
 | `metis-notes-keeper` | `Projects/metis-notes-keeper` | Standalone-система локальных заметок и интервального повторения |
 | `patched-chromium` | `Projects/patched-chromium` | Нативный патченный Chromium (C++ / gn / ninja) |
 

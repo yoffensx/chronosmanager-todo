@@ -40,7 +40,7 @@ Flare предоставляет 26 MCP-инструментов для глуб
 
 ## 🛠️ Быстрый старт (CLI)
 
-Из корня `hephaestus-tools`:
+Из корня `talos`:
 
 ```bash
 # Запуск демона в фоне
@@ -140,7 +140,7 @@ CMD ["xvfb-run", "-a", "/opt/flare/flare", "--no-sandbox", "--disable-gpu"]
 
 ---
 
-## 🔌 Интеграция в MCP-шлюз (`hephaestus-tools`)
+## 🔌 Интеграция в MCP-шлюз (`talos`)
 
 В конфигурации `services/dev-gateway/config/servers.dev.json`:
 

@@ -17,11 +17,13 @@
 		},
 		"obsidian-todo": {
 			"transport": "stdio",
-			"command": "node",
+			"command": "python",
 			"args": [
-				"d:/git/aegis-platform/hephaestus-tools/tools/obsidian-todo-mcp/dist/server.js"
+				"-m",
+				"talos.connectors.mcp.server"
 			],
-			"description": "Obsidian Todo MCP — управление задачами и проектами в Obsidian Vault D:/STORAGEKIR/Projects",
+			"cwd": "${PLATFORM_ROOT}/talos/apps/talos",
+			"description": "Obsidian Todo MCP — нативный контракт в TALOS (25 инструментов, VaultFS, дашборд, changelog)",
 			"category": "general",
 			"enabled": true
 		},

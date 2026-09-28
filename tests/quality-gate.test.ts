@@ -8,7 +8,7 @@ import {
 } from "../packages/host-control/src/quality-gate.js";
 
 test("quality-gate: авто-определение команды проверки для репозитория Node/pnpm", async () => {
-	// Корень hephaestus-tools содержит package.json со скриптом test
+	// Корень talos содержит package.json со скриптом test
 	const workspace = path.resolve(import.meta.dirname, "..");
 	const cmd = await detectQualityCommand(workspace);
 	assert.ok(cmd.includes("pnpm test") || cmd.includes("make check"));

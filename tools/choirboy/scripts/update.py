@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""choirboy-prompt One-Command Updater for Hephaestus Tools.
+"""choirboy-prompt One-Command Updater for TALOS.
 
 Synchronizes the core choirboy-prompt files, lore, research documents,
 hooks, and artifact generators from upstream
 (https://github.com/howdeploy/choirboy-prompt.git),
-while keeping the integration clean within hephaestus-tools/tools/choirboy.
+while keeping the integration clean within talos/tools/choirboy.
 
 Usage:
   python tools/choirboy/scripts/update.py
@@ -144,7 +144,7 @@ def main() -> int:
     args = parser.parse_args()
 
     print("=" * 60)
-    print("  Choirboy-Prompt Auto-Updater (hephaestus-tools)")
+    print("  Choirboy-Prompt Auto-Updater (talos)")
     print("=" * 60)
 
     if args.check:

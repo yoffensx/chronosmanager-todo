@@ -120,6 +120,12 @@ class TestCorePlanDetector(unittest.TestCase):
     def test_infer_project_from_path_maps_workspace_repos(self) -> None:
         self.assertEqual(
             plan_detector.infer_project_from_path(
+                r"D:\git\aegis-platform\talos\apps\talos"
+            ),
+            "talos-orchestrator",
+        )
+        self.assertEqual(
+            plan_detector.infer_project_from_path(
                 r"D:\git\aegis-platform\hephaestus-tools\src"
             ),
             "ops-meta",

@@ -41,6 +41,8 @@ PROJECT_ROUTES: dict[str, str] = {
     "behemoth-pentest": "behemoth-pentest",
     "netfp": "netfp",
     "ops-meta": "ops-meta",
+    "talos": "talos-orchestrator",
+    "talos-orchestrator": "talos-orchestrator",
     "hephaestus-tools": "ops-meta",
     "mirage-spoofing-system": "mirage-spoofing-system",
     "patched-chromium": "patched-chromium",
