@@ -1,73 +1,71 @@
 # Регламент вывода из эксплуатации (DECOMMISSION.md)
 
-> **Статус:** Консолидация завершена. Репозиторий `talos` (`D:/git/aegis-platform/talos`) является единственным каноническим источником правды.  
-> **Дата:** 2026-09-28  
-> **Основание:** [ADR-0001: Консолидация Chronosmanager, Hephaestus-Tools и TALOS](adr/ADR-0001-consolidation-chronos-hephaestus.md)
+> **Статус:** ✅ Консолидация и вывод из эксплуатации завершены.  
+> Репозиторий `talos` (`D:/git/aegis-platform/talos`) — единственный SSOT.  
+> **Дата завершения:** 2026-09-28  
+> **Основание:** [ADR-0001](adr/ADR-0001-consolidation-chronos-hephaestus.md), [ADR-0002](adr/ADR-0002-gates-hooks-consolidation.md)
 
 ---
 
 ## 1. Сводка консолидации
 
-В единый полиглот-монорепозиторий `talos` объединены:
-
-| Старый компонент | Новое расположение в `talos` | Статус истории |
+| Старый компонент | Новое расположение в `talos` | Статус |
 | :--- | :--- | :--- |
-| **`talos` (супервизор)** | `apps/talos/` (src-layout) + `talos.yaml` + `specs/` | Сохранена |
-| **`chronosmanager-todo`** | `apps/chronos/` (Electron GUI + Node MCP-сервер) | Сохранена (subtree-merge `cbba8ff`) |
-| **`hephaestus-tools`** | `tools/`, `packages/`, `services/dev-gateway/`, `evals/`, `tests/` | Сохранена (subtree-merge `7756d79`) |
-| **`obsidian-todo-mcp`** | Нативный контракт в `apps/talos` (`talos.connectors.mcp.server`) | Переписан на FastMCP/Python (25 инструментов) |
-| **`talos-orchestrator` (дубль)**| Модули слиты в `apps/talos`, каталог удалён | Слит (`6691dd6`) |
+| **`talos` (супервизор)** | `apps/talos/` (src-layout) + `talos.yaml` + `specs/` | ✅ Перенесён |
+| **`chronosmanager-todo`** | История в git (subtree-merge `cbba8ff`). `apps/chronos/` **удалён** — GUI заморожен, MCP заменён нативным. | ✅ Выведен |
+| **`hephaestus-tools`** | `tools/`, `packages/`, `services/dev-gateway/` (subtree-merge `7756d79`) | ✅ Перенесён |
+| **`obsidian-todo-mcp`** | Нативный контракт `talos.connectors.mcp.server` (25 инструментов, VaultFS) | ✅ Переписан |
+| **`talos-orchestrator` (дубль)** | Слит в `apps/talos` | ✅ Удалён (`6691dd6`) |
 
 ---
 
-## 2. Чеклист верификации перед архивацией
+## 2. Финальный чеклист верификации (всё выполнено)
 
-Перед физическим удалением старых каталогов обязательно проверить:
-
-- [x] **Гейты качества:** `make check` (ruff, mypy, pytest, pnpm typecheck, pnpm test) проходит без ошибок (100% pass).
-- [x] **Нативный MCP-сервер:** `python -m talos.connectors.mcp.server` предоставляет все 25 инструментов `obsidian-todo` и супервизора TALOS.
-- [x] **Шим Plan Keeper:** `%USERPROFILE%\.aegis\data\plan-keeper\bin\runner.path` указывает на `D:\git\aegis-platform\talos\tools\plan-keeper\adapters\common\plan_keeper_cli.py`.
-- [x] **Клиентские хуки:** Проведена синхронизация хуков через `python tools/plan-keeper/install.py` (ZCode, Claude Code, Antigravity, OpenCode).
-- [x] **Dev Gateway (:8791):** Конфиг `services/dev-gateway/config/servers.dev.json` переключен на нативный `obsidian-todo` в `talos`.
+- [x] **Гейты качества:** `make check` — ruff ✅ mypy ✅ pytest 80/80 ✅
+- [x] **Нативный MCP-сервер:** `python -m talos.connectors.mcp.server` — 25 инструментов.
+- [x] **apps/chronos/ удалён:** 189 файлов выведены (2026-09-28), история сохранена в git.
+- [x] **Шим plan-keeper:** `runner.path` → `talos/tools/plan-keeper/adapters/common/plan_keeper_cli.py` ✅
+- [x] **Шим zaebal:** `runner.path` → `talos/tools/zaebal/adapters/antigravity/zaebal_hook.py` ✅
+- [x] **Шим zaebal-core:** `runner.path` → `talos/tools/zaebal/core/zaebal.py` ✅
+- [x] **Шим choirboy:** `runner.path` → `talos/tools/choirboy/adapters/antigravity/choirboy_hook.py` ✅
+- [x] **Шим flare:** `daemon.path` → `talos/tools/flare/flare_daemon.py` ✅
+- [x] **Нет ни одного шима на `hephaestus-tools`:** проверено 2026-09-28.
+- [x] **Dev Gateway:** `servers.dev.json` — нативный `obsidian-todo` (Python), `obsidian-todo-mcp` (TS прокси).
 
 ---
 
-## 3. Процедура архивации легаси-репозиториев
+## 3. Финальная архивация внешних репозиториев (ручная)
 
 ### 3.1. `hephaestus-tools` (`D:/git/aegis-platform/hephaestus-tools`)
 
-1. В репозитории `hephaestus-tools` создать коммит-заглушку с сообщением:
-   ```text
-   chore: репозиторий консолидирован в talos (D:/git/aegis-platform/talos)
-   ```
-2. Обновить `README.md` в корне `hephaestus-tools` с баннером о переносе и ссылкой на `talos`.
-3. Отправить финальный коммит на GitHub (`git push origin main`).
-4. На GitHub: перевести репозиторий в статус **Archive / Read-Only** (`Settings -> Archive repository`).
-5. Локально: переместить каталог в архив либо удалить локальную копию после создания бэкапа:
-   ```powershell
-   Move-Item -LiteralPath "D:\git\aegis-platform\hephaestus-tools" "D:\git\aegis-platform\_archive\hephaestus-tools"
-   ```
+```powershell
+# Архивный коммит в hephaestus-tools
+cd D:\git\aegis-platform\hephaestus-tools
+git commit --allow-empty -m "chore: репозиторий консолидирован в talos (D:/git/aegis-platform/talos)"
+git push origin main
+# GitHub: Settings → Archive repository
+Move-Item -LiteralPath "D:\git\aegis-platform\hephaestus-tools" "D:\git\aegis-platform\_archive\hephaestus-tools"
+```
 
 ### 3.2. `chronosmanager-todo` (`D:/git/aegis-platform/chronosmanager-todo`)
 
-1. В репозитории `chronosmanager-todo` создать коммит-заглушку:
-   ```text
-   chore: перенесён в talos (apps/chronos)
-   ```
-2. Обновить `README.md` с указанием на `talos/apps/chronos`.
-3. Отправить на GitHub и перевести репозиторий в **Archive / Read-Only**.
-4. Локально: переместить в архив:
-   ```powershell
-   Move-Item -LiteralPath "D:\git\aegis-platform\chronosmanager-todo" "D:\git\aegis-platform\_archive\chronosmanager-todo"
-   ```
+```powershell
+# Архивный коммит в chronosmanager-todo
+cd D:\git\aegis-platform\chronosmanager-todo
+git commit --allow-empty -m "chore: перенесён в talos — apps/chronos (subtree cbba8ff), затем выведен 2026-09-28"
+git push origin main
+# GitHub: Settings → Archive repository
+Move-Item -LiteralPath "D:\git\aegis-platform\chronosmanager-todo" "D:\git\aegis-platform\_archive\chronosmanager-todo"
+```
 
 ---
 
-## 4. Откат при возникновении проблем
+## 4. Откат при проблемах
 
-Если какой-либо агент или скрипт потребует старый путь до завершения миграции хоста:
-1. Запустить `python tools/plan-keeper/install.py --status` для проверки актуального пути.
-2. При необходимости временного алиаса — использовать симлинк на уровне ОС:
-   ```cmd
-   mklink /J "D:\git\aegis-platform\hephaestus-tools" "D:\git\aegis-platform\talos"
-   ```
+```cmd
+# Проверка актуального шима plan-keeper
+python tools/plan-keeper/install.py --status
+
+# Временный алиас если что-то ещё смотрит на hephaestus-tools
+mklink /J "D:\git\aegis-platform\hephaestus-tools" "D:\git\aegis-platform\talos"
+```

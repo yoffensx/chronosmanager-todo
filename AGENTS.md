@@ -14,11 +14,10 @@
 ```text
 talos/
 ├── apps/
-│   ├── talos/                  # Python-супервизор (главное приложение)
-│   │   ├── pyproject.toml      # hatchling; консольная точка входа: talos = "talos.cli:main"
-│   │   ├── src/talos/          # cli/, core/, storage/, gates/, connectors/, hooks/
-│   │   └── tests/              # pytest
-│   └── chronos/                # Chronosmanager: Electron/Tauri GUI + MCP-сервер задач (pnpm)
+│   └── talos/                  # Python-супервизор (главное приложение)
+│       ├── pyproject.toml      # hatchling; консольная точка входа: talos = "talos.cli:main"
+│       ├── src/talos/          # cli/, core/, storage/, gates/, connectors/, hooks/
+│       └── tests/              # pytest
 ├── services/
 │   └── dev-gateway/            # Dual MCP Gateway :8791 (TS, builtin-skills)
 ├── packages/
@@ -27,6 +26,7 @@ talos/
 ├── tools/
 │   ├── zaebal/                 # Z.A.E.B.A.L. — протокол самоаудита агентов (Python stdlib)
 │   ├── plan-keeper/            # Sticky-план энфорсер, интеграция с Obsidian Vault (Python stdlib)
+│   ├── obsidian-todo-mcp/      # TS STDIO-прокси над Python MCP-сервером
 │   ├── agent-guard/            # AST-контроль опасных вызовов (TS)
 │   ├── choirboy/               # Детерминированный линтер/форматтер + хуки (TS + Python)
 │   ├── flare/                  # Графовый анализатор кодовой базы, blast radius (TS)
