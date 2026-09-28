@@ -1,6 +1,18 @@
-"""
-TALOS Gate Runner & Deterministic Quality Checker.
+"""TALOS Gate Runner & Deterministic Quality Checker.
+
 Запускает независимые скрипты гейтов в отдельных процессах ОС и валидирует exit codes.
+
+Компоненты:
+    QualityGate (Protocol)   — контракт адаптера качества кода.
+    RuffAdapter              — python -m ruff check <path> (интеграция choirboy).
+    MypyAdapter              — python -m mypy <path>.
+    ChoirboyGateRunner       — оркестратор нативных QualityGate-адаптеров.
+    GateResult (dataclass)   — результат одного DAG-гейта.
+    GateRunner               — исполнитель DAG-гейтов из talos.yaml (существующий).
+
+Архитектура (Hexagonal):
+    Subprocess I/O инкапсулирован в адаптерах (RuffAdapter, MypyAdapter).
+    ChoirboyGateRunner и GateRunner — оркестраторы без прямого I/O.
 """
 
 from __future__ import annotations
@@ -11,9 +23,138 @@ import subprocess
 import sys
 import time
 from dataclasses import dataclass
+from pathlib import Path
+from typing import Protocol, runtime_checkable
 
 from ..core.config import GateDefinition, TalosPipelineConfig
 
+# ---------------------------------------------------------------------------
+# Choirboy-адаптеры качества кода (Фаза 3 консолидации)
+# ---------------------------------------------------------------------------
+
+@dataclass
+class QualityGateResult:
+    """Результат одного нативного гейта качества кода."""
+    gate: str
+    ok: bool
+    stdout: str
+    stderr: str
+    returncode: int
+    duration_sec: float = 0.0
+
+    @property
+    def output(self) -> str:
+        return (self.stdout + "\n" + self.stderr).strip()
+
+
+@runtime_checkable
+class QualityGate(Protocol):
+    """Контракт адаптера гейта качества кода."""
+    name: str
+
+    def run(self, path: Path) -> QualityGateResult:
+        ...
+
+
+def _run_quality_subprocess(
+    cmd: list[str],
+    gate_name: str,
+    path: Path,
+    *,
+    timeout: int = 120,
+) -> QualityGateResult:
+    """Запускает subprocess и возвращает QualityGateResult."""
+    start = time.monotonic()
+    try:
+        res = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            cwd=str(path) if path.is_dir() else str(path.parent),
+            env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+        )
+        return QualityGateResult(
+            gate=gate_name,
+            ok=res.returncode == 0,
+            stdout=res.stdout,
+            stderr=res.stderr,
+            returncode=res.returncode,
+            duration_sec=time.monotonic() - start,
+        )
+    except subprocess.TimeoutExpired:
+        return QualityGateResult(
+            gate=gate_name, ok=False, stdout="",
+            stderr=f"Timeout after {timeout}s", returncode=-2,
+            duration_sec=time.monotonic() - start,
+        )
+    except Exception as exc:
+        return QualityGateResult(
+            gate=gate_name, ok=False, stdout="",
+            stderr=str(exc), returncode=-3,
+            duration_sec=time.monotonic() - start,
+        )
+
+
+class RuffAdapter:
+    """Адаптер Ruff: python -m ruff check <path> (интеграция choirboy)."""
+    name = "ruff"
+
+    def __init__(self, python: str = sys.executable, extra_args: list[str] | None = None) -> None:
+        self.python = python
+        self.extra_args = extra_args or []
+
+    def run(self, path: Path) -> QualityGateResult:
+        cmd = [self.python, "-m", "ruff", "check", str(path), *self.extra_args]
+        return _run_quality_subprocess(cmd, self.name, path)
+
+
+class MypyAdapter:
+    """Адаптер mypy: python -m mypy <path> (интеграция choirboy)."""
+    name = "mypy"
+
+    def __init__(
+        self,
+        python: str = sys.executable,
+        extra_args: list[str] | None = None,
+    ) -> None:
+        self.python = python
+        self.extra_args = extra_args or ["--ignore-missing-imports"]
+
+    def run(self, path: Path) -> QualityGateResult:
+        cmd = [self.python, "-m", "mypy", str(path), *self.extra_args]
+        return _run_quality_subprocess(cmd, self.name, path)
+
+
+class ChoirboyGateRunner:
+    """Оркестратор нативных QualityGate-адаптеров.
+
+    Пример:
+        runner = ChoirboyGateRunner([RuffAdapter(), MypyAdapter()])
+        results = runner.run_all(Path("apps/talos/src"))
+        if not runner.all_ok(results):
+            sys.exit(1)
+    """
+
+    def __init__(self, gates: list[QualityGate] | None = None) -> None:
+        self.gates: list[QualityGate] = gates if gates is not None else [
+            RuffAdapter(), MypyAdapter(),
+        ]
+
+    def run_all(self, path: Path) -> list[QualityGateResult]:
+        return [gate.run(path) for gate in self.gates]
+
+    @staticmethod
+    def all_ok(results: list[QualityGateResult]) -> bool:
+        return all(r.ok for r in results)
+
+    def run_all_ok(self, path: Path) -> bool:
+        return self.all_ok(self.run_all(path))
+
+
+# ---------------------------------------------------------------------------
+# Существующий DAG-гейт раннер (из talos.yaml)
+# ---------------------------------------------------------------------------
 
 @dataclass
 class GateResult:
