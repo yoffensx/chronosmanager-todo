@@ -30,7 +30,7 @@ function getAppIcon(): string | undefined {
     path.join(process.env.VITE_PUBLIC!, "icon.ico"),
     path.join(process.env.DIST!, "favicon.ico"),
     path.join(process.env.DIST!, "icon.ico"),
-    path.join(__dirname, "../backend/icons/icon.ico"),
+    path.join(__dirname, "../src-tauri/icons/icon.ico"),
   ]
   for (const c of candidates) {
     if (fs.existsSync(c)) return c
@@ -146,7 +146,7 @@ function initDb(dbPath: string) {
   // In Tauri, the migration was loaded from migrations/0001_init.sql
   // We can locate the migration file or embed it. Let's look for it in the workspace or app resources.
   let migrationSql = ""
-  const workspaceMigrationPath = path.join(__dirname, "../backend/migrations/0001_init.sql")
+  const workspaceMigrationPath = path.join(__dirname, "../src-tauri/migrations/0001_init.sql")
   const packagedMigrationPath = path.join(process.env.VITE_PUBLIC!, "migrations/0001_init.sql")
 
   if (fs.existsSync(workspaceMigrationPath)) {

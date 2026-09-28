@@ -10,7 +10,7 @@ This document provides system instructions, architectural context, and operation
 - **Desktop Runtime**: Electron (v42.x) with custom IPC bridges (`electron/main.ts`, `electron/preload.ts`).
 - **Frontend**: React 18, TypeScript, Tailwind CSS v4, Motion, dnd-kit, Lucide Icons (`gui/`).
 - **Storage**: Local SQLite database stored in `%APPDATA%\chronosmanager\todo.db` (and fallback `web-fallback.ts`).
-- **MCP Server**: Model Context Protocol server (`chronosmanager-todo-mcp-server/`) exposing tools to manage boards, tasks, columns, labels, subtasks, and templates.
+- **MCP Server**: Model Context Protocol server (вынесен в `services/chronos-mcp/` относительно корня монорепозитория) exposing tools to manage boards, tasks, columns, labels, subtasks, and templates.
 
 ---
 
@@ -25,10 +25,8 @@ chronosmanager-todo/
 │   ├── app/                    # Root App component, routing, styles
 │   ├── features/               # Feature modules (kanban, calendar, auth, settings, pomodoro)
 │   └── shared/                 # Reusable components, hooks, storage layer (`gui/shared/storage/`)
-├── chronosmanager-todo-mcp-server/ # Node.js MCP server exposing task/board tools
-│   ├── src/                    # MCP tools and SQLite client (`node:sqlite`)
-│   └── dist/                   # Compiled MCP server bundle
-├── backend/                    # Tauri backend configurations & migrations
+├── (MCP-сервер вынесен: ../services/chronos-mcp/) # Node.js MCP server (src/ + dist/)
+├── src-tauri/                    # Tauri backend configurations & migrations (ранее backend/)
 └── release/                    # Output directory for Windows installers (.exe) & unpacked binaries
 ```
 
@@ -42,7 +40,7 @@ chronosmanager-todo/
    - `window.electronAPI.dbSelect(query, params)`: Queries data. Translates `$1, $2` to `?` placeholders.
    - `window.electronAPI.dbExecute(query, params)`: Executes mutations.
 3. **Database Migrations**:
-   - Located in `backend/migrations/0001_init.sql`.
+   - Located in `src-tauri/migrations/0001_init.sql`.
 
 ---
 
@@ -65,7 +63,7 @@ When the **`chronosmanager`** MCP server is active, agents can use the following
 
 - **Run Dev Server (Web)**: `pnpm dev`
 - **Build Windows Executables**: `pnpm electron:build:win`
-- **Build MCP Server**: `cd chronosmanager-todo-mcp-server && npm run build`
+- **Build MCP Server**: `cd services/chronos-mcp && pnpm build` (путь от корня talos)
 - **Launch Desktop App**: `Start-Process -FilePath "release\win-unpacked\Chronosmanager.exe"`
 
 ---
