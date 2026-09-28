@@ -25,6 +25,8 @@ import { Column } from "./column"
 import { TaskCard } from "./task-card"
 import { TaskDialog } from "./task-dialog"
 import { reportError } from "@/shared/lib/errors"
+import { findMoveBlock, applyDropOrder } from "@/shared/lib/move-guards"
+import { useBoardWheelScroll } from "../lib/use-board-wheel"
 import { applyFilters, BoardFiltersButton, EMPTY_FILTERS, type BoardFilters } from "./board-filters"
 import { Button } from "@/shared/ui/button"
 import { Input } from "@/shared/ui/input"
@@ -61,37 +63,9 @@ export function Board({ board }: { board: BoardType }) {
     useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 10 } }),
   )
 
-  // Translate a vertical mouse-wheel into horizontal board scrolling — but
-  // only when the pointer is NOT over a column. While hovering a column, the
-  // wheel belongs entirely to that column's own vertical scroll.
+  // Wheel-хак вынесен в useBoardWheelScroll (features/kanban/lib).
   const scrollRef = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const container = scrollRef.current
-    if (!container) return
-
-    const onWheel = (e: WheelEvent) => {
-      // Respect intentional horizontal gestures (trackpads / shift+wheel).
-      if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return
-
-      // While the pointer is over a column body, leave the wheel to that
-      // column — never scroll the board horizontally.
-      let el = e.target as HTMLElement | null
-      while (el && el !== container) {
-        if (el.hasAttribute("data-column-body")) return
-        el = el.parentElement
-      }
-
-      // Elsewhere on the board (gaps, empty space), a vertical wheel scrolls
-      // the board horizontally.
-      if (container.scrollWidth > container.clientWidth) {
-        container.scrollLeft += e.deltaY
-        e.preventDefault()
-      }
-    }
-
-    container.addEventListener("wheel", onWheel, { passive: false })
-    return () => container.removeEventListener("wheel", onWheel)
-  }, [])
+  useBoardWheelScroll(scrollRef)
 
   const columns = useMemo(
     () =>
@@ -150,16 +124,8 @@ export function Board({ board }: { board: BoardType }) {
     const moving = activeTasks.find((t) => t.id === activeId)
     if (!moving) return
 
-    // Block if task is blocked by dependencies
-    const blockers = (moving.dependencyIds ?? []).map(depId => activeTasks.find(ct => ct.id === depId)).filter(ct => ct && !ct.completedAt)
-    if (blockers.length > 0) return
-
-    // Block if WIP limit is exceeded in target column
-    const destColObj = columns.find(c => c.id === overCol)
-    if (destColObj && destColObj.wipLimit != null) {
-      const count = activeTasks.filter(ct => ct.columnId === overCol && ct.id !== activeId).length
-      if (count >= destColObj.wipLimit) return
-    }
+    // Зависимости-блокеры и WIP-лимит: единое правило из move-guards.
+    if (findMoveBlock(moving, columns.find((c) => c.id === overCol), activeTasks)) return
 
     moveTasksLocally([{ ...moving, columnId: overCol }])
   }, [findColumnId, activeTasks, columns, moveTasksLocally])
@@ -195,45 +161,32 @@ export function Board({ board }: { board: BoardType }) {
     if (activeCol && activeCol !== overCol) {
       const moving = activeTasks.find((t) => t.id === activeId)
       if (moving) {
-        // Enforce blocker check
-        const blockers = (moving.dependencyIds ?? []).map(depId => activeTasks.find(ct => ct.id === depId)).filter(ct => ct && !ct.completedAt)
-        if (blockers.length > 0) {
+        const block = findMoveBlock(moving, columns.find((c) => c.id === overCol), activeTasks)
+        if (block === "dependencyBlocked") {
           reportError(t("taskDependencyBlocked"))
           setShakeTaskId(activeId)
           setTimeout(() => setShakeTaskId(null), 500)
           return
         }
-
-        // Enforce WIP limit check
-        const destColObj = columns.find(c => c.id === overCol)
-        if (destColObj && destColObj.wipLimit != null) {
-          const count = activeTasks.filter(ct => ct.columnId === overCol && ct.id !== activeId).length
-          if (count >= destColObj.wipLimit) {
-            reportError(t("wipLimitBlockedMsg"))
-            setShakeColumnId(overCol)
-            setShakeTaskId(activeId)
-            setTimeout(() => {
-              setShakeColumnId(null)
-              setShakeTaskId(null)
-            }, 500)
-            return
-          }
+        if (block === "wipLimit") {
+          reportError(t("wipLimitBlockedMsg"))
+          setShakeColumnId(overCol)
+          setShakeTaskId(activeId)
+          setTimeout(() => {
+            setShakeColumnId(null)
+            setShakeTaskId(null)
+          }, 500)
+          return
         }
       }
     }
 
-    const columnTasks = activeTasks
-      .filter((t) => t.columnId === overCol)
-      .sort((a, b) => a.position - b.position)
-    const oldIndex = columnTasks.findIndex((t) => t.id === activeId)
-    let newIndex = columnTasks.findIndex((t) => t.id === overId)
-    if (newIndex === -1) newIndex = columnTasks.length - 1
-    const reordered = [...columnTasks]
-    if (oldIndex !== -1) {
-      const [moved] = reordered.splice(oldIndex, 1)
-      reordered.splice(newIndex, 0, moved)
-    }
-    const updates = reordered.map((t, i) => ({ ...t, columnId: overCol, position: i }))
+    const columnTasks = activeTasks.filter((t) => t.columnId === overCol)
+    const updates = applyDropOrder(columnTasks, activeId, overId).map((t, i) => ({
+      ...t,
+      columnId: overCol,
+      position: i,
+    }))
     moveTasks(updates)
   }, [columns, findColumnId, activeTasks, moveTasks, reorderColumns])
 

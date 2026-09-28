@@ -2,6 +2,7 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 
 import { isActiveTask } from "../gui/shared/lib/types"
+import { findMoveBlock, applyDropOrder } from "../gui/shared/lib/move-guards"
 import { snapshotToState } from "../gui/shared/lib/store.tsx"
 import { addMonthsClamped, computeNextDue } from "../gui/shared/lib/recurrence"
 import { translate } from "../gui/shared/lib/i18n"
@@ -166,6 +167,42 @@ test("i18n: новый ключ noOtherTasks заполнен во всех ло
 
 test("i18n: translate падает в ru при неизвестной локали", () => {
   assert.equal(translate("calendar", "xx" as never), translate("calendar", "ru"))
+})
+
+// --- move-guards -----------------------------------------------------------
+
+const column = (id: string, wipLimit: number | null = null) => ({ id, boardId: "b1", name: id, position: 0, wipLimit })
+
+test("findMoveBlock: зависимость с незавершённой задачей блокирует перемещение", () => {
+  const blocker = task("blocker")
+  const moving = task("m", { dependencyIds: ["blocker"] })
+  assert.equal(findMoveBlock(moving, column("c2"), [blocker, moving]), "dependencyBlocked")
+  // Завершённый блокер не мешает.
+  const done = task("blocker", { completedAt: "2026-01-01T00:00:00Z" })
+  assert.equal(findMoveBlock(moving, column("c2"), [done, moving]), null)
+})
+
+test("findMoveBlock: WIP-лимит цели запрещает переход", () => {
+  const dest = column("c2", 2)
+  const moving = task("m")
+  const inDest = [task("x", { columnId: "c2" }), task("y", { columnId: "c2" })]
+  assert.equal(findMoveBlock(moving, dest, [...inDest, moving]), "wipLimit")
+  // С учётом уходящей задачи место есть; архив/удаление не считаются.
+  assert.equal(findMoveBlock(moving, dest, [task("x", { columnId: "c2", archivedAt: "a" }), task("y", { columnId: "c2" }), moving]), null)
+})
+
+test("applyDropOrder: active встаёт на позицию over, позиции нормализуются", () => {
+  const a = task("a", { position: 0 })
+  const b = task("b", { position: 1 })
+  const c = task("c", { position: 2 })
+  const ordered = applyDropOrder([a, b, c], "c", "a")
+  // active "c" встаёт на индекс over "a" (семантика прежнего splice-кода доски).
+  assert.deepEqual(ordered.map((t) => t.id), ["c", "a", "b"])
+  // over нет в колонке — в конец.
+  const tail = applyDropOrder([a, b, c], "c", "missing")
+  assert.deepEqual(tail.map((t) => t.id), ["a", "b", "c"])
+  // active отсутствует — порядок не меняется.
+  assert.deepEqual(applyDropOrder([a, b, c], "missing", "a").map((t) => t.id), ["a", "b", "c"])
 })
 
 // --- парсеры SQL-колонок ----------------------------------------------------

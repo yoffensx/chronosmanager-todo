@@ -1,5 +1,6 @@
 import type { Label, Subtask, Task } from "@/shared/lib/types"
 import { isActiveTask } from "@/shared/lib/types"
+import { findMoveBlock } from "@/shared/lib/move-guards"
 import { uid } from "@/shared/lib/utils"
 import { translate } from "@/shared/lib/i18n"
 import { getStoredLocale } from "@/shared/lib/theme"
@@ -211,21 +212,16 @@ export function createTasksSlice(
       }
 
       if (movedTask) {
-        // Enforce blocker check
-        const blockers = (movedTask.dependencyIds ?? []).map(depId => currentTasks.find(ct => ct.id === depId)).filter(ct => ct && !ct.completedAt)
-        if (blockers.length > 0) {
+        // Единое правило перемещения (зависимости-блокеры + WIP-лимит).
+        const destColumn = currentColumns.find((c) => c.id === movedTask!.columnId)
+        const block = findMoveBlock(movedTask, destColumn, currentTasks)
+        if (block === "dependencyBlocked") {
           reportError(translate("taskDependencyBlocked", getStoredLocale()))
           return
         }
-
-        // Enforce WIP limit check
-        const destColumn = currentColumns.find((c) => c.id === movedTask!.columnId)
-        if (destColumn && destColumn.wipLimit != null) {
-          const count = currentTasks.filter(ct => ct.columnId === destColumn.id && ct.id !== movedTask!.id && isActiveTask(ct)).length
-          if (count >= destColumn.wipLimit) {
-            reportError(translate("wipLimitBlockedMsg", getStoredLocale()))
-            return
-          }
+        if (block === "wipLimit") {
+          reportError(translate("wipLimitBlockedMsg", getStoredLocale()))
+          return
         }
       }
 
