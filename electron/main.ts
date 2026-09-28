@@ -136,117 +136,88 @@ function getDbPath(filename: string): string {
   return path.join(userDataPath, filename)
 }
 
+// Миграции применяются один раз и фиксируются в schema_migrations (правила —
+// src-tauri/database/README.md). Список синхронен db.rs; контракт — tests/schema-contract.test.cjs.
+const MIGRATIONS: { version: number; file: string; description: string }[] = [
+  { version: 1, file: "0001_core_kanban.sql", description: "core kanban: boards, columns, tasks" },
+  { version: 2, file: "0002_labels.sql", description: "labels and task_labels" },
+  { version: 3, file: "0003_subtasks.sql", description: "subtasks" },
+  { version: 4, file: "0004_calendar.sql", description: "calendars and calendar_events" },
+  { version: 5, file: "0005_templates.sql", description: "templates" },
+]
+
+function migrationsDir(): string {
+  const candidates = [
+    path.join(__dirname, "../src-tauri/database/migrations"), // dev: рабочее дерево репозитория
+    path.join(__dirname, "../database/migrations"), // packaged: dist/database (копирует vite-плагин)
+  ]
+  const dir = candidates.find((c) => fs.existsSync(path.join(c, MIGRATIONS[0].file)))
+  if (!dir) {
+    throw new Error(`migrations not found, looked in: ${candidates.join(", ")}`)
+  }
+  return dir
+}
+
+// Legacy-shim: БД, созданные до введения миграций (embedded fallback), не имеют
+// updated_at, на который ссылаются триггеры из 0001/0004/0005. Выразить это
+// SQL-миграцией нельзя: ALTER TABLE ADD COLUMN в SQLite не умеет IF NOT EXISTS,
+// а DEFAULT CURRENT_TIMESTAMP в ALTER запрещён. Поэтому колонку добавляет раннер
+// по факту наличия; fresh-БД получают её сразу из CREATE TABLE (миграции).
+const LEGACY_UPDATED_AT: { table: string; backfillFrom: string | null }[] = [
+  { table: "boards", backfillFrom: "created_at" },
+  { table: "tasks", backfillFrom: "created_at" },
+  { table: "calendars", backfillFrom: null },
+  { table: "templates", backfillFrom: "created_at" },
+]
+
+function ensureLegacyColumns() {
+  for (const { table, backfillFrom } of LEGACY_UPDATED_AT) {
+    const tableExists = db
+      .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?")
+      .get(table)
+    if (!tableExists) continue
+    const hasUpdatedAt = (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).some(
+      (c) => c.name === "updated_at"
+    )
+    if (!hasUpdatedAt) {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN updated_at TEXT`)
+      if (backfillFrom) {
+        db.exec(`UPDATE ${table} SET updated_at = ${backfillFrom} WHERE updated_at IS NULL`)
+      }
+    }
+  }
+}
+
 function initDb(dbPath: string) {
   if (db) return
 
   db = new Database(dbPath)
   db.pragma("foreign_keys = ON")
+  ensureLegacyColumns()
 
-  // Check if we need to run migrations.
-  // In Tauri, the migration was loaded from database/0001_init.sql
-  // We can locate the migration file or embed it. Let's look for it in the workspace or app resources.
-  let migrationSql = ""
-  const workspaceMigrationPath = path.join(__dirname, "../src-tauri/database/0001_init.sql")
-  const packagedMigrationPath = path.join(process.env.VITE_PUBLIC!, "database/0001_init.sql")
+  db.exec(
+    "CREATE TABLE IF NOT EXISTS schema_migrations (" +
+      "version INTEGER PRIMARY KEY, " +
+      "description TEXT NOT NULL, " +
+      "applied_at TEXT NOT NULL DEFAULT (datetime('now')))"
+  )
+  const applied = new Set(
+    (db.prepare("SELECT version FROM schema_migrations").all() as { version: number }[]).map((r) => r.version)
+  )
 
-  if (fs.existsSync(workspaceMigrationPath)) {
-    migrationSql = fs.readFileSync(workspaceMigrationPath, "utf-8")
-  } else if (fs.existsSync(packagedMigrationPath)) {
-    migrationSql = fs.readFileSync(packagedMigrationPath, "utf-8")
-  } else {
-    // Embedded fallback migration in case the file is missing
-    migrationSql = `
-      PRAGMA foreign_keys = ON;
-      CREATE TABLE IF NOT EXISTS boards (
-        id         TEXT PRIMARY KEY,
-        name       TEXT NOT NULL,
-        color      TEXT NOT NULL,
-        position   INTEGER NOT NULL,
-        created_at TEXT NOT NULL
-      );
-      CREATE TABLE IF NOT EXISTS columns (
-        id       TEXT PRIMARY KEY,
-        board_id TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
-        name     TEXT NOT NULL,
-        position INTEGER NOT NULL
-      );
-      CREATE TABLE IF NOT EXISTS tasks (
-        id                  TEXT PRIMARY KEY,
-        column_id           TEXT NOT NULL REFERENCES columns(id) ON DELETE CASCADE,
-        board_id            TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
-        title               TEXT NOT NULL,
-        description         TEXT NOT NULL DEFAULT '',
-        priority            TEXT NOT NULL DEFAULT 'medium',
-        due_date            TEXT,
-        position            INTEGER NOT NULL,
-        created_at          TEXT NOT NULL,
-        completed_at        TEXT,
-        has_due_time        INTEGER NOT NULL DEFAULT 0,
-        recurrence          TEXT NOT NULL DEFAULT 'none',
-        archived_at         TEXT,
-        deleted_at          TEXT,
-        focus_seconds       INTEGER NOT NULL DEFAULT 0,
-        due_end             TEXT,
-        recurrence_days     TEXT NOT NULL DEFAULT '[]',
-        recurrence_interval INTEGER NOT NULL DEFAULT 1,
-        recurrence_end      TEXT,
-        recurrence_count    INTEGER
-      );
-      CREATE TABLE IF NOT EXISTS labels (
-        id    TEXT PRIMARY KEY,
-        name  TEXT NOT NULL,
-        color TEXT NOT NULL
-      );
-      CREATE TABLE IF NOT EXISTS task_labels (
-        task_id  TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
-        label_id TEXT NOT NULL REFERENCES labels(id) ON DELETE CASCADE,
-        PRIMARY KEY (task_id, label_id)
-      );
-      CREATE TABLE IF NOT EXISTS subtasks (
-        id       TEXT PRIMARY KEY,
-        task_id  TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
-        title    TEXT NOT NULL,
-        done     INTEGER NOT NULL DEFAULT 0,
-        position INTEGER NOT NULL,
-        due_date TEXT
-      );
-      CREATE TABLE IF NOT EXISTS calendars (
-        id TEXT PRIMARY KEY,
-        name TEXT NOT NULL,
-        color TEXT NOT NULL,
-        source TEXT NOT NULL,
-        url TEXT,
-        google_calendar_id TEXT,
-        last_synced_at TEXT
-      );
-      CREATE TABLE IF NOT EXISTS calendar_events (
-        id TEXT PRIMARY KEY,
-        calendar_id TEXT NOT NULL REFERENCES calendars(id) ON DELETE CASCADE,
-        uid TEXT NOT NULL,
-        title TEXT NOT NULL,
-        description TEXT NOT NULL DEFAULT '',
-        start TEXT NOT NULL,
-        "end" TEXT,
-        all_day INTEGER NOT NULL DEFAULT 0
-      );
-      CREATE TABLE IF NOT EXISTS templates (
-        id TEXT PRIMARY KEY,
-        name TEXT NOT NULL,
-        kind TEXT NOT NULL CHECK (kind IN ('task', 'board')),
-        payload TEXT NOT NULL,
-        created_at TEXT NOT NULL
-      );
-      CREATE INDEX IF NOT EXISTS idx_columns_board ON columns(board_id);
-      CREATE INDEX IF NOT EXISTS idx_tasks_column ON tasks(column_id);
-      CREATE INDEX IF NOT EXISTS idx_tasks_board ON tasks(board_id);
-      CREATE INDEX IF NOT EXISTS idx_subtasks_task ON subtasks(task_id);
-      CREATE INDEX IF NOT EXISTS idx_calendar_events_calendar ON calendar_events(calendar_id);
-      CREATE INDEX IF NOT EXISTS idx_calendar_events_start ON calendar_events(start);
-    `
+  const dir = migrationsDir()
+  for (const m of MIGRATIONS) {
+    if (applied.has(m.version)) continue
+    const sql = fs.readFileSync(path.join(dir, m.file), "utf-8")
+    try {
+      db.transaction(() => {
+        db.exec(sql)
+        db.prepare("INSERT INTO schema_migrations (version, description) VALUES (?, ?)").run(m.version, m.description)
+      })()
+    } catch (err) {
+      throw new Error(`migration ${m.version} (${m.file}) failed`, { cause: err })
+    }
   }
-
-  // Execute migrations as a single transaction/exec block
-  db.exec(migrationSql)
 }
 
 // IPC Handlers: типизированные команды Chronos (Фаза 8); raw-SQL закрыт по умолчанию.

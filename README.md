@@ -34,7 +34,7 @@ pnpm tauri icon assets/icons/icon-source.png --output assets/icons
 pnpm tauri build
 ```
 
-В нативной сборке приложение автоматически использует SQLite-файл `todo.db` в пользовательской директории приложения. Схема создаётся миграциями (`src-tauri/database/0001_init.sql`).
+В нативной сборке приложение автоматически использует SQLite-файл `todo.db` в пользовательской директории приложения. Схема создаётся версионированными миграциями (`src-tauri/database/migrations/`, правила ведения — `src-tauri/database/README.md`).
 
 ## Архитектура хранилища
 

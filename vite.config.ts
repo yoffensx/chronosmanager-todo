@@ -1,8 +1,25 @@
-import { defineConfig } from "vite"
+import { defineConfig, type Plugin } from "vite"
 import react from "@vitejs/plugin-react"
 import tailwindcss from "@tailwindcss/vite"
 import path from "node:path"
+import fs from "node:fs"
 import electron from "vite-plugin-electron"
+
+// Packaged Electron читает миграции из dist/database (в dev — напрямую из
+// src-tauri/database/migrations), поэтому SQL копируется в dist на билде.
+function copyDatabaseMigrations(): Plugin {
+  return {
+    name: "chronos-copy-database-migrations",
+    closeBundle() {
+      const src = path.resolve(__dirname, "src-tauri/database/migrations")
+      const out = path.resolve(__dirname, "dist/database")
+      fs.mkdirSync(out, { recursive: true })
+      for (const file of fs.readdirSync(src)) {
+        if (file.endsWith(".sql")) fs.copyFileSync(path.join(src, file), path.join(out, file))
+      }
+    },
+  }
+}
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -10,6 +27,7 @@ export default defineConfig({
   // bundle icons for Tauri/Electron live in assets/icons.
   publicDir: "assets/public",
   plugins: [
+    copyDatabaseMigrations(),
     react(),
     tailwindcss(),
     electron([
