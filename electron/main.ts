@@ -16,7 +16,7 @@ const __dirname = path.dirname(__filename)
 // │   └── preload.js
 //
 process.env.DIST = path.join(__dirname, "../dist")
-process.env.VITE_PUBLIC = app.isPackaged ? process.env.DIST : path.join(process.env.DIST, "../public")
+process.env.VITE_PUBLIC = app.isPackaged ? process.env.DIST : path.join(process.env.DIST, "../assets/public")
 
 let win: BrowserWindow | null = null
 let tray: Tray | null = null
@@ -30,7 +30,7 @@ function getAppIcon(): string | undefined {
     path.join(process.env.VITE_PUBLIC!, "icon.ico"),
     path.join(process.env.DIST!, "favicon.ico"),
     path.join(process.env.DIST!, "icon.ico"),
-    path.join(__dirname, "../src-tauri/icons/icon.ico"),
+    path.join(__dirname, "../assets/icons/icon.ico"),
   ]
   for (const c of candidates) {
     if (fs.existsSync(c)) return c
@@ -143,11 +143,11 @@ function initDb(dbPath: string) {
   db.pragma("foreign_keys = ON")
 
   // Check if we need to run migrations.
-  // In Tauri, the migration was loaded from migrations/0001_init.sql
+  // In Tauri, the migration was loaded from database/0001_init.sql
   // We can locate the migration file or embed it. Let's look for it in the workspace or app resources.
   let migrationSql = ""
-  const workspaceMigrationPath = path.join(__dirname, "../src-tauri/migrations/0001_init.sql")
-  const packagedMigrationPath = path.join(process.env.VITE_PUBLIC!, "migrations/0001_init.sql")
+  const workspaceMigrationPath = path.join(__dirname, "../src-tauri/database/0001_init.sql")
+  const packagedMigrationPath = path.join(process.env.VITE_PUBLIC!, "database/0001_init.sql")
 
   if (fs.existsSync(workspaceMigrationPath)) {
     migrationSql = fs.readFileSync(workspaceMigrationPath, "utf-8")

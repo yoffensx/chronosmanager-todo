@@ -25,8 +25,11 @@ chronosmanager-todo/
 │   ├── app/                    # Root App component, routing, styles
 │   ├── features/               # Feature modules (kanban, calendar, auth, settings, pomodoro)
 │   └── shared/                 # Reusable components, hooks, storage layer (`gui/shared/storage/`)
+├── assets/                     # Общие ассеты приложения
+│   ├── icons/                  # Иконки бандлов: Tauri (bundle.icon), Electron-builder, android/ios
+│   └── public/                 # Vite publicDir → dist (favicon.ico, icon.ico, icon.png)
 ├── (MCP-сервер вынесен: ../services/chronos-mcp/) # Node.js MCP server (src/ + dist/)
-├── src-tauri/                    # Tauri backend configurations & migrations (ранее backend/)
+├── src-tauri/                  # Tauri backend: конфиг, Rust-код и database/ (SQL-миграции)
 └── release/                    # Output directory for Windows installers (.exe) & unpacked binaries
 ```
 
@@ -40,7 +43,7 @@ chronosmanager-todo/
    - `window.electronAPI.dbSelect(query, params)`: Queries data. Translates `$1, $2` to `?` placeholders.
    - `window.electronAPI.dbExecute(query, params)`: Executes mutations.
 3. **Database Migrations**:
-   - Located in `src-tauri/migrations/0001_init.sql`.
+   - Located in `src-tauri/database/0001_init.sql` (пакет `database/`, ранее `migrations/`).
 
 ---
 

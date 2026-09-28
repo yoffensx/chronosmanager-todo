@@ -6,6 +6,9 @@ import electron from "vite-plugin-electron"
 
 // https://vite.dev/config/
 export default defineConfig({
+  // Shared app assets: only web-facing files (favicon/window icons) go into dist;
+  // bundle icons for Tauri/Electron live in assets/icons.
+  publicDir: "assets/public",
   plugins: [
     react(),
     tailwindcss(),

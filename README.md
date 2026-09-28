@@ -28,19 +28,19 @@ pnpm dev
 pnpm tauri dev
 
 # генерация иконок из исходника (один раз)
-pnpm tauri icon src-tauri/icons/icon-source.png
+pnpm tauri icon assets/icons/icon-source.png --output assets/icons
 
 # сборка установщиков под текущую ОС (Windows / macOS / Linux)
 pnpm tauri build
 ```
 
-В нативной сборке приложение автоматически использует SQLite-файл `todo.db` в пользовательской директории приложения. Схема создаётся миграциями (`src-tauri/migrations/0001_init.sql`).
+В нативной сборке приложение автоматически использует SQLite-файл `todo.db` в пользовательской директории приложения. Схема создаётся миграциями (`src-tauri/database/0001_init.sql`).
 
 ## Архитектура хранилища
 
-`src/lib/storage/` содержит общий интерфейс `Storage` и две реализации:
+`gui/shared/storage/` содержит общий интерфейс `Storage` и реализации:
 
 - `tauri-sql.ts` — нативный SQLite (используется в собранном приложении)
 - `web-fallback.ts` — localStorage (используется в браузере/превью)
 
-Выбор реализации происходит автоматически в `src/lib/storage/index.ts` по наличию Tauri API.
+Выбор реализации происходит автоматически в `gui/shared/storage/index.ts` по наличию Tauri API.

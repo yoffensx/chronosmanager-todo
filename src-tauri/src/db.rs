@@ -5,7 +5,7 @@ pub fn init_plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R, std::op
         Migration {
             version: 1,
             description: "create initial schema",
-            sql: include_str!("../migrations/0001_init.sql"),
+            sql: include_str!("../database/0001_init.sql"),
             kind: MigrationKind::Up,
         },
     ];

@@ -74,7 +74,7 @@
       "dist-electron/**/*"
     ],
     "win": {
-      "icon": "src-tauri/icons/icon.ico",
+      "icon": "assets/icons/icon.ico",
       "target": [
         "nsis",
         "portable"
@@ -88,7 +88,7 @@
     },
     "linux": {
       "syncDesktopName": true,
-      "icon": "src-tauri/icons/icon.png",
+      "icon": "assets/icons/icon.png",
       "target": [
         "AppImage",
         "deb"
