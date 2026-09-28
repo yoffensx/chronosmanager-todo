@@ -6,6 +6,8 @@
  * "app:error" events and surfaces them to the user, so a failed background write
  * never fails silently and never crashes the tree.
  */
+import { translate } from "@/shared/lib/i18n"
+import { getStoredLocale } from "@/shared/lib/theme"
 
 const ERROR_EVENT = "app:error"
 
@@ -40,7 +42,7 @@ export function guard(
   op: () => Promise<unknown> | unknown,
   options: { rollback?: () => void; message?: string } = {},
 ): void {
-  const { rollback, message = "Не удалось сохранить изменения" } = options
+  const { rollback, message = translate("errSaveFailed", getStoredLocale()) } = options
   const fail = (cause: unknown) => {
     try {
       rollback?.()

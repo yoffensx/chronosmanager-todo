@@ -460,6 +460,9 @@ const DICT = {
 
   // --- Зависимости задач ---
   noOtherTasks: { ru: "На этой доске нет других задач", en: "No other tasks on this board", es: "No hay otras tareas en este tablero", de: "Keine anderen Aufgaben auf diesem Board", fr: "Aucune autre tâche sur ce tableau", pl: "Brak innych zadań na tej tablicy" },
+
+  // --- Ошибки ---
+  errSaveFailed: { ru: "Не удалось сохранить изменения", en: "Failed to save changes", es: "No se pudo guardar el cambio", de: "Änderungen konnten nicht gespeichert werden", fr: "Échec de l'enregistrement des modifications", pl: "Nie udało się zapisać zmian" },
 } satisfies Record<string, Entry>
 
 export type TranslationKey = keyof typeof DICT
