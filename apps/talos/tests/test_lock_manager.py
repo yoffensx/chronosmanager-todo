@@ -2,6 +2,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+
 from talos.core.lock_manager import LockManager
 
 

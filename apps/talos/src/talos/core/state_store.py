@@ -9,7 +9,7 @@ import json
 import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Dict, List, Optional, Set
+from typing import Any
 
 
 @dataclass
@@ -17,24 +17,24 @@ class StepExecutionState:
     step_id: str
     status: str = "pending"  # pending | ready | running | completed | failed
     retries: int = 0
-    started_at: Optional[float] = None
-    completed_at: Optional[float] = None
-    last_error: Optional[str] = None
-    git_commit: Optional[str] = None
-    gate_results: List[Dict[str, any]] = field(default_factory=list)
+    started_at: float | None = None
+    completed_at: float | None = None
+    last_error: str | None = None
+    git_commit: str | None = None
+    gate_results: list[dict[str, Any]] = field(default_factory=list)
 
 
 class StateStore:
     def __init__(self, state_file_path: str | Path):
         self.path = Path(state_file_path).resolve()
-        self.states: Dict[str, StepExecutionState] = {}
+        self.states: dict[str, StepExecutionState] = {}
         self._load()
 
     def _load(self) -> None:
         if not self.path.exists():
             return
         try:
-            with open(self.path, "r", encoding="utf-8") as f:
+            with open(self.path, encoding="utf-8") as f:
                 raw = json.load(f)
             for k, v in raw.get("steps", {}).items():
                 self.states[k] = StepExecutionState(**v)
@@ -53,7 +53,7 @@ class StateStore:
             json.dump(raw, f, indent=2, ensure_ascii=False)
         temp_path.replace(self.path)
 
-    def get_completed_step_ids(self) -> Set[str]:
+    def get_completed_step_ids(self) -> set[str]:
         return {
             step_id
             for step_id, st in self.states.items()
@@ -66,7 +66,7 @@ class StateStore:
         st.started_at = time.time()
         self.save()
 
-    def mark_completed(self, step_id: str, git_commit: Optional[str] = None) -> None:
+    def mark_completed(self, step_id: str, git_commit: str | None = None) -> None:
         st = self.states.setdefault(step_id, StepExecutionState(step_id=step_id))
         st.status = "completed"
         st.completed_at = time.time()

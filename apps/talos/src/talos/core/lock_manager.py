@@ -7,11 +7,9 @@ TALOS Distributed Session Lock Manager (Lease Service).
 from __future__ import annotations
 
 import json
-import os
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
 
 
 @dataclass
@@ -35,16 +33,16 @@ class LockManager:
     def __init__(self, lock_file: str | Path = ".talos/locks.json", default_ttl_sec: int = 3600):
         self.lock_file = Path(lock_file).resolve()
         self.default_ttl = default_ttl_sec
-        self.locks: Dict[str, TaskLock] = {}
+        self.locks: dict[str, TaskLock] = {}
         self._load()
 
     def _load(self) -> None:
         if not self.lock_file.exists():
             return
         try:
-            with open(self.lock_file, "r", encoding="utf-8") as f:
+            with open(self.lock_file, encoding="utf-8") as f:
                 raw = json.load(f)
-            now = time.time()
+
             for tid, val in raw.items():
                 lock = TaskLock(**val)
                 # Отсекаем протухшие аренды
@@ -66,8 +64,8 @@ class LockManager:
         task_id: str,
         session_id: str,
         agent_name: str = "generic-agent",
-        ttl_sec: Optional[int] = None,
-    ) -> Tuple[bool, Optional[str]]:
+        ttl_sec: int | None = None,
+    ) -> tuple[bool, str | None]:
         """
         Пытается захватить блокировку (аренду) на задачу.
         Если задача уже заблокирована ДРУГОЙ активной сессией — возвращает False и сообщение.
@@ -97,7 +95,7 @@ class LockManager:
         self._save()
         return True, None
 
-    def release_lock(self, task_id: str, session_id: Optional[str] = None) -> bool:
+    def release_lock(self, task_id: str, session_id: str | None = None) -> bool:
         """Освобождает блокировку задачи."""
         self._load()
         if task_id not in self.locks:
@@ -112,14 +110,14 @@ class LockManager:
         self._save()
         return True
 
-    def get_lock(self, task_id: str) -> Optional[TaskLock]:
+    def get_lock(self, task_id: str) -> TaskLock | None:
         self._load()
         lk = self.locks.get(task_id)
         if lk and not lk.is_expired:
             return lk
         return None
 
-    def get_session_task(self, session_id: str) -> Optional[TaskLock]:
+    def get_session_task(self, session_id: str) -> TaskLock | None:
         """Возвращает задачу, закрепленную за данной сессией."""
         self._load()
         for lk in self.locks.values():
@@ -127,7 +125,7 @@ class LockManager:
                 return lk
         return None
 
-    def is_locked(self, task_id: str, session_id: Optional[str] = None) -> bool:
+    def is_locked(self, task_id: str, session_id: str | None = None) -> bool:
         """Проверяет, заблокирована ли задача кем-то другим."""
         lk = self.get_lock(task_id)
         if not lk:

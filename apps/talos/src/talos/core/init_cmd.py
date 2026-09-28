@@ -5,9 +5,7 @@ TALOS Repository Initializer.
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
-
 
 DEFAULT_TALOS_YAML = """# ===========================================================================
 # TALOS Deterministic Pipeline Manifest (talos.yaml)

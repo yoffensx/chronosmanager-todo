@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import asdict, dataclass
-from typing import Any, Dict, List, Optional
+
 import yaml
 
 from ..storage.base import TaskCard
@@ -18,13 +18,13 @@ from ..storage.base import TaskCard
 class WindowedSlice:
     task_id: str
     title: str
-    phase: Optional[str]
+    phase: str | None
     status: str
     spec_summary: str
-    active_subtasks: List[str]
-    completed_subtasks: List[str]
-    invariants: List[str]
-    blocking_gates: List[str]
+    active_subtasks: list[str]
+    completed_subtasks: list[str]
+    invariants: list[str]
+    blocking_gates: list[str]
     instructions_for_agent: str
 
     def to_yaml(self) -> str:

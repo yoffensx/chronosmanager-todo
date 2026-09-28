@@ -6,8 +6,6 @@ TALOS Session Hook for Antigravity.
 
 from __future__ import annotations
 
-import sys
-from pathlib import Path
 from talos.cli import TalosApp
 
 

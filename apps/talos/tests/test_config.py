@@ -4,6 +4,7 @@
 
 import unittest
 from pathlib import Path
+
 from talos.core.config import TalosPipelineConfig
 
 

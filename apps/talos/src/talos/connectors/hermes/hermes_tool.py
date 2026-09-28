@@ -5,13 +5,12 @@ TALOS Native Tool for NousResearch/hermes-agent.
 
 from __future__ import annotations
 
-import json
 import subprocess
 import sys
-from typing import Any, Dict, Optional
+from typing import Any
 
 
-def talos_get_current_task() -> Dict[str, Any]:
+def talos_get_current_task() -> dict[str, Any]:
     """
     Получить срез активной задачи (Windowed Slice): текущий шаг, ТЗ, чекбоксы, инварианты и блокирующие гейты.
     Использовать вместо чтения файлов плана через файловый менеджер.
@@ -25,7 +24,7 @@ def talos_get_current_task() -> Dict[str, Any]:
     }
 
 
-def talos_tick_subtask(subtask_title: str) -> Dict[str, Any]:
+def talos_tick_subtask(subtask_title: str) -> dict[str, Any]:
     """
     Отметить подзадачу выполненной. TALOS сам обновит файл хранилища на диске.
     """
@@ -37,7 +36,7 @@ def talos_tick_subtask(subtask_title: str) -> Dict[str, Any]:
     }
 
 
-def talos_verify_gates() -> Dict[str, Any]:
+def talos_verify_gates() -> dict[str, Any]:
     """
     Запустить детерминированные гейты качества (прогон тестов, проверка отсутствия удаления тестов, AST).
     """

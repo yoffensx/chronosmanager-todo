@@ -148,7 +148,7 @@ class TestDriftAndStop(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
         self.root = Path(self._tmp.name)
-        self.projects = make_fake_vault(self.root / "vault")
+        self.projects = make_fake_vault(self.root)
         self.data = self.root / "aegis-data"
 
     def tearDown(self) -> None:

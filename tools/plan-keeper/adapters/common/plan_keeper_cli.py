@@ -146,7 +146,7 @@ def run_hook(
             вывод (fail-open). Код выхода всегда 0.
     """
     try:
-        payload = stdin_payload if stdin_payload is not None else read_stdin_payload()
+        payload = stdin_payload if stdin_payload is not None else {}
         hint = cwd_hint or (
             str(payload.get("cwd")) if payload.get("cwd") else os.getcwd()
         )
@@ -327,6 +327,7 @@ def main() -> None:
         project=args.project,
         cwd_hint=args.cwd,
         explicit_vault=explicit_vault,
+        stdin_payload=read_stdin_payload(),
     )
     if output:
         print(output)

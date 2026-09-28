@@ -4,10 +4,9 @@ TALOS Pipeline Configuration Loader and Validator.
 
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+
 import yaml
 
 
@@ -25,10 +24,10 @@ class StepDefinition:
     role: str = "coder"
     runner: str = "agent"  # agent | script | deterministic
     agent_driver: str = "hermes"  # hermes | antigravity | claude | opencode
-    command: Optional[str] = None
-    depends_on: List[str] = field(default_factory=list)
-    gates: List[str] = field(default_factory=list)
-    spec_file: Optional[str] = None
+    command: str | None = None
+    depends_on: list[str] = field(default_factory=list)
+    gates: list[str] = field(default_factory=list)
+    spec_file: str | None = None
 
 
 @dataclass
@@ -47,8 +46,8 @@ class TalosPipelineConfig:
     name: str
     description: str
     settings: PipelineSettings
-    gates: Dict[str, GateDefinition]
-    steps: List[StepDefinition]
+    gates: dict[str, GateDefinition]
+    steps: list[StepDefinition]
 
     @classmethod
     def load_from_file(cls, path: str | Path) -> TalosPipelineConfig:
@@ -56,7 +55,7 @@ class TalosPipelineConfig:
         if not p.exists():
             raise FileNotFoundError(f"TALOS manifest not found: {p}")
 
-        with open(p, "r", encoding="utf-8") as f:
+        with open(p, encoding="utf-8") as f:
             data = yaml.safe_load(f) or {}
 
         settings_raw = data.get("settings", {})
@@ -69,7 +68,7 @@ class TalosPipelineConfig:
             tasks_dir=settings_raw.get("tasks_dir", "specs"),
         )
 
-        gates: Dict[str, GateDefinition] = {}
+        gates: dict[str, GateDefinition] = {}
         for g_id, g_val in data.get("gates", {}).items():
             gates[g_id] = GateDefinition(
                 command=g_val.get("command", ""),
@@ -77,7 +76,7 @@ class TalosPipelineConfig:
                 timeout_sec=g_val.get("timeout_sec", 60),
             )
 
-        steps: List[StepDefinition] = []
+        steps: list[StepDefinition] = []
         for s_val in data.get("steps", []):
             steps.append(
                 StepDefinition(

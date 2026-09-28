@@ -1,6 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
+
 from talos.storage.markdown_vault import MarkdownVaultTaskStore
 
 

@@ -8,16 +8,14 @@ from __future__ import annotations
 
 import argparse
 import ast
-import os
 import sys
 from pathlib import Path
-from typing import List, Tuple
 
 
 class AstSecurityVisitor(ast.NodeVisitor):
     def __init__(self, filename: str):
         self.filename = filename
-        self.violations: List[Tuple[int, str]] = []
+        self.violations: list[tuple[int, str]] = []
 
     def visit_Call(self, node: ast.Call) -> None:
         # Запрет eval() и exec()
@@ -29,8 +27,8 @@ class AstSecurityVisitor(ast.NodeVisitor):
         self.generic_visit(node)
 
 
-def scan_file(file_path: Path) -> List[Tuple[str, int, str]]:
-    results = []
+def scan_file(file_path: Path) -> list[tuple[str, int, str]]:
+    results: list[tuple[str, int, str]] = []
     if file_path.suffix != ".py":
         return results
 

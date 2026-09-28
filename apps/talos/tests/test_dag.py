@@ -1,5 +1,6 @@
 import unittest
-from talos.core.config import StepDefinition, TalosPipelineConfig, PipelineSettings, GateDefinition
+
+from talos.core.config import PipelineSettings, StepDefinition, TalosPipelineConfig
 from talos.core.dag import DagResolver
 
 

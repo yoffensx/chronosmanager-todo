@@ -22,7 +22,7 @@ from __future__ import annotations
 import json
 import os
 import sys
-from typing import Any, Optional
+from typing import Any
 
 from talos.connectors.mcp.schemas import TOOLS
 from talos.connectors.obsidian_todo import VaultFS
@@ -31,7 +31,7 @@ try:
     from mcp.server import Server
     from mcp.server.stdio import stdio_server
 except ImportError:  # pragma: no cover - окружение без MCP SDK
-    Server = None  # type: ignore[assignment]
+    Server = None  # type: ignore[assignment, misc]
 
 VAULT_PATH = os.environ.get("OBSIDIAN_VAULT_PATH", "D:\\STORAGEKIR")
 
@@ -86,7 +86,7 @@ def _vault() -> VaultFS:
     return VaultFS(VAULT_PATH)
 
 
-def _scoped_subtask_id(args: dict[str, Any]) -> Optional[str | int]:
+def _scoped_subtask_id(args: dict[str, Any]) -> str | int | None:
     """Разрешает id подзадачи по контракту скоупинга (subtaskId > taskId+id)."""
     if args.get("subtaskId") is not None:
         return args["subtaskId"]
@@ -128,7 +128,9 @@ def dispatch_tool(name: str, args: dict[str, Any]) -> Any:
     if name in ("list_projects", "list_boards"):
         return [p.to_dict() for p in vault.list_projects()]
     if name == "create_project":
-        return vault.create_project(str(args["name"]), args.get("color")).to_dict()
+        return vault.create_project(
+            str(args["name"]), str(args.get("color") or "#4f46e5")
+        ).to_dict()
     if name == "list_columns":
         project_key = args.get("project") or args.get("boardId") or args.get("projectSlug")
         return [c.to_dict() for c in vault.list_columns(project_key)]

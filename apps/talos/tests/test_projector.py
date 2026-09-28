@@ -1,4 +1,5 @@
 import unittest
+
 from talos.core.projector import WindowedContextProjector
 from talos.storage.base import Subtask, TaskCard
 

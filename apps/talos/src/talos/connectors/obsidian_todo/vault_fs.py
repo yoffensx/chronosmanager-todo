@@ -32,7 +32,7 @@ import re
 import time
 from dataclasses import replace
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 import frontmatter
 
@@ -73,13 +73,13 @@ class VaultFS:
         projects_dir_name: имя каталога проектов (env ``PROJECTS_DIR_NAME``).
     """
 
-    def __init__(self, vault_path: str, projects_dir_name: Optional[str] = None):
+    def __init__(self, vault_path: str, projects_dir_name: str | None = None):
         folder = projects_dir_name or os.environ.get("PROJECTS_DIR_NAME") or "Projects"
         if Path(vault_path).name.lower() == folder.lower():
             self.projects_dir = Path(vault_path)
         else:
             self.projects_dir = Path(vault_path) / folder
-        self._config_cache: Optional[tuple[dict, float]] = None
+        self._config_cache: tuple[dict, float] | None = None
 
     # ── Конфигурация ────────────────────────────────────────────────────────
 
@@ -118,14 +118,14 @@ class VaultFS:
                 projects.append(project)
         return sorted(projects, key=lambda p: (p.position, p.name))
 
-    def find_project(self, query: Optional[str] = None, cwd: Optional[str] = None) -> Optional[Project]:
+    def find_project(self, query: str | None = None, cwd: str | None = None) -> Project | None:
         """Разрешает проект по запросу/алиасу/cwd; None, если не найден."""
         resolved = self.resolve_project_with_prefix(query, cwd)
         return resolved[0] if resolved else None
 
     def resolve_project_with_prefix(
-        self, query: Optional[str] = None, cwd: Optional[str] = None
-    ) -> Optional[tuple[Project, Optional[str]]]:
+        self, query: str | None = None, cwd: str | None = None
+    ) -> tuple[Project, str | None] | None:
         """Разрешает проект и тег-префикс сабмодуля.
 
         Порядок: доменный резолвер (карта сабмодулей + cwd + пользовательские
@@ -176,7 +176,7 @@ class VaultFS:
 
     # ── Колонки ─────────────────────────────────────────────────────────────
 
-    def list_columns(self, project_query: Optional[str] = None) -> list[Column]:
+    def list_columns(self, project_query: str | None = None) -> list[Column]:
         """Колонки проекта либо сводные колонки всех проектов (с board_id)."""
         if project_query:
             project = self.find_project(project_query)
@@ -202,7 +202,7 @@ class VaultFS:
     # ── Задачи ──────────────────────────────────────────────────────────────
 
     def list_tasks(
-        self, project_query: Optional[str] = None, column_query: Optional[str] = None
+        self, project_query: str | None = None, column_query: str | None = None
     ) -> list[Task]:
         """Список задач (всех проектов или одного, всех колонок или одной)."""
         if project_query:
@@ -233,7 +233,7 @@ class VaultFS:
                         tasks.append(task)
         return sorted(tasks, key=lambda t: t.position)
 
-    def find_task_by_id(self, task_id: str) -> Optional[Task]:
+    def find_task_by_id(self, task_id: str) -> Task | None:
         """Ищет карточку по UUID во всех проектах и колонках."""
         for task in self.list_tasks():
             if task.id == task_id:
@@ -243,13 +243,13 @@ class VaultFS:
     def create_task(
         self,
         title: str,
-        project: Optional[str] = None,
-        cwd: Optional[str] = None,
-        column: Optional[str] = None,
+        project: str | None = None,
+        cwd: str | None = None,
+        column: str | None = None,
         description: str = "",
         priority: Priority = "medium",
-        labels: Optional[list[str]] = None,
-        due_date: Optional[str] = None,
+        labels: list[str] | None = None,
+        due_date: str | None = None,
         force: bool = False,
     ) -> dict:
         """Создаёт карточку задачи (или возвращает похожую активную при дедупликации).
@@ -435,12 +435,12 @@ class VaultFS:
     def finalize_task(
         self,
         task_id: str,
-        summary: Optional[str] = None,
-        cwd: Optional[str] = None,
-        tokens_in: Optional[int] = None,
-        tokens_out: Optional[int] = None,
-        cost_est: Optional[float] = None,
-        duration_sec: Optional[float] = None,
+        summary: str | None = None,
+        cwd: str | None = None,
+        tokens_in: int | None = None,
+        tokens_out: int | None = None,
+        cost_est: float | None = None,
+        duration_sec: float | None = None,
         force: bool = False,
     ) -> dict:
         """Атомарно закрывает задачу: инварианты, git-метаданные, телеметрия, Done.
@@ -537,7 +537,7 @@ class VaultFS:
         """Перегенерирует корневой ``_dashboard.md`` Vault."""
         return sync_dashboard(self.projects_dir)
 
-    def sync_changelog(self, custom_aegis_root: Optional[str] = None) -> dict:
+    def sync_changelog(self, custom_aegis_root: str | None = None) -> dict:
         """Синхронизирует ``_changelog.md`` Vault и ``docs/CHANGELOG.md`` модулей."""
         all_tasks = self.list_tasks()
         result = sync_all_changelogs(self.projects_dir, custom_aegis_root or detect_aegis_root(), all_tasks)
@@ -548,7 +548,7 @@ class VaultFS:
             "updatedAt": result.updated_at,
         }
 
-    def audit_tasks(self, project_query: Optional[str] = None) -> dict:
+    def audit_tasks(self, project_query: str | None = None) -> dict:
         """Аудит колонки In Progress: заброшенные задачи старше 24 часов."""
         tasks = self.list_tasks(project_query, "In Progress")
         stale = [
@@ -591,7 +591,8 @@ class VaultFS:
             elif key == "done":
                 done.append(task)
 
-        by_priority = lambda t: _PRIORITY_WEIGHT.get(t.priority, 0)
+        def by_priority(t: Task) -> int:
+            return _PRIORITY_WEIGHT.get(t.priority, 0)
         in_prog.sort(key=by_priority, reverse=True)
         todo.sort(key=by_priority, reverse=True)
 
@@ -641,7 +642,7 @@ class VaultFS:
             "recentDone": recent_done,
         }
 
-    def search_tasks(self, query: str, project_query: Optional[str] = None, limit: int = 10) -> list[dict]:
+    def search_tasks(self, query: str, project_query: str | None = None, limit: int = 10) -> list[dict]:
         """Поиск по заголовку (10), ярлыкам (5) и описанию (2) со сниппетом."""
         q = query.lower().strip()
         matches = []
@@ -723,7 +724,7 @@ class VaultFS:
         task_id: str,
         subtask_id: str | int,
         done: bool = False,
-        title: Optional[str] = None,
+        title: str | None = None,
     ) -> dict:
         """Обновляет подзадачу (статус/переименование) с вычисткой чекбокса при переименовании."""
         task = self._require_task(task_id)
@@ -750,7 +751,7 @@ class VaultFS:
 
     # ── Ярлыки ──────────────────────────────────────────────────────────────
 
-    def list_labels(self, project_query: Optional[str] = None) -> list[dict]:
+    def list_labels(self, project_query: str | None = None) -> list[dict]:
         """Уникальные ярлыки задач проекта (или всех проектов)."""
         labels: dict[str, None] = {}
         for task in self.list_tasks(project_query):
@@ -758,7 +759,7 @@ class VaultFS:
                 labels.setdefault(label, None)
         return [{"name": name} for name in labels]
 
-    def create_label(self, project_query: str, name: str, color: Optional[str] = None) -> dict:
+    def create_label(self, project_query: str, name: str, color: str | None = None) -> dict:
         """Декларирует ярлык (obsidian-todo хранит ярлыки на карточках)."""
         return {"name": name, "color": color}
 
@@ -768,12 +769,12 @@ class VaultFS:
 
     # ── Внутренние методы ───────────────────────────────────────────────────
 
-    def _read_project_meta(self, folder_name: str) -> Optional[Project]:
+    def _read_project_meta(self, folder_name: str) -> Project | None:
         meta_path = self.projects_dir / folder_name / "_project.md"
         if meta_path.exists():
             try:
                 post = frontmatter.load(str(meta_path))
-                data = post.metadata
+                data: dict[str, Any] = post.metadata
                 columns_data = data.get("columns")
                 if isinstance(columns_data, list) and columns_data:
                     columns = [
@@ -808,7 +809,7 @@ class VaultFS:
 
     def _write_project_meta(self, folder_name: str, project: Project) -> None:
         meta_path = self.projects_dir / folder_name / "_project.md"
-        frontmatter_data = {
+        frontmatter_data: dict[str, Any] = {
             "id": project.id,
             "name": project.name,
             "color": project.color,
@@ -835,12 +836,13 @@ class VaultFS:
         post = frontmatter.Post(body, **frontmatter_data)
         meta_path.write_text(frontmatter.dumps(post), encoding="utf-8")
 
-    def _read_task_file(self, file_path: Path, default_project: str, default_column: str) -> Optional[Task]:
+    def _read_task_file(self, file_path: Path, default_project: str, default_column: str) -> Task | None:
         try:
             post = frontmatter.load(str(file_path))
         except Exception:
             return None
-        data = post.metadata
+        raw_metadata: Any = post.metadata
+        data: dict[str, Any] = dict(raw_metadata) if isinstance(raw_metadata, dict) else {}
         body = post.content.strip()
 
         h1 = re.match(r"^#\s+(.+)[ \t]*\r?\n", body)
@@ -854,8 +856,9 @@ class VaultFS:
             body = body[:subtasks_idx].strip()
 
         subtasks: list[Subtask] = []
-        if isinstance(data.get("subtasks"), list):
-            for idx, s in enumerate(data["subtasks"]):
+        subtasks_raw = data.get("subtasks")
+        if isinstance(subtasks_raw, list):
+            for idx, s in enumerate(subtasks_raw):
                 if isinstance(s, dict):
                     subtasks.append(
                         Subtask(
@@ -879,9 +882,21 @@ class VaultFS:
                     Subtask(id=str(len(subtasks) + 1), title=checkbox.title, done=checkbox.done, position=len(subtasks))
                 )
 
-        def num(key: str) -> Optional[float]:
+        def num(key: str) -> float | None:
             value = data.get(key)
-            return None if value in (None, "") else float(value)
+            if value is None or value == "":
+                return None
+            try:
+                return float(str(value))
+            except (ValueError, TypeError):
+                return None
+
+        labels_raw = data.get("labels")
+        labels = [str(x) for x in labels_raw] if isinstance(labels_raw, list) else []
+
+        tokens_in_raw = data.get("tokens_in")
+        tokens_out_raw = data.get("tokens_out")
+        position_raw = data.get("position")
 
         return Task(
             id=str(data.get("id") or generate_id()),
@@ -890,17 +905,17 @@ class VaultFS:
             status=str(data.get("status") or data.get("column") or default_column),
             title=title_from_header or file_path.stem,
             description=body,
-            priority=data.get("priority") or "medium",
-            labels=[str(x) for x in data.get("labels") or []],
+            priority=str(data.get("priority") or "medium"),
+            labels=labels,
             subtasks=subtasks,
             created_at=str(data.get("created_at") or ""),
             completed_at=str(data["completed_at"]) if data.get("completed_at") else None,
             due_date=str(data["due_date"]) if data.get("due_date") else None,
             submodule=str(data["submodule"]) if data.get("submodule") else None,
-            position=int(data.get("position") or 0),
+            position=int(str(position_raw)) if position_raw is not None else 0,
             file_path=str(file_path),
-            tokens_in=int(data["tokens_in"]) if data.get("tokens_in") is not None else None,
-            tokens_out=int(data["tokens_out"]) if data.get("tokens_out") is not None else None,
+            tokens_in=int(str(tokens_in_raw)) if tokens_in_raw is not None else None,
+            tokens_out=int(str(tokens_out_raw)) if tokens_out_raw is not None else None,
             cost_est=num("cost_est"),
             duration_sec=num("duration_sec"),
         )

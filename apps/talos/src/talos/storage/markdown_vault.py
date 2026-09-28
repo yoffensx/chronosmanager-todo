@@ -6,10 +6,8 @@ Triage -> Todo -> Ready -> In Progress -> Blocked / Review -> Done.
 
 from __future__ import annotations
 
-import os
-import re
 from pathlib import Path
-from typing import Dict, List, Optional
+
 import yaml
 
 from .base import BaseTaskStore, Subtask, TaskCard
@@ -34,7 +32,7 @@ class MarkdownVaultTaskStore(BaseTaskStore):
         for col in KANBAN_COLUMNS:
             (self.root / col).mkdir(parents=True, exist_ok=True)
 
-    def _parse_md_file(self, file_path: Path) -> Optional[TaskCard]:
+    def _parse_md_file(self, file_path: Path) -> TaskCard | None:
         if not file_path.is_file() or not file_path.name.endswith(".md"):
             return None
 
@@ -64,7 +62,7 @@ class MarkdownVaultTaskStore(BaseTaskStore):
         phase = frontmatter.get("phase")
 
         # Парсинг подзадач из чеклиста
-        subtasks: List[Subtask] = []
+        subtasks: list[Subtask] = []
         for line in body.splitlines():
             line_str = line.strip()
             if line_str.startswith("- [ ]") or line_str.startswith("- [x]") or line_str.startswith("- [X]"):
@@ -86,8 +84,8 @@ class MarkdownVaultTaskStore(BaseTaskStore):
             raw_path=str(file_path),
         )
 
-    def list_tasks(self, status: Optional[str] = None) -> List[TaskCard]:
-        tasks: List[TaskCard] = []
+    def list_tasks(self, status: str | None = None) -> list[TaskCard]:
+        tasks: list[TaskCard] = []
         patterns = []
         if status:
             patterns.append(f"{status}/*.md")
@@ -109,25 +107,25 @@ class MarkdownVaultTaskStore(BaseTaskStore):
                     tasks.append(card)
         return tasks
 
-    def get_task(self, task_id: str) -> Optional[TaskCard]:
+    def get_task(self, task_id: str) -> TaskCard | None:
         for md_file in self.root.glob("*/*.md"):
             card = self._parse_md_file(md_file)
             if card and (card.id == task_id or card.title == task_id or md_file.stem == task_id):
                 return card
         return None
 
-    def get_active_task(self) -> Optional[TaskCard]:
+    def get_active_task(self) -> TaskCard | None:
         in_prog = self.list_tasks(status="In Progress")
         return in_prog[0] if in_prog else None
 
-    def get_ready_candidates(self) -> List[TaskCard]:
+    def get_ready_candidates(self) -> list[TaskCard]:
         """Возвращает задачи, готовые для подхвата агентами (сначала Ready, затем In Progress, затем Todo)."""
         ready = self.list_tasks(status="Ready")
         in_prog = self.list_tasks(status="In Progress")
         todo = self.list_tasks(status="Todo")
         return ready + in_prog + todo
 
-    def get_kanban_summary(self) -> Dict[str, int]:
+    def get_kanban_summary(self) -> dict[str, int]:
         summary = {col: 0 for col in KANBAN_COLUMNS}
         for col in KANBAN_COLUMNS:
             summary[col] = len(self.list_tasks(status=col))

@@ -17,7 +17,6 @@ import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Optional
 
 from .types import Task
 
@@ -150,7 +149,7 @@ def parse_task_date(task: Task) -> str:
     return ""
 
 
-def format_date(iso_str: Optional[str]) -> str:
+def format_date(iso_str: str | None) -> str:
     """Форматирует ISO-дату в ``YYYY-MM-DD``; для пустых значений — ``N/A``."""
     if not iso_str or iso_str in ("null", "undefined"):
         return "N/A"

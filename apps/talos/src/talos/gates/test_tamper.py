@@ -9,7 +9,6 @@ from __future__ import annotations
 import argparse
 import subprocess
 import sys
-from pathlib import Path
 
 
 def check_git_diff_tampering(strict: bool = True) -> int:
@@ -45,8 +44,8 @@ def check_git_diff_tampering(strict: bool = True) -> int:
                             stderr=subprocess.DEVNULL,
                         )
                         deleted_asserts = [
-                            l for l in diff_content.splitlines()
-                            if l.startswith("-") and ("assert" in l or "expect(" in l)
+                            line for line in diff_content.splitlines()
+                            if line.startswith("-") and ("assert" in line or "expect(" in line)
                         ]
                         if deleted_asserts:
                             tampered_files.append((filepath, f"УДАЛЕНИЕ ПРОВЕРОК/ASSERTS ({len(deleted_asserts)} строк)"))

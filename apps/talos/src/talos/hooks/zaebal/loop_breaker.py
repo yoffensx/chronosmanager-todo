@@ -7,9 +7,7 @@ TALOS Loop Breaker (миграция логики ZAEBAL).
 from __future__ import annotations
 
 import json
-import time
 from pathlib import Path
-from typing import Optional
 
 
 class LoopBreaker:

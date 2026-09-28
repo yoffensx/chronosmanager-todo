@@ -5,19 +5,16 @@ TALOS Bridge for NousResearch/hermes-agent.
 
 from __future__ import annotations
 
-import json
-import os
 import subprocess
-import sys
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any
 
 
 class HermesTalosBridge:
     def __init__(self, workspace_dir: str = "."):
         self.workspace = Path(workspace_dir).resolve()
 
-    def run_hermes_step(self, prompt: str, timeout_sec: int = 300) -> Dict[str, Any]:
+    def run_hermes_step(self, prompt: str, timeout_sec: int = 300) -> dict[str, Any]:
         """
         Запускает hermes-agent CLI для решения переданной задачи.
         """

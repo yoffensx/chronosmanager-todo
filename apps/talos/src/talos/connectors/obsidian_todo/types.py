@@ -15,7 +15,6 @@ from __future__ import annotations
 import re
 import uuid
 from dataclasses import dataclass, field
-from typing import Optional
 
 Priority = str  # "low" | "medium" | "high" | "critical"
 
@@ -110,15 +109,15 @@ class Task:
     labels: list[str] = field(default_factory=list)
     subtasks: list[Subtask] = field(default_factory=list)
     created_at: str = ""
-    completed_at: Optional[str] = None
-    due_date: Optional[str] = None
-    submodule: Optional[str] = None
+    completed_at: str | None = None
+    due_date: str | None = None
+    submodule: str | None = None
     position: int = 0
-    file_path: Optional[str] = None
-    tokens_in: Optional[int] = None
-    tokens_out: Optional[int] = None
-    cost_est: Optional[float] = None
-    duration_sec: Optional[float] = None
+    file_path: str | None = None
+    tokens_in: int | None = None
+    tokens_out: int | None = None
+    cost_est: float | None = None
+    duration_sec: float | None = None
 
     def incomplete_subtasks(self) -> list[Subtask]:
         """Возвращает незавершённые подзадачи (для инварианта закрытия задач)."""
@@ -171,7 +170,7 @@ class Column:
     id: str
     name: str
     position: int = 0
-    board_id: Optional[str] = None
+    board_id: str | None = None
 
     def to_dict(self) -> dict:
         """Сериализация в JSON-совместимый словарь для ответов MCP-инструментов."""

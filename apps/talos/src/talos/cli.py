@@ -7,11 +7,9 @@ talos status, talos next, talos task, talos gate, talos validate.
 from __future__ import annotations
 
 import argparse
-import os
 import subprocess
 import sys
 from pathlib import Path
-from typing import Optional
 
 from .core.config import TalosPipelineConfig
 from .core.dag import DagResolver
@@ -23,7 +21,7 @@ from .storage.markdown_vault import MarkdownVaultTaskStore
 
 
 class TalosApp:
-    def __init__(self, config_path: str = "talos.yaml", state_path: Optional[str] = None):
+    def __init__(self, config_path: str = "talos.yaml", state_path: str | None = None):
         self.config_path = Path(config_path).resolve()
         self.config = TalosPipelineConfig.load_from_file(self.config_path)
         self.dag = DagResolver(self.config)
@@ -43,9 +41,9 @@ class TalosApp:
         completed = self.state_store.get_completed_step_ids()
         ready = self.dag.get_ready_steps(completed)
 
-        print(f"\n========================================================")
+        print("\n========================================================")
         print(f"  🛡️ TALOS Supervisor: {self.config.name}")
-        print(f"========================================================")
+        print("========================================================")
         print(f"Всего шагов в DAG: {len(self.config.steps)}")
         print(f"Завершено:         {len(completed)} / {len(self.config.steps)}")
         print(f"Готово к работе:   {len(ready)}")
@@ -86,7 +84,7 @@ class TalosApp:
 
         print("========================================================\n")
 
-    def show_task_context(self, session_id: Optional[str] = None, agent_name: Optional[str] = "agent") -> None:
+    def show_task_context(self, session_id: str | None = None, agent_name: str | None = "agent") -> None:
         target_task = None
         if session_id:
             existing_lock = self.lock_manager.get_session_task(session_id)
@@ -206,7 +204,7 @@ def main() -> None:
     subparsers.add_parser("validate", help="Проверить манифест и DAG")
     subparsers.add_parser("status", help="Вывести статус выполнения DAG")
     subparsers.add_parser("next", help="Запустить следующий шаг")
-    
+
     ctx_p = subparsers.add_parser("context", help="Показать оконную проекцию активной задачи")
     ctx_p.add_argument("--session", default=None, help="ID сессии агента")
     ctx_p.add_argument("--agent", default="agent", help="Имя агента")
@@ -223,7 +221,7 @@ def main() -> None:
     # Управление задачами без FS
     task_p = subparsers.add_parser("task", help="Управление задачами")
     task_sub = task_p.add_subparsers(dest="task_command")
-    
+
     task_curr_p = task_sub.add_parser("current", help="Показать активную задачу")
     task_curr_p.add_argument("--session", default=None, help="ID сессии агента")
     task_curr_p.add_argument("--agent", default="agent", help="Имя агента")

@@ -11,7 +11,6 @@ import subprocess
 import sys
 import time
 from dataclasses import dataclass
-from typing import Dict, List, Optional
 
 from ..core.config import GateDefinition, TalosPipelineConfig
 
@@ -24,11 +23,11 @@ class GateResult:
     exit_code: int
     duration_sec: float
     output: str
-    error: Optional[str] = None
+    error: str | None = None
 
 
 class GateRunner:
-    def __init__(self, gates: Dict[str, GateDefinition], cwd: str = "."):
+    def __init__(self, gates: dict[str, GateDefinition], cwd: str = "."):
         self.gates = gates
         self.cwd = os.path.abspath(cwd)
 
@@ -90,7 +89,7 @@ class GateRunner:
                 error=str(e),
             )
 
-    def run_all(self) -> List[GateResult]:
+    def run_all(self) -> list[GateResult]:
         results = []
         for name in self.gates:
             res = self.run_gate(name)

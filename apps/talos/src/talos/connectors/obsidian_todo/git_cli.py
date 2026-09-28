@@ -13,7 +13,6 @@ from __future__ import annotations
 import os
 import subprocess
 from dataclasses import dataclass
-from typing import Optional
 
 
 @dataclass(frozen=True)
@@ -26,8 +25,8 @@ class GitMetadata:
         dirty: есть ли незакоммиченные изменения.
     """
 
-    commit: Optional[str] = None
-    branch: Optional[str] = None
+    commit: str | None = None
+    branch: str | None = None
     dirty: bool = False
 
 
@@ -44,7 +43,7 @@ def _run_git(args: str, cwd: str) -> str:
     return result.stdout.strip()
 
 
-def get_git_metadata(cwd: Optional[str] = None) -> Optional[GitMetadata]:
+def get_git_metadata(cwd: str | None = None) -> GitMetadata | None:
     """Собирает метаданные git для каталога агента.
 
     Args:

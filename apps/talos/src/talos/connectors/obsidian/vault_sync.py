@@ -5,10 +5,8 @@ TALOS Obsidian Vault Sync Connector.
 
 from __future__ import annotations
 
-from typing import Dict, List
 
-
-def format_talos_checklist_for_obsidian(steps: List[Dict[str, str]], completed_ids: set[str]) -> str:
+def format_talos_checklist_for_obsidian(steps: list[dict[str, str]], completed_ids: set[str]) -> str:
     """
     Формирует чеклист шагов для вставки в карточку задачи Obsidian.
     """

@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Optional
 
 
 @dataclass(frozen=True)
@@ -28,7 +27,7 @@ class SubmoduleMapping:
     """
 
     project: str
-    prefix: Optional[str] = None
+    prefix: str | None = None
 
 
 #: SSOT-карта репозиториев, сабмодулей и алиасов → проекты Vault.
@@ -102,15 +101,15 @@ class ResolvedProject:
     """
 
     project_folder: str
-    prefix: Optional[str] = None
+    prefix: str | None = None
 
 
 def resolve_project(
-    query: Optional[str] = None,
-    cwd: Optional[str] = None,
-    available_project_folders: Optional[list[str]] = None,
-    custom_aliases: Optional[dict[str, dict]] = None,
-) -> Optional[ResolvedProject]:
+    query: str | None = None,
+    cwd: str | None = None,
+    available_project_folders: list[str] | None = None,
+    custom_aliases: dict[str, dict] | None = None,
+) -> ResolvedProject | None:
     """Разрешает имя проекта/сабмодуля или определяет проект по cwd.
 
     Порядок разрешения:
@@ -181,7 +180,7 @@ def resolve_project(
 _TAG_RE = re.compile(r"^\[[^\]]+\]\s*")
 
 
-def format_task_title(title: str, auto_prefix: Optional[str] = None) -> str:
+def format_task_title(title: str, auto_prefix: str | None = None) -> str:
     """Добавляет тег-префикс сабмодуля к заголовку задачи, если его ещё нет.
 
     Заголовок с любым собственным тегом ``[...]`` не дополняется вторым.
