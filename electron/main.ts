@@ -220,7 +220,7 @@ function initDb(dbPath: string) {
   }
 }
 
-// IPC Handlers: типизированные команды Chronos (Фаза 8); raw-SQL закрыт по умолчанию.
+// IPC Handlers: типизированные команды Chronos (частичная поверхность "GUI=MCP").
 // Одинаковая валидация main+MCP; транзакция на привилегированной стороне.
 function assertRenderer(event: Electron.IpcMainInvokeEvent): void {
   const url = event.senderFrame?.url || event.sender.getURL?.() || "";
@@ -229,14 +229,18 @@ function assertRenderer(event: Electron.IpcMainInvokeEvent): void {
   }
 }
 
-const ALLOW_RAW_SQL = process.env.CHRONOS_ALLOW_RAW_SQL === "1";
+// raw-SQL IPC — рабочий транспорт GUI-адаптера gui/shared/storage/electron-sql.ts:
+// все операции хранилища идут через него. Типизированный chronos-op покрывает лишь
+// узкое подмножество операций, поэтому raw-SQL открыт по умолчанию; закрыть каналы
+// досрочно можно флагом CHRONOS_DENY_RAW_SQL=1 (см. apps/chronos/README.md).
+const DENY_RAW_SQL = process.env.CHRONOS_DENY_RAW_SQL === "1";
 
 type ChronosOp =
   | { op: "list-boards" }
   | { op: "list-columns"; boardId: string }
   | { op: "list-tasks"; boardId: string; columnId?: string }
   | { op: "create-task"; boardId: string; columnId: string; title: string; description?: string; priority?: string }
-  | { op: "move-task"; id: string; columnId: string; expectedRevision?: number }
+  | { op: "move-task"; id: string; columnId: string }
   | { op: "finalize-task"; id: string; summary?: string };
 
 function validateOp(arg: any): ChronosOp {
@@ -245,10 +249,7 @@ function validateOp(arg: any): ChronosOp {
   if (arg.op === "list-columns" && typeof arg.boardId === "string") return arg;
   if (arg.op === "list-tasks" && typeof arg.boardId === "string") return arg;
   if (arg.op === "create-task" && typeof arg.boardId === "string" && typeof arg.columnId === "string" && typeof arg.title === "string" && arg.title.length > 0 && arg.title.length <= 500) return arg;
-  if (arg.op === "move-task" && typeof arg.id === "string" && typeof arg.columnId === "string") {
-    if (arg.expectedRevision !== undefined && !Number.isInteger(arg.expectedRevision)) throw new Error("bad revision");
-    return arg;
-  }
+  if (arg.op === "move-task" && typeof arg.id === "string" && typeof arg.columnId === "string") return arg;
   if (arg.op === "finalize-task" && typeof arg.id === "string") return arg;
   throw new Error(`validation failed for op: ${arg.op}`);
 }
@@ -270,10 +271,9 @@ ipcMain.handle("chronos-op", (event, arg: ChronosOp) => {
     return { id };
   }
   if (v.op === "move-task") {
-    if (v.expectedRevision !== undefined) {
-      const cur = db.prepare("SELECT revision FROM tasks WHERE id = ?").get(v.id) as any;
-      if (!cur || cur.revision !== v.expectedRevision) throw new Error("revision conflict");
-    }
+    // Оптимистичная конкуренция (expectedRevision) убрана: колонки tasks.revision
+    // нет в миграциях 0001–0005 — SELECT падал бы на любой БД. Вернётся вместе с
+    // миграцией, добавляющей revision.
     db.prepare("UPDATE tasks SET column_id = ? WHERE id = ?").run(v.columnId, v.id);
     return { id: v.id };
   }
@@ -302,7 +302,7 @@ ipcMain.handle("db-load", (_, dbName: string) => {
 ipcMain.handle("db-select", (event, { query, params }: { query: string; params: any[] }) => {
   try {
     assertRenderer(event);
-    if (!ALLOW_RAW_SQL) throw new Error("raw-SQL IPC закрыт (Фаза 8): используйте chronos-op");
+    if (DENY_RAW_SQL) throw new Error("raw-SQL IPC закрыт флагом CHRONOS_DENY_RAW_SQL=1");
     if (!db) throw new Error("Database not loaded")
     const transformedQuery = query.replace(/\$\d+/g, "?")
     const stmt = db.prepare(transformedQuery)
@@ -316,7 +316,7 @@ ipcMain.handle("db-select", (event, { query, params }: { query: string; params: 
 ipcMain.handle("db-execute", (event, { query, params }: { query: string; params: any[] }) => {
   try {
     assertRenderer(event);
-    if (!ALLOW_RAW_SQL) throw new Error("raw-SQL IPC закрыт (Фаза 8): используйте chronos-op");
+    if (DENY_RAW_SQL) throw new Error("raw-SQL IPC закрыт флагом CHRONOS_DENY_RAW_SQL=1");
     if (!db) throw new Error("Database not loaded")
     // Transaction queries: BEGIN, COMMIT, ROLLBACK don't need parameters.
     const upper = query.trim().toUpperCase()
