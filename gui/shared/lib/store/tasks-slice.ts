@@ -1,5 +1,6 @@
 import type { Label, Subtask, Task } from "@/shared/lib/types"
 import { isActiveTask } from "@/shared/lib/types"
+import { DONE_KEEP_VISIBLE, staleDoneTaskIds } from "@/shared/lib/archive"
 import { findMoveBlock } from "@/shared/lib/move-guards"
 import { uid } from "@/shared/lib/utils"
 import { translate } from "@/shared/lib/i18n"
@@ -7,7 +8,90 @@ import { getStoredLocale } from "@/shared/lib/theme"
 import { guard, reportError } from "@/shared/lib/errors"
 import { computeNextDue } from "@/shared/lib/recurrence"
 import type { PersistFn } from "./persist"
-import type { Slice, StoreGet, StoreSet } from "./types"
+import type { MoveSourceState, Slice, StoreGet, StoreSet } from "./types"
+
+/**
+ * Продолжить рекуррентную цепочку: создать следующее появление задачи в
+ * fromColumnId (для автозавершения перетаскиванием цепочка продолжается в
+ * колонке-источнике, а не в Done). Ничего не делает для не-рекуррентных задач.
+ */
+function spawnNextRecurrence(
+  task: Task,
+  fromColumnId: string,
+  get: StoreGet,
+  set: StoreSet,
+): void {
+  const next = computeNextDue(task)
+  if (!next) return
+  const s = get().storage!
+  let nextEnd: string | null = null
+  if (task.dueEnd && task.dueDate) {
+    const deltaMs = next.getTime() - new Date(task.dueDate).getTime()
+    nextEnd = new Date(new Date(task.dueEnd).getTime() + deltaMs).toISOString()
+  }
+  const nextCount = task.recurrenceCount != null ? task.recurrenceCount - 1 : null
+  const position = get().tasks.filter((t) => t.columnId === fromColumnId).length
+  guard(
+    () =>
+      s
+        .createTask({
+          columnId: fromColumnId,
+          boardId: task.boardId,
+          title: task.title,
+          description: task.description,
+          priority: task.priority,
+          dueDate: next.toISOString(),
+          hasDueTime: task.hasDueTime,
+          dueEnd: nextEnd,
+          recurrence: task.recurrence,
+          recurrenceDays: task.recurrenceDays,
+          recurrenceInterval: task.recurrenceInterval,
+          recurrenceEnd: task.recurrenceEnd,
+          recurrenceCount: nextCount,
+          position,
+        })
+        .then(async (created) => {
+          if (task.labelIds.length > 0) {
+            await s.setTaskLabels(created.id, task.labelIds)
+            created = { ...created, labelIds: [...task.labelIds] }
+          }
+          set((prev) => {
+            const tasks = [...prev.tasks, created]
+            return {
+              tasks,
+              activeTasks: tasks.filter(isActiveTask),
+            }
+          })
+        }),
+    { message: translate("errCreateRecurring", getStoredLocale()) },
+  )
+}
+
+/**
+ * Авто-архив: завершённые задачи в done-kind колонках сверх последних
+ * DONE_KEEP_VISIBLE на доску получают archivedAt (окно по completedAt,
+ * новейшие остаются). Модульная функция, а не вызов действия из get(): харнес
+ * тестов собирает стор без действий — так же, как spawnNextRecurrence.
+ * Восстановление — через страницу «Архив»; в undo-историю не попадает
+ * (действие в SKIP_ACTIONS, вложенные вызовы сливаются с родительским действием).
+ */
+function sweepAutoArchive(get: StoreGet, set: StoreSet, persist: PersistFn): void {
+  const ids = staleDoneTaskIds(get().tasks, get().columns, DONE_KEEP_VISIBLE)
+  if (ids.length === 0) return
+  const archivedAt = new Date().toISOString()
+  set((prev) => {
+    const stale = new Set(ids)
+    const tasks = prev.tasks.map((t) =>
+      stale.has(t.id) && !t.archivedAt ? { ...t, archivedAt } : t,
+    )
+    return {
+      tasks,
+      activeTasks: tasks.filter(isActiveTask),
+    }
+  })
+  const s = get().storage!
+  persist(() => Promise.all(ids.map((id) => s.updateTask(id, { archivedAt }))))
+}
 
 export function createTasksSlice(
   set: StoreSet,
@@ -22,6 +106,7 @@ export function createTasksSlice(
   | "archiveTask"
   | "restoreTask"
   | "purgeTask"
+  | "autoArchiveStaleDone"
   | "moveTasks"
   | "moveTasksLocally"
   | "createLabel"
@@ -105,50 +190,10 @@ export function createTasksSlice(
       const s = get().storage!
       persist(() => s.updateTask(id, { completedAt }))
 
-      const next = completedAt && task ? computeNextDue(task) : null
-      if (completedAt && task && next) {
-        let nextEnd: string | null = null
-        if (task.dueEnd && task.dueDate) {
-          const deltaMs = next.getTime() - new Date(task.dueDate).getTime()
-          nextEnd = new Date(new Date(task.dueEnd).getTime() + deltaMs).toISOString()
-        }
-        const nextCount = task.recurrenceCount != null ? task.recurrenceCount - 1 : null
-        const position = get().tasks.filter((t) => t.columnId === task.columnId).length
-        guard(
-          () =>
-            s
-              .createTask({
-                columnId: task.columnId,
-                boardId: task.boardId,
-                title: task.title,
-                description: task.description,
-                priority: task.priority,
-                dueDate: next.toISOString(),
-                hasDueTime: task.hasDueTime,
-                dueEnd: nextEnd,
-                recurrence: task.recurrence,
-                recurrenceDays: task.recurrenceDays,
-                recurrenceInterval: task.recurrenceInterval,
-                recurrenceEnd: task.recurrenceEnd,
-                recurrenceCount: nextCount,
-                position,
-              })
-              .then(async (created) => {
-                if (task.labelIds.length > 0) {
-                  await s.setTaskLabels(created.id, task.labelIds)
-                  created = { ...created, labelIds: [...task.labelIds] }
-                }
-                set((prev) => {
-                  const tasks = [...prev.tasks, created]
-                  return {
-                    tasks,
-                    activeTasks: tasks.filter(isActiveTask),
-                  }
-                })
-              }),
-          { message: translate("errCreateRecurring", getStoredLocale()) },
-        )
-      }
+      if (completedAt && task) spawnNextRecurrence(task, task.columnId, get, set)
+
+      // Завершение могло раздуть Done сверх окна видимости — свип сразу.
+      sweepAutoArchive(get, set, persist)
     },
     deleteTask: (id) => {
       const deletedAt = new Date().toISOString()
@@ -174,6 +219,11 @@ export function createTasksSlice(
       const s = get().storage!
       persist(() => s.updateTask(id, { archivedAt }))
     },
+    /**
+     * Действие-обёртка для внешних вызовов (App: свип на старте и по таймеру);
+     * внутри слайса завершения зовут sweepAutoArchive напрямую.
+     */
+    autoArchiveStaleDone: () => sweepAutoArchive(get, set, persist),
     restoreTask: (id) => {
       set((prev) => {
         const tasks = prev.tasks.map((t) =>
@@ -198,14 +248,44 @@ export function createTasksSlice(
       const s = get().storage!
       persist(() => s.deleteTask(id))
     },
-    moveTasks: (updated) => {
+    moveTasks: (updated, sourceState) => {
       const currentTasks = get().tasks
       const currentColumns = get().columns
-      let movedTask: Task | null = null
 
-      for (const t of updated) {
-        const oldTask = currentTasks.find(ot => ot.id === t.id)
-        if (oldTask && oldTask.columnId !== t.columnId) {
+      // Источник переноса: снимок на старте drag (drag-превью уже успевает
+      // поменять columnId в сторе до drop) либо живое состояние (bulk-move
+      // и другие вызовы без превью).
+      const sourceOf = (id: string): Pick<Task, "columnId" | "completedAt"> | null => {
+        const snap = sourceState?.get(id)
+        if (snap) return snap
+        return currentTasks.find((ot) => ot.id === id) ?? null
+      }
+      const kindOf = (columnId: string) =>
+        currentColumns.find((c) => c.id === columnId)?.kind
+
+      // kind-роли колонок (ADR-0006) управляют фактом завершённости при смене
+      // колонки: вход в done завершает задачу, выход из done переоткрывает.
+      // Реордер внутри колонки и колонки без ролей факты не трогают.
+      const now = new Date().toISOString()
+      const completedNow: { task: Task; fromColumnId: string }[] = []
+      const patched = updated.map((t) => {
+        const src = sourceOf(t.id)
+        if (!src || src.columnId === t.columnId) return t
+        if (kindOf(t.columnId) === "done" && !t.completedAt) {
+          const completed = { ...t, completedAt: now }
+          completedNow.push({ task: completed, fromColumnId: src.columnId })
+          return completed
+        }
+        if (kindOf(t.columnId) !== "done" && kindOf(src.columnId) === "done" && t.completedAt) {
+          return { ...t, completedAt: null }
+        }
+        return t
+      })
+
+      let movedTask: Task | null = null
+      for (const t of patched) {
+        const src = sourceOf(t.id)
+        if (src && src.columnId !== t.columnId) {
           movedTask = t
           break
         }
@@ -225,7 +305,7 @@ export function createTasksSlice(
         }
       }
 
-      const byId = new Map(updated.map((t) => [t.id, t]))
+      const byId = new Map(patched.map((t) => [t.id, t]))
       set((prev) => {
         const tasks = prev.tasks.map((t) => byId.get(t.id) ?? t)
         return {
@@ -234,7 +314,24 @@ export function createTasksSlice(
         }
       })
       const s = get().storage!
-      persist(() => s.saveTaskPositions(updated))
+      persist(() => s.saveTaskPositions(patched))
+
+      // completed_at не входит в saveTaskPositions — изменившийся факт
+      // завершённости пишется отдельно.
+      for (const t of patched) {
+        const before = sourceOf(t.id)?.completedAt ?? null
+        if ((t.completedAt ?? null) !== (before ?? null)) {
+          persist(() => s.updateTask(t.id, { completedAt: t.completedAt ?? null }))
+        }
+      }
+
+      // Рекуррентные цепочки продолжаются и при автозавершении переносом.
+      for (const { task, fromColumnId } of completedNow) {
+        spawnNextRecurrence(task, fromColumnId, get, set)
+      }
+
+      // Завершение могло раздуть Done сверх окна видимости — свип сразу.
+      sweepAutoArchive(get, set, persist)
     },
     moveTasksLocally: (updated) => {
       const byId = new Map(updated.map((t) => [t.id, t]))
@@ -310,12 +407,15 @@ export function createTasksSlice(
     },
     toggleSubtask: (subtaskId, done) => {
       set((prev) => {
-        const tasks = prev.tasks.map((t) => ({
-          ...t,
-          subtasks: t.subtasks.map((st) =>
-            st.id === subtaskId ? { ...st, done } : st,
-          ),
-        }))
+        const owner = prev.tasks.find((t) => t.subtasks.some((st) => st.id === subtaskId))
+        if (!owner) return prev
+        // Клонируется только задача-владелец: безусловный map по всем задачам
+        // здесь ломал memo всех карточек и аллоцировал n объектов на один чекбокс.
+        const tasks = prev.tasks.map((t) =>
+          t.id === owner.id
+            ? { ...t, subtasks: t.subtasks.map((st) => (st.id === subtaskId ? { ...st, done } : st)) }
+            : t,
+        )
         return {
           tasks,
           activeTasks: tasks.filter(isActiveTask),
@@ -326,12 +426,13 @@ export function createTasksSlice(
     },
     updateSubtaskTitle: (subtaskId, title) => {
       set((prev) => {
-        const tasks = prev.tasks.map((t) => ({
-          ...t,
-          subtasks: t.subtasks.map((st) =>
-            st.id === subtaskId ? { ...st, title } : st,
-          ),
-        }))
+        const owner = prev.tasks.find((t) => t.subtasks.some((st) => st.id === subtaskId))
+        if (!owner) return prev
+        const tasks = prev.tasks.map((t) =>
+          t.id === owner.id
+            ? { ...t, subtasks: t.subtasks.map((st) => (st.id === subtaskId ? { ...st, title } : st)) }
+            : t,
+        )
         return {
           tasks,
           activeTasks: tasks.filter(isActiveTask),
@@ -342,12 +443,13 @@ export function createTasksSlice(
     },
     setSubtaskDueDate: (subtaskId, dueDate) => {
       set((prev) => {
-        const tasks = prev.tasks.map((t) => ({
-          ...t,
-          subtasks: t.subtasks.map((st) =>
-            st.id === subtaskId ? { ...st, dueDate } : st,
-          ),
-        }))
+        const owner = prev.tasks.find((t) => t.subtasks.some((st) => st.id === subtaskId))
+        if (!owner) return prev
+        const tasks = prev.tasks.map((t) =>
+          t.id === owner.id
+            ? { ...t, subtasks: t.subtasks.map((st) => (st.id === subtaskId ? { ...st, dueDate } : st)) }
+            : t,
+        )
         return {
           tasks,
           activeTasks: tasks.filter(isActiveTask),
@@ -379,7 +481,10 @@ export function createTasksSlice(
       })
       const s = get().storage!
       persist(() =>
-        Promise.all(orderedIds.map((id, i) => s.updateSubtask(id, { position: i }))),
+        s.saveSubtaskPositions
+          ? // Один батч/транзакция вместо N последовательных updateSubtask.
+            s.saveSubtaskPositions(orderedIds.map((id, i) => ({ id, position: i })))
+          : Promise.all(orderedIds.map((id, i) => s.updateSubtask(id, { position: i }))),
       )
     },
     promoteSubtask: async (subtaskId) => {
@@ -416,10 +521,13 @@ export function createTasksSlice(
     },
     deleteSubtask: (subtaskId) => {
       set((prev) => {
-        const tasks = prev.tasks.map((t) => ({
-          ...t,
-          subtasks: t.subtasks.filter((st) => st.id !== subtaskId),
-        }))
+        const owner = prev.tasks.find((t) => t.subtasks.some((st) => st.id === subtaskId))
+        if (!owner) return prev
+        const tasks = prev.tasks.map((t) =>
+          t.id === owner.id
+            ? { ...t, subtasks: t.subtasks.filter((st) => st.id !== subtaskId) }
+            : t,
+        )
         return {
           tasks,
           activeTasks: tasks.filter(isActiveTask),

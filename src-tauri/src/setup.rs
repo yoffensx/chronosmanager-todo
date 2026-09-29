@@ -4,7 +4,69 @@ use tauri::App;
 pub fn init(app: &mut App) -> std::result::Result<(), Box<dyn std::error::Error>> {
     crate::tray::create_tray(app.handle())?;
 
+    #[cfg(target_os = "windows")]
+    apply_windows_taskbar_icon(app);
+
     Ok(())
+}
+
+#[cfg(target_os = "windows")]
+fn apply_windows_taskbar_icon(app: &App) {
+    use tauri::Manager;
+    use windows_sys::Win32::Foundation::{HWND, LPARAM, WPARAM};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        CreateIcon, SendMessageW, ICON_BIG, ICON_SMALL, WM_SETICON,
+    };
+
+    if let Some(window) = app.get_webview_window("main") {
+        const ICON_BYTES: &[u8] = include_bytes!("../icons/128x128@2x.png");
+
+        if let Ok(img) = tauri::image::Image::from_bytes(ICON_BYTES) {
+            let _ = window.set_icon(img.clone());
+
+            if let Ok(hwnd) = window.hwnd() {
+                let width = img.width();
+                let height = img.height();
+                let mut rgba = img.rgba().to_vec();
+                let pixel_count = (width * height) as usize;
+                let mut and_mask = Vec::with_capacity(pixel_count);
+
+                for i in 0..pixel_count {
+                    let a = rgba[i * 4 + 3];
+                    and_mask.push(a.wrapping_sub(255));
+                    // RGBA to BGRA
+                    rgba.swap(i * 4, i * 4 + 2);
+                }
+
+                unsafe {
+                    let hicon = CreateIcon(
+                        std::ptr::null_mut(),
+                        width as i32,
+                        height as i32,
+                        1,
+                        32,
+                        and_mask.as_ptr(),
+                        rgba.as_ptr(),
+                    );
+
+                    if !hicon.is_null() {
+                        SendMessageW(
+                            hwnd.0 as HWND,
+                            WM_SETICON,
+                            ICON_BIG as WPARAM,
+                            hicon as LPARAM,
+                        );
+                        SendMessageW(
+                            hwnd.0 as HWND,
+                            WM_SETICON,
+                            ICON_SMALL as WPARAM,
+                            hicon as LPARAM,
+                        );
+                    }
+                }
+            }
+        }
+    }
 }
 
 pub fn handle_window_event(
@@ -19,3 +81,4 @@ pub fn handle_window_event(
         api.prevent_close();
     }
 }
+

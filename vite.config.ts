@@ -3,10 +3,14 @@ import react from "@vitejs/plugin-react"
 import tailwindcss from "@tailwindcss/vite"
 import path from "node:path"
 import fs from "node:fs"
-import electron from "vite-plugin-electron"
 
-// Packaged Electron читает миграции из dist/database (в dev — напрямую из
-// src-tauri/database/migrations), поэтому SQL копируется в dist на билде.
+// Дефолтный десктоп-рантайм — Tauri (`pnpm dev` = tauri dev, `pnpm build:win`).
+// Electron выведен из пайплайна сборки: исходники electron/ сохранены в репо
+// (контракт миграций tests/schema-contract.test.cjs читает electron/main.ts),
+// но main/preload больше не бандлятся vite-плагином.
+
+// Копия миграций в dist/database: Tauri их читает напрямую из
+// src-tauri/database/migrations, копия оставлена для полной портативности dist.
 function copyDatabaseMigrations(): Plugin {
   return {
     name: "chronos-copy-database-migrations",
@@ -27,8 +31,9 @@ function copyDatabaseMigrations(): Plugin {
 const DESKTOP_CSP = [
   "default-src 'self'",
   "script-src 'self' https://accounts.google.com",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src 'self' data: https://fonts.gstatic.com",
+  // Шрифты самохостятся (gui/app/fonts.css) — Google Fonts CDN из CSP убран.
+  "style-src 'self' 'unsafe-inline'",
+  "font-src 'self' data:",
   "img-src 'self' data: blob:",
   "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.googleapis.com https://accounts.google.com",
   "frame-src https://accounts.google.com",
@@ -57,45 +62,13 @@ function cspMeta(): Plugin {
 // https://vite.dev/config/
 export default defineConfig({
   // Shared app assets: only web-facing files (favicon/window icons) go into dist;
-  // bundle icons for Tauri/Electron live in assets/icons.
+  // bundle icons for Tauri live in assets/icons (исходник) и src-tauri/icons (бандл).
   publicDir: "assets/public",
   plugins: [
     copyDatabaseMigrations(),
     cspMeta(),
     react(),
     tailwindcss(),
-    electron([
-      {
-        entry: "electron/main.ts",
-        vite: {
-          build: {
-            outDir: "dist-electron",
-            rollupOptions: {
-              external: ["better-sqlite3"],
-            },
-          },
-        },
-      },
-      {
-        entry: "electron/preload.ts",
-        vite: {
-          build: {
-            outDir: "dist-electron",
-            lib: {
-              entry: "electron/preload.ts",
-              formats: ["cjs"],
-              fileName: () => "preload.js",
-            },
-            rollupOptions: {
-              output: {
-                format: "cjs",
-                entryFileNames: "[name].js",
-              },
-            },
-          },
-        },
-      },
-    ]),
   ],
   // Supabase credentials are read from .env (VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY)
   // via Vite's built-in import.meta.env support — no explicit define needed.
@@ -115,6 +88,11 @@ export default defineConfig({
     // "Blocked request. This host is not allowed." even though
     // localhost works fine.
     allowedHosts: true,
+    watch: {
+      // Rust-артефакты Tauri блокируются на Windows во время линковки —
+      // fs.watch на них умирает с EBUSY и роняет dev-сервер.
+      ignored: ["**/src-tauri/target/**"],
+    },
   },
   build: {
     target: "esnext",
@@ -126,9 +104,16 @@ export default defineConfig({
         manualChunks: {
           react: ["react", "react-dom", "react-router-dom"],
           motion: ["motion"],
-          markdown: ["react-markdown"],
-          supabase: ["@supabase/supabase-js"],
+          // dnd-kit нужен и сайдбару (реордер досок), и канбану — отдельный
+          // long-term-cached чанк, чтобы апдейты приложения его не инвалидировали.
+          dnd: ["@dnd-kit/core", "@dnd-kit/sortable", "@dnd-kit/utilities"],
         },
+        // markdown и supabase в manualChunks НЕ выделяются: object-form на
+        // пакет из динамического графа делала чанк статической зависимостью
+        // входной точки (modulepreload в index.html). Так react-markdown
+        // (~156KB) и supabase-js (~225KB) грузились на старте даже в
+        // офлайн/локальном режиме. Без ключей оба живут в динамических
+        // чанках и подгружаются по требованию (диалог задачи / сессия).
       },
     },
   },

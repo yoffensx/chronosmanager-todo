@@ -36,7 +36,7 @@ export function getStorage(forceReset = false): Promise<Storage> {
       const { CloudflareD1SyncStorage } = await import("./cloudflare-d1-sync")
       instance = new CloudflareD1SyncStorage()
     } else {
-      const { supabase, supabaseConfigured } = await import("@/features/auth/lib/supabase")
+      const { getSupabase, supabaseConfigured } = await import("@/features/auth/lib/supabase")
       const envUserId = import.meta.env.VITE_SUPABASE_USER_ID as string | undefined
       let hasSupabaseUser = false
       if (supabaseConfigured) {
@@ -44,6 +44,7 @@ export function getStorage(forceReset = false): Promise<Storage> {
           hasSupabaseUser = true
         } else {
           try {
+            const supabase = await getSupabase()
             const {
               data: { session },
             } = await supabase.auth.getSession()

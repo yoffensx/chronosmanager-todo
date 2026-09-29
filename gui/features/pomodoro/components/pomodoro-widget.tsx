@@ -1,7 +1,7 @@
 "use client"
 
 import { Pause, Play, SkipForward, Square, Timer } from "lucide-react"
-import { usePomodoro } from "@/features/pomodoro/lib/pomodoro"
+import { usePomodoro, usePomodoroRemaining } from "@/features/pomodoro/lib/pomodoro"
 import { formatClock, FOCUS_SECONDS, BREAK_SECONDS } from "@/features/pomodoro/lib/pomodoro-utils"
 import { useStore } from "@/shared/lib/store"
 import { useI18n } from "@/shared/lib/i18n"
@@ -10,12 +10,15 @@ import { cn } from "@/shared/lib/utils"
 /** Floating Pomodoro timer, visible while a session is attached to a task. */
 export function PomodoroWidget() {
   const pomodoro = usePomodoro()
+  // Тики секунды подписаны только на виджет, контекст обновляется лишь
+  // на старте/паузе/остановке/смене фазы.
+  const remaining = usePomodoroRemaining()
   const { t } = useI18n()
   const task = useStore((s) => s.tasks.find((t) => t.id === pomodoro.taskId))
 
   if (!pomodoro.taskId) return null
   const total = pomodoro.phase === "focus" ? FOCUS_SECONDS : BREAK_SECONDS
-  const progress = 1 - pomodoro.remaining / total
+  const progress = 1 - remaining / total
 
   return (
     <div
@@ -50,7 +53,7 @@ export function PomodoroWidget() {
             {pomodoro.completedSessions > 0 && ` · ${pomodoro.completedSessions}`}
           </span>
           <span className="ml-auto font-mono text-lg font-semibold tabular-nums">
-            {formatClock(pomodoro.remaining)}
+            {formatClock(remaining)}
           </span>
         </div>
 

@@ -81,6 +81,13 @@ interface Settings {
   background: BackgroundKey
   fontSize: FontSizeKey
   locale: LocaleKey
+  /** Сколько дней удалённые задачи лежат в корзине до безвозвратной очистки. */
+  trashRetentionDays: number
+  /**
+   * Режим производительности: отключает backdrop-blur стеклянных поверхностей
+   * и бесконечные фоновые/декоративные анимации (постоянная GPU-нагрузка).
+   */
+  performanceMode: boolean
 }
 
 const DEFAULTS: Settings = {
@@ -88,7 +95,9 @@ const DEFAULTS: Settings = {
   accent: "orange",
   background: "ambient",
   fontSize: "md",
-  locale: "ru",
+  locale: "en",
+  trashRetentionDays: 7,
+  performanceMode: false,
 }
 
 const KEY = "chronosmanager:settings"
@@ -99,6 +108,8 @@ interface SettingsContextValue extends Settings {
   setBackground: (b: BackgroundKey) => void
   setFontSize: (f: FontSizeKey) => void
   setLocale: (l: LocaleKey) => void
+  setTrashRetentionDays: (n: number) => void
+  setPerformanceMode: (on: boolean) => void
   /** Применить пресет целиком. */
   applyPreset: (partial: Partial<Settings>) => void
   reset: () => void
@@ -112,6 +123,11 @@ const SettingsContext = createContext<SettingsContextValue | null>(null)
  */
 export function getStoredLocale(): LocaleKey {
   return loadSettings().locale
+}
+
+/** Срок хранения корзины вне React-дерева (для фоновой автоочистки). */
+export function getStoredTrashRetentionDays(): number {
+  return loadSettings().trashRetentionDays
 }
 
 function loadSettings(): Settings {
@@ -152,6 +168,16 @@ function applySettings(s: Settings) {
   root.style.fontSize = FONT_SIZE_PX[s.fontSize]
   root.setAttribute("lang", s.locale)
 
+  // Режим производительности: CSS-правила html[data-perf] глушат blur и
+  // бесконечные анимации.
+  if (s.performanceMode) root.setAttribute("data-perf", "true")
+  else root.removeAttribute("data-perf")
+
+  // Скрытое окно (трей/свёрнуто) — фон не виден: глушим анимации независимо
+  // от настройки; при возврате видимости их восстановит visibilitychange
+  // в ThemeProvider (или следующий applySettings).
+  if (typeof document !== "undefined" && document.hidden) root.setAttribute("data-perf", "true")
+
   // Detect if we are inside Tauri on Linux
   const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window
   const isLinux = typeof navigator !== "undefined" && /linux/i.test(navigator.userAgent)
@@ -174,6 +200,21 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     }
   }, [settings])
 
+  // Авто-режим производительности в фоне: пока окно скрыто, data-perf включён
+  // независимо от настройки (постоянные фоновые анимации и blur при скрытом
+  // окне — чистая потеря GPU/батареи); при возврате видимости восстанавливается
+  // ровно то, что выбрал пользователь.
+  useEffect(() => {
+    const apply = () => {
+      const root = document.documentElement
+      if (document.hidden) root.setAttribute("data-perf", "true")
+      else if (!settings.performanceMode) root.removeAttribute("data-perf")
+    }
+    apply()
+    document.addEventListener("visibilitychange", apply)
+    return () => document.removeEventListener("visibilitychange", apply)
+  }, [settings.performanceMode])
+
   const value = useMemo<SettingsContextValue>(
     () => ({
       ...settings,
@@ -182,6 +223,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       setBackground: (background) => setSettings((p) => ({ ...p, background })),
       setFontSize: (fontSize) => setSettings((p) => ({ ...p, fontSize })),
       setLocale: (locale) => setSettings((p) => ({ ...p, locale })),
+      setTrashRetentionDays: (n) =>
+        setSettings((p) => ({ ...p, trashRetentionDays: Math.min(365, Math.max(1, Math.round(n))) })),
+      setPerformanceMode: (performanceMode) => setSettings((p) => ({ ...p, performanceMode })),
       applyPreset: (partial) => setSettings((p) => ({ ...p, ...partial })),
       reset: () => setSettings(DEFAULTS),
     }),

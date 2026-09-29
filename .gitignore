@@ -31,3 +31,10 @@ release/
 # Supabase local configuration & CLI temp files
 supabase/.temp/
 .supabase/
+
+# Debug and screenshot scratch files
+screenshot*.ps1
+screen-*.png
+shot-*.png
+_dbg*
+

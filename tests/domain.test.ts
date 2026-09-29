@@ -5,7 +5,13 @@ import { isActiveTask } from "../gui/shared/lib/types"
 import { findMoveBlock, applyDropOrder } from "../gui/shared/lib/move-guards"
 import { snapshotToState } from "../gui/shared/lib/store.tsx"
 import { addMonthsClamped, computeNextDue } from "../gui/shared/lib/recurrence"
-import { translate } from "../gui/shared/lib/i18n"
+import { ensureLocale, translate } from "../gui/shared/lib/i18n"
+import { dict as dictRu } from "../gui/shared/lib/i18n/ru"
+import { dict as dictEn } from "../gui/shared/lib/i18n/en"
+import { dict as dictEs } from "../gui/shared/lib/i18n/es"
+import { dict as dictDe } from "../gui/shared/lib/i18n/de"
+import { dict as dictFr } from "../gui/shared/lib/i18n/fr"
+import { dict as dictPl } from "../gui/shared/lib/i18n/pl"
 import { parseJSON, parseWeekdays } from "../gui/shared/storage/sql-common"
 import type { StorageSnapshot } from "../gui/shared/storage/types"
 import type { Task } from "../gui/shared/lib/types"
@@ -158,15 +164,31 @@ test("computeNextDue: recurrenceEnd — включительно, после —
 // --- i18n ------------------------------------------------------------------
 
 const LOCALES = ["ru", "en", "es", "de", "fr", "pl"] as const
+const DICTS: Record<(typeof LOCALES)[number], Record<string, string>> = {
+  ru: dictRu, en: dictEn, es: dictEs, de: dictDe, fr: dictFr, pl: dictPl,
+}
 
-test("i18n: новый ключ noOtherTasks заполнен во всех локалях", () => {
+test("i18n: словари всех локалей содержат ключи 1:1 с en-базой и непустые значения", () => {
+  const keys = Object.keys(dictEn).sort()
   for (const l of LOCALES) {
-    assert.ok(translate("noOtherTasks", l).length > 0, `пустой перевод noOtherTasks для ${l}`)
+    const dict = DICTS[l]
+    assert.deepEqual(Object.keys(dict).sort(), keys, `расхождение ключей в ${l}`)
+    for (const key of keys) {
+      assert.ok(dict[key].length > 0, `пустой перевод ${key} для ${l}`)
+    }
   }
 })
 
-test("i18n: translate падает в ru при неизвестной локали", () => {
-  assert.equal(translate("calendar", "xx" as never), translate("calendar", "ru"))
+test("i18n: translate отдаёт значение активной локали после ensureLocale", async () => {
+  // В node-окружении словарь не-en локали — динамический импорт: догружаем явно.
+  await ensureLocale("ru")
+  await ensureLocale("de")
+  assert.equal(translate("calendar", "ru"), dictRu.calendar)
+  assert.equal(translate("calendar", "de"), dictDe.calendar)
+})
+
+test("i18n: translate падает в английскую базу при неизвестной локали", () => {
+  assert.equal(translate("calendar", "xx" as never), dictEn.calendar)
 })
 
 // --- move-guards -----------------------------------------------------------
@@ -189,6 +211,16 @@ test("findMoveBlock: WIP-лимит цели запрещает переход",
   assert.equal(findMoveBlock(moving, dest, [...inDest, moving]), "wipLimit")
   // С учётом уходящей задачи место есть; архив/удаление не считаются.
   assert.equal(findMoveBlock(moving, dest, [task("x", { columnId: "c2", archivedAt: "a" }), task("y", { columnId: "c2" }), moving]), null)
+})
+
+test("findMoveBlock: WIP=0 — колонка без лимита, а не «ноль задач»", () => {
+  // Историческая ловушка: wip_limit = 0 в БД раньше блокировал любые переносы
+  // (2/0 красным). 0 и null — единая семантика «без лимита».
+  const dest = column("c2", 0)
+  const moving = task("m")
+  const inDest = [task("x", { columnId: "c2" }), task("y", { columnId: "c2" })]
+  assert.equal(findMoveBlock(moving, dest, [...inDest, moving]), null)
+  assert.equal(findMoveBlock(moving, column("c2", null), [...inDest, moving]), null)
 })
 
 test("applyDropOrder: active встаёт на позицию over, позиции нормализуются", () => {

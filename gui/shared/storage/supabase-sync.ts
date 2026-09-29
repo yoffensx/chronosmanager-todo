@@ -3,7 +3,8 @@
  * Uses the singleton `supabase` client (anon key + RLS). Every query is automatically
  * scoped to the logged-in user via RLS policies (auth.uid() = user_id).
  */
-import { supabase, getCurrentUserId, requireUserId } from "@/features/auth/lib/supabase"
+import { getSupabase, getCurrentUserId, requireUserId } from "@/features/auth/lib/supabase"
+import type { SupabaseClient } from "@supabase/supabase-js"
 import type {
   Board,
   Column,
@@ -22,6 +23,12 @@ import type {
   UpdateTaskInput,
 } from "./types"
 import { uid } from "@/shared/lib/utils"
+
+// Клиент биндится лениво (dynamic import supabase-js в getSupabase). Модуль
+// грузится динамически уже после того, как getStorage() убедился в наличии
+// Supabase-сессии, а init() гарантированно дождётся клиента до первого
+// обращения к любому методу — это контракт Storage (см. store.tsx).
+let supabase!: SupabaseClient
 
 // ── helpers ─────────────────────────────────────────────────────────────────
 
@@ -87,6 +94,8 @@ function rowToBoard(r: Record<string, unknown>): Board {
     color: r.color as string,
     position: r.position as number,
     createdAt: r.created_at as string,
+    groupName: (r.group_name as string | null) ?? null,
+    archivedAt: (r.archived_at as string | null) ?? null,
   }
 }
 
@@ -97,6 +106,7 @@ function rowToColumn(r: Record<string, unknown>): Column {
     name: r.name as string,
     position: r.position as number,
     wipLimit: (r.wip_limit as number | null) ?? null,
+    kind: (r.kind as Column["kind"]) ?? null,
   }
 }
 
@@ -159,6 +169,8 @@ export class SupabaseSyncStorage implements Storage {
   type = "supabase"
 
   async init(): Promise<void> {
+    // Bind the lazy client before any query method can run.
+    supabase = await getSupabase()
     // Warm the cached user id so subsequent synchronous userId() calls succeed.
     try {
       await requireUserId()
@@ -237,6 +249,8 @@ export class SupabaseSyncStorage implements Storage {
       color: board.color,
       position: board.position,
       created_at: board.createdAt,
+      group_name: board.groupName ?? null,
+      archived_at: board.archivedAt ?? null,
     })
     check(error, "createBoard")
   }
@@ -249,6 +263,16 @@ export class SupabaseSyncStorage implements Storage {
   async updateBoardColor(id: string, color: string): Promise<void> {
     const { error } = await supabase.from("boards").update({ color }).eq("id", id)
     check(error, "updateBoardColor")
+  }
+
+  async setBoardArchived(id: string, archivedAt: string | null): Promise<void> {
+    const { error } = await supabase.from("boards").update({ archived_at: archivedAt }).eq("id", id)
+    check(error, "setBoardArchived")
+  }
+
+  async setBoardGroup(id: string, groupName: string | null): Promise<void> {
+    const { error } = await supabase.from("boards").update({ group_name: groupName }).eq("id", id)
+    check(error, "setBoardGroup")
   }
 
   async deleteBoard(id: string): Promise<void> {
@@ -281,6 +305,7 @@ export class SupabaseSyncStorage implements Storage {
       name: column.name,
       position: column.position,
       wip_limit: column.wipLimit ?? null,
+      kind: column.kind ?? null,
     })
     check(error, "createColumn")
   }
@@ -294,6 +319,7 @@ export class SupabaseSyncStorage implements Storage {
         name: c.name,
         position: c.position,
         wip_limit: c.wipLimit ?? null,
+        kind: c.kind ?? null,
       }))
     )
     check(error, "createColumns")
@@ -321,6 +347,11 @@ export class SupabaseSyncStorage implements Storage {
   async updateColumnWipLimit(id: string, wipLimit: number | null): Promise<void> {
     const { error } = await supabase.from("columns").update({ wip_limit: wipLimit }).eq("id", id)
     check(error, "updateColumnWipLimit")
+  }
+
+  async updateColumnKind(id: string, kind: Column["kind"]): Promise<void> {
+    const { error } = await supabase.from("columns").update({ kind: kind ?? null }).eq("id", id)
+    check(error, "updateColumnKind")
   }
 
   // ── tasks ─────────────────────────────────────────────────────────────────���
@@ -412,7 +443,7 @@ export class SupabaseSyncStorage implements Storage {
       tasks.map((t) =>
         supabase
           .from("tasks")
-          .update({ column_id: t.columnId, position: t.position })
+          .update({ column_id: t.columnId, position: t.position, board_id: t.boardId })
           .eq("id", t.id),
       ),
     )
@@ -571,6 +602,8 @@ export class SupabaseSyncStorage implements Storage {
           color: b.color,
           position: b.position,
           created_at: b.createdAt,
+          group_name: b.groupName ?? null,
+          archived_at: b.archivedAt ?? null,
         })),
       )
       check(error, "replaceAll:boards")
@@ -584,6 +617,7 @@ export class SupabaseSyncStorage implements Storage {
           name: c.name,
           position: c.position,
           wip_limit: c.wipLimit ?? null,
+          kind: c.kind ?? null,
         })),
       )
       check(error, "replaceAll:columns")

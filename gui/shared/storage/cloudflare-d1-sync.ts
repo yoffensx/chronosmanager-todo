@@ -17,7 +17,7 @@ import type {
   UpdateTaskInput,
 } from "./types"
 import { uid } from "@/shared/lib/utils"
-import { supabase, getCurrentUserId } from "@/features/auth/lib/supabase"
+import { getSupabase, getCurrentUserId } from "@/features/auth/lib/supabase"
 
 // [ignoring loop detection]
 
@@ -82,6 +82,8 @@ interface BoardRow {
   color: string
   position: number
   created_at: string
+  archived_at?: string | null
+  group_name?: string | null
 }
 
 interface ColumnRow {
@@ -90,6 +92,7 @@ interface ColumnRow {
   name: string
   position: number
   wip_limit?: number | null
+  kind?: string | null
 }
 
 interface TaskRow {
@@ -138,6 +141,7 @@ interface SubtaskRow {
 
 export class CloudflareD1SyncStorage implements Storage {
   private async query<T = unknown>(sql: string, params: unknown[] = []): Promise<T[]> {
+    const supabase = await getSupabase()
     const { data, error } = await supabase.functions.invoke("cloudflare-d1-proxy", {
       body: { sql, params },
     })
@@ -163,6 +167,7 @@ export class CloudflareD1SyncStorage implements Storage {
   private async batch(queries: { sql: string; params: unknown[] }[]): Promise<D1Result<unknown>[]> {
     if (queries.length === 0) return []
 
+    const supabase = await getSupabase()
     const { data, error } = await supabase.functions.invoke("cloudflare-d1-proxy", {
       body: queries,
     })
@@ -234,6 +239,8 @@ export class CloudflareD1SyncStorage implements Storage {
         color: b.color,
         position: b.position,
         createdAt: b.created_at,
+        groupName: b.group_name ?? null,
+        archivedAt: b.archived_at ?? null,
       })),
       columns: columnRows.map((c) => ({
         id: c.id,
@@ -241,6 +248,7 @@ export class CloudflareD1SyncStorage implements Storage {
         name: c.name,
         position: c.position,
         wipLimit: c.wip_limit !== undefined ? c.wip_limit : null,
+        kind: (c.kind ?? null) as Column["kind"],
       })),
       tasks: taskRows.map((t) => ({
         id: t.id,
@@ -290,6 +298,14 @@ export class CloudflareD1SyncStorage implements Storage {
     await this.query("UPDATE boards SET name = ? WHERE id = ? AND user_id = ?", [name, id, userId()])
   }
 
+  async setBoardArchived(id: string, archivedAt: string | null): Promise<void> {
+    await this.query("UPDATE boards SET archived_at = ? WHERE id = ? AND user_id = ?", [archivedAt, id, userId()])
+  }
+
+  async setBoardGroup(id: string, groupName: string | null): Promise<void> {
+    await this.query("UPDATE boards SET group_name = ? WHERE id = ? AND user_id = ?", [groupName, id, userId()])
+  }
+
   async updateBoardColor(id: string, color: string): Promise<void> {
     await this.query("UPDATE boards SET color = ? WHERE id = ? AND user_id = ?", [color, id, userId()])
   }
@@ -313,15 +329,15 @@ export class CloudflareD1SyncStorage implements Storage {
   // columns
   async createColumn(column: Column): Promise<void> {
     await this.query(
-      "INSERT INTO columns (id, board_id, name, position, user_id, wip_limit) VALUES (?, ?, ?, ?, ?, ?)",
-      [column.id, column.boardId, column.name, column.position, userId(), column.wipLimit ?? null]
+      "INSERT INTO columns (id, board_id, name, position, user_id, wip_limit, kind) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      [column.id, column.boardId, column.name, column.position, userId(), column.wipLimit ?? null, column.kind ?? null]
     )
   }
   async createColumns(columns: Column[]): Promise<void> {
     if (columns.length === 0) return
     const queries = columns.map((col) => ({
-      sql: "INSERT INTO columns (id, board_id, name, position, user_id, wip_limit) VALUES (?, ?, ?, ?, ?, ?)",
-      params: [col.id, col.boardId, col.name, col.position, userId(), col.wipLimit ?? null]
+      sql: "INSERT INTO columns (id, board_id, name, position, user_id, wip_limit, kind) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      params: [col.id, col.boardId, col.name, col.position, userId(), col.wipLimit ?? null, col.kind ?? null]
     }))
     await this.batch(queries)
   }
@@ -347,6 +363,10 @@ export class CloudflareD1SyncStorage implements Storage {
 
   async updateColumnWipLimit(id: string, wipLimit: number | null): Promise<void> {
     await this.query("UPDATE columns SET wip_limit = ? WHERE id = ? AND user_id = ?", [wipLimit, id, userId()])
+  }
+
+  async updateColumnKind(id: string, kind: Column["kind"]): Promise<void> {
+    await this.query("UPDATE columns SET kind = ? WHERE id = ? AND user_id = ?", [kind ?? null, id, userId()])
   }
 
   // tasks
@@ -464,8 +484,8 @@ export class CloudflareD1SyncStorage implements Storage {
 
   async saveTaskPositions(tasks: Task[]): Promise<void> {
     const queries = tasks.map((t) => ({
-      sql: "UPDATE tasks SET column_id = ?, position = ? WHERE id = ? AND user_id = ?",
-      params: [t.columnId, t.position, t.id, userId()],
+      sql: "UPDATE tasks SET column_id = ?, position = ?, board_id = ? WHERE id = ? AND user_id = ?",
+      params: [t.columnId, t.position, t.boardId, t.id, userId()],
     }))
     await this.batch(queries)
   }
@@ -632,8 +652,8 @@ export class CloudflareD1SyncStorage implements Storage {
 
     for (const c of snapshot.columns) {
       queries.push({
-        sql: "INSERT INTO columns (id, board_id, name, position, user_id, wip_limit) VALUES (?, ?, ?, ?, ?, ?)",
-        params: [c.id, c.boardId, c.name, c.position, uid_val, c.wipLimit ?? null],
+        sql: "INSERT INTO columns (id, board_id, name, position, user_id, wip_limit, kind) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        params: [c.id, c.boardId, c.name, c.position, uid_val, c.wipLimit ?? null, c.kind ?? null],
       })
     }
 

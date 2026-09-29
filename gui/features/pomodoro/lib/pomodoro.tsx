@@ -8,6 +8,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react"
 import { useStore } from "@/shared/lib/store"
 import { notify } from "@/shared/lib/notifications"
@@ -19,8 +20,6 @@ interface PomodoroState {
   /** Task the timer is attached to (null — no active session). */
   taskId: string | null
   phase: PomodoroPhase
-  /** Seconds left in the current phase. */
-  remaining: number
   running: boolean
   /** Completed focus sessions in a row. */
   completedSessions: number
@@ -35,6 +34,30 @@ interface PomodoroContextValue extends PomodoroState {
   skip: () => void
 }
 
+// Секунды до конца фазы живут вне React-контекста: односекундные тики
+// подписывают через usePomodoroRemaining() только виджет таймера, а не всех
+// потребителей контекста (раньше контекст менялся каждую секунду).
+let remainingSeconds = FOCUS_SECONDS
+const remainingListeners = new Set<() => void>()
+
+function setRemaining(seconds: number): void {
+  if (seconds === remainingSeconds) return
+  remainingSeconds = seconds
+  for (const listener of remainingListeners) listener()
+}
+
+export function usePomodoroRemaining(): number {
+  return useSyncExternalStore(
+    (listener) => {
+      remainingListeners.add(listener)
+      return () => {
+        remainingListeners.delete(listener)
+      }
+    },
+    () => remainingSeconds,
+  )
+}
+
 const PomodoroContext = createContext<PomodoroContextValue | null>(null)
 
 export function PomodoroProvider({ children }: { children: React.ReactNode }) {
@@ -42,7 +65,6 @@ export function PomodoroProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<PomodoroState>({
     taskId: null,
     phase: "focus",
-    remaining: FOCUS_SECONDS,
     running: false,
     completedSessions: 0,
   })
@@ -66,22 +88,28 @@ export function PomodoroProvider({ children }: { children: React.ReactNode }) {
         if (!prev.running) return prev
         if (prev.phase === "focus") unsavedFocus.current += 1
 
-        if (prev.remaining > 1) return { ...prev, remaining: prev.remaining - 1 }
+        // Обычный тик: меняется только внешний remaining-стор, контекст
+        // (и его потребители) не трогаются.
+        if (remainingSeconds > 1) {
+          setRemaining(remainingSeconds - 1)
+          return prev
+        }
 
         // Phase finished
         if (prev.phase === "focus") {
           const loc = getStoredLocale()
           notify(translate("pomodoroDoneTitle", loc), translate("pomodoroDoneBody", loc))
+          setRemaining(BREAK_SECONDS)
           return {
             ...prev,
             phase: "break",
-            remaining: BREAK_SECONDS,
             completedSessions: prev.completedSessions + 1,
           }
         }
         const loc = getStoredLocale()
         notify(translate("breakDoneTitle", loc), translate("breakDoneBody", loc))
-        return { ...prev, phase: "focus", remaining: FOCUS_SECONDS }
+        setRemaining(FOCUS_SECONDS)
+        return { ...prev, phase: "focus" }
       })
     }, 1000)
     return () => clearInterval(interval)
@@ -99,10 +127,10 @@ export function PomodoroProvider({ children }: { children: React.ReactNode }) {
       ...state,
       start: (taskId) => {
         flushFocus(state.taskId)
+        setRemaining(FOCUS_SECONDS)
         setState({
           taskId,
           phase: "focus",
-          remaining: FOCUS_SECONDS,
           running: true,
           completedSessions: 0,
         })
@@ -114,26 +142,28 @@ export function PomodoroProvider({ children }: { children: React.ReactNode }) {
       resume: () => setState((prev) => ({ ...prev, running: true })),
       stop: () => {
         flushFocus(state.taskId)
+        setRemaining(FOCUS_SECONDS)
         setState({
           taskId: null,
           phase: "focus",
-          remaining: FOCUS_SECONDS,
           running: false,
           completedSessions: 0,
         })
       },
       skip: () => {
         flushFocus(state.taskId)
-        setState((prev) =>
-          prev.phase === "focus"
-            ? {
-                ...prev,
-                phase: "break",
-                remaining: BREAK_SECONDS,
-                completedSessions: prev.completedSessions + 1,
-              }
-            : { ...prev, phase: "focus", remaining: FOCUS_SECONDS },
-        )
+        setState((prev) => {
+          if (prev.phase === "focus") {
+            setRemaining(BREAK_SECONDS)
+            return {
+              ...prev,
+              phase: "break",
+              completedSessions: prev.completedSessions + 1,
+            }
+          }
+          setRemaining(FOCUS_SECONDS)
+          return { ...prev, phase: "focus" }
+        })
       },
     }),
     [state, flushFocus],

@@ -23,6 +23,8 @@ import type { CreateTaskInput, Storage, StorageSnapshot, UpdateTaskInput } from 
 export interface SqlTransport {
   select<T = unknown>(sql: string, params?: unknown[]): Promise<T>
   execute(sql: string, params?: unknown[]): Promise<void>
+  /** Батч-выборка всех запросов одним IPC-хопом (Electron); опционально. */
+  selectAll?(queries: string[]): Promise<unknown[][]>
 }
 
 interface BoardRow {
@@ -31,6 +33,8 @@ interface BoardRow {
   color: string
   position: number
   created_at: string
+  archived_at?: string | null
+  group_name?: string | null
 }
 interface ColumnRow {
   id: string
@@ -102,26 +106,81 @@ function ignoreDuplicateColumn(err: unknown): void {
   if (!/duplicate column name/i.test(msg)) throw err
 }
 
-// Аддитивные колонки для БД, созданных до версионированных миграций:
-// CREATE TABLE в 0001–0005 их уже содержит, так что на свежих БД каждый
-// ALTER упадёт с duplicate column — это ожидаемый отказ.
+// Аддитивные колонки для БД, созданных до версионированных миграций: CREATE TABLE
+// в 0001–0009 их уже содержит, так что на свежих БД шим не должен делать ничего.
+// Каждый ALTER — (таблица, колонка) для предварительной сверки с фактической схемой.
+const ADDITIVE_COLUMNS: { table: string; column: string; sql: string }[] = [
+  { table: "tasks", column: "due_end", sql: "ALTER TABLE tasks ADD COLUMN due_end TEXT" },
+  { table: "tasks", column: "recurrence_days", sql: "ALTER TABLE tasks ADD COLUMN recurrence_days TEXT NOT NULL DEFAULT '[]'" },
+  { table: "tasks", column: "recurrence_interval", sql: "ALTER TABLE tasks ADD COLUMN recurrence_interval INTEGER NOT NULL DEFAULT 1" },
+  { table: "tasks", column: "recurrence_end", sql: "ALTER TABLE tasks ADD COLUMN recurrence_end TEXT" },
+  { table: "tasks", column: "recurrence_count", sql: "ALTER TABLE tasks ADD COLUMN recurrence_count INTEGER" },
+  { table: "columns", column: "wip_limit", sql: "ALTER TABLE columns ADD COLUMN wip_limit INTEGER" },
+  { table: "columns", column: "kind", sql: "ALTER TABLE columns ADD COLUMN kind TEXT" },
+  { table: "tasks", column: "dependency_ids", sql: "ALTER TABLE tasks ADD COLUMN dependency_ids TEXT" },
+  { table: "boards", column: "archived_at", sql: "ALTER TABLE boards ADD COLUMN archived_at TEXT" },
+  { table: "boards", column: "group_name", sql: "ALTER TABLE boards ADD COLUMN group_name TEXT" },
+]
+
+// Шим сверяет фактические колонки с ожидаемыми одним SELECT (pragma_table_info —
+// табличная функция, SQLite 3.16+) и выполняет только недостающие ALTER: слепые
+// ALTER'ы на каждой загрузке — это N IPC-хопов с гарантированным duplicate column.
 async function ensureAdditiveColumns(t: SqlTransport): Promise<void> {
-  const alters = [
-    "ALTER TABLE tasks ADD COLUMN due_end TEXT",
-    "ALTER TABLE tasks ADD COLUMN recurrence_days TEXT NOT NULL DEFAULT '[]'",
-    "ALTER TABLE tasks ADD COLUMN recurrence_interval INTEGER NOT NULL DEFAULT 1",
-    "ALTER TABLE tasks ADD COLUMN recurrence_end TEXT",
-    "ALTER TABLE tasks ADD COLUMN recurrence_count INTEGER",
-    "ALTER TABLE columns ADD COLUMN wip_limit INTEGER",
-    "ALTER TABLE tasks ADD COLUMN dependency_ids TEXT",
-  ]
-  for (const sql of alters) {
+  const tables = [...new Set(ADDITIVE_COLUMNS.map((c) => c.table))]
+  const query = tables
+    .map((tb) => `SELECT '${tb}' AS table_name, name FROM pragma_table_info('${tb}')`)
+    .join(" UNION ALL ")
+  const rows = await t.select<{ table_name: string; name: string }[]>(query)
+  const present = new Set(rows.map((r) => `${r.table_name}.${r.name}`))
+  for (const { table, column, sql } of ADDITIVE_COLUMNS) {
+    if (present.has(`${table}.${column}`)) continue
     try {
       await t.execute(sql)
     } catch (err) {
       ignoreDuplicateColumn(err)
     }
   }
+}
+
+// Канон жизненного цикла доски (ADR-0006): пять kind-ролей в каноническом
+// порядке; имена — английский канон (как getDefaultColumns() и миграция 0008).
+const LIFECYCLE_KINDS: { kind: NonNullable<Column["kind"]>; name: string }[] = [
+  { kind: "todo", name: "To Do" },
+  { kind: "ready", name: "Ready" },
+  { kind: "in_progress", name: "In Progress" },
+  { kind: "blocked", name: "Blocked" },
+  { kind: "done", name: "Done" },
+]
+
+export interface LifecycleRepairPlan {
+  /** Недостающие kind-колонки для INSERT (в каноническом порядке). */
+  inserts: { id: string; name: string; kind: string }[]
+  /** Итоговый порядок колонок доски → позиции 0..N-1. */
+  orderedIds: string[]
+}
+
+/** План ремонта одной доски до полного жизненного цикла (чистая функция, тестируется). */
+export function lifecycleRepairPlan(rows: ColumnRow[]): LifecycleRepairPlan {
+  const ordered: ColumnRow[] = []
+  const used = new Set<string>()
+  const inserts: { id: string; name: string; kind: string }[] = []
+  for (const { kind, name } of LIFECYCLE_KINDS) {
+    const existing = rows.find((r) => r.kind === kind)
+    if (existing) {
+      ordered.push(existing)
+      used.add(existing.id)
+    } else {
+      const id = uid()
+      inserts.push({ id, name, kind })
+      ordered.push({ id, board_id: "", name, position: -1, kind })
+    }
+  }
+  // Дубликаты kind-ролей и custom-колонки (kind IS NULL) — в хвост доски
+  // с сохранением относительного порядка: раскладку healthy-досок не трогаем.
+  for (const r of rows) {
+    if (!used.has(r.id)) ordered.push(r)
+  }
+  return { inserts, orderedIds: ordered.map((r) => r.id) }
 }
 
 interface LabelRow {
@@ -168,6 +227,32 @@ interface EventRow {
   all_day: number
 }
 
+// Запросы полного снапшота: одинаковый набор для батч-транспорта (selectAll,
+// 1 IPC-хоп) и обычного (select × 9).
+const LOAD_QUERIES = [
+  "SELECT * FROM boards ORDER BY position",
+  "SELECT * FROM columns ORDER BY position",
+  "SELECT * FROM tasks WHERE deleted_at IS NULL ORDER BY position",
+  "SELECT * FROM labels",
+  "SELECT * FROM task_labels",
+  "SELECT * FROM subtasks ORDER BY position",
+  "SELECT * FROM calendars",
+  'SELECT id, calendar_id, uid, title, description, start, "end", all_day FROM calendar_events',
+  "SELECT * FROM templates ORDER BY created_at",
+] as const
+
+type LoadRows = [
+  BoardRow[],
+  ColumnRow[],
+  TaskRow[],
+  LabelRow[],
+  TaskLabelRow[],
+  SubtaskRow[],
+  CalendarRow[],
+  EventRow[],
+  TemplateRow[],
+]
+
 /**
  * Общая реализация Storage поверх SQLite. Подкласс открывает соединение
  * и возвращает транспорт (openTransport); дальше всё одинаково.
@@ -178,11 +263,57 @@ export abstract class BaseSqlStorage implements Storage {
   async init(): Promise<void> {
     this.t = await this.openTransport()
     await ensureAdditiveColumns(this.t)
+    await this.ensureLifecycleColumns()
     // Seed on first run (no boards yet).
     const boards = await this.t.select<BoardRow[]>("SELECT id FROM boards LIMIT 1")
     if (boards.length === 0) {
       await this.seed()
     }
+  }
+
+  /**
+   * Самовосстановление жизненного цикла (ADR-0006): каждая доска всегда содержит
+   * все пять kind-колонок. Миграции 0006/0007 сеют Ready/Blocked один раз; колонку
+   * могли удалить через GUI, доска могла прийти из старого билда или синка —
+   * поэтому набор сверяется и чинится при каждом открытии хранилища.
+   * Healthy-доски не трогаются: ремонт только при фактической нехватке роли.
+   */
+  private async ensureLifecycleColumns(): Promise<void> {
+    const missing = await this.t.select<{ board_id: string; kind: string }[]>(`
+      WITH kinds(rank, kind) AS (
+        VALUES (0, 'todo'), (1, 'ready'), (2, 'in_progress'), (3, 'blocked'), (4, 'done')
+      )
+      SELECT b.id AS board_id, k.kind AS kind
+      FROM boards b JOIN kinds k
+        ON NOT EXISTS (SELECT 1 FROM columns c WHERE c.board_id = b.id AND c.kind = k.kind)
+      ORDER BY b.position, k.rank
+    `)
+    if (missing.length === 0) return
+    const broken = new Set(missing.map((m) => m.board_id))
+    const all = await this.t.select<ColumnRow[]>(
+      "SELECT id, board_id, name, position, wip_limit, kind FROM columns ORDER BY board_id, position",
+    )
+    const byBoard = new Map<string, ColumnRow[]>()
+    for (const r of all) {
+      if (!broken.has(r.board_id)) continue
+      const list = byBoard.get(r.board_id)
+      if (list) list.push(r)
+      else byBoard.set(r.board_id, [r])
+    }
+    await this.tx(async () => {
+      for (const [boardId, rows] of byBoard) {
+        const plan = lifecycleRepairPlan(rows)
+        for (const c of plan.inserts) {
+          await this.t.execute(
+            "INSERT INTO columns (id, board_id, name, position, wip_limit, kind) VALUES ($1,$2,$3,$4,$5,$6)",
+            [c.id, boardId, c.name, -1, null, c.kind],
+          )
+        }
+        for (const [position, id] of plan.orderedIds.entries()) {
+          await this.t.execute("UPDATE columns SET position = $1 WHERE id = $2", [position, id])
+        }
+      }
+    })
   }
 
   /** Открыть соединение и вернуть транспорт к SQLite. */
@@ -244,6 +375,25 @@ export abstract class BaseSqlStorage implements Storage {
     })
   }
 
+  private async loadRows(): Promise<LoadRows> {
+    if (this.t.selectAll) {
+      // Электроный транспорт умеет батч: все таблицы одним IPC-вызовом.
+      const rows = await this.t.selectAll([...LOAD_QUERIES])
+      return rows as LoadRows
+    }
+    return Promise.all([
+      this.t.select<BoardRow[]>(LOAD_QUERIES[0]),
+      this.t.select<ColumnRow[]>(LOAD_QUERIES[1]),
+      this.t.select<TaskRow[]>(LOAD_QUERIES[2]),
+      this.t.select<LabelRow[]>(LOAD_QUERIES[3]),
+      this.t.select<TaskLabelRow[]>(LOAD_QUERIES[4]),
+      this.t.select<SubtaskRow[]>(LOAD_QUERIES[5]),
+      this.t.select<CalendarRow[]>(LOAD_QUERIES[6]),
+      this.t.select<EventRow[]>(LOAD_QUERIES[7]),
+      this.t.select<TemplateRow[]>(LOAD_QUERIES[8]),
+    ]) as Promise<LoadRows>
+  }
+
   async load(): Promise<StorageSnapshot> {
     const [
       boardRows,
@@ -255,17 +405,7 @@ export abstract class BaseSqlStorage implements Storage {
       calendarRows,
       eventRows,
       templateRows,
-    ] = await Promise.all([
-      this.t.select<BoardRow[]>("SELECT * FROM boards ORDER BY position"),
-      this.t.select<ColumnRow[]>("SELECT * FROM columns ORDER BY position"),
-      this.t.select<TaskRow[]>("SELECT * FROM tasks WHERE deleted_at IS NULL ORDER BY position"),
-      this.t.select<LabelRow[]>("SELECT * FROM labels"),
-      this.t.select<TaskLabelRow[]>("SELECT * FROM task_labels"),
-      this.t.select<SubtaskRow[]>("SELECT * FROM subtasks ORDER BY position"),
-      this.t.select<CalendarRow[]>("SELECT * FROM calendars"),
-      this.t.select<EventRow[]>('SELECT id, calendar_id, uid, title, description, start, "end", all_day FROM calendar_events'),
-      this.t.select<TemplateRow[]>("SELECT * FROM templates ORDER BY created_at"),
-    ])
+    ] = await this.loadRows()
 
     const labelsByTask = new Map<string, string[]>()
     for (const tl of taskLabelRows) {
@@ -295,6 +435,8 @@ export abstract class BaseSqlStorage implements Storage {
         color: b.color,
         position: b.position,
         createdAt: b.created_at,
+        groupName: b.group_name ?? null,
+        archivedAt: b.archived_at ?? null,
       })),
       columns: columnRows.map((c) => ({
         id: c.id,
@@ -362,15 +504,24 @@ export abstract class BaseSqlStorage implements Storage {
   // boards
   async createBoard(board: Board): Promise<void> {
     await this.t.execute(
-      "INSERT INTO boards (id, name, color, position, created_at) VALUES ($1,$2,$3,$4,$5)",
-      [board.id, board.name, board.color, board.position, board.createdAt],
+      "INSERT INTO boards (id, name, color, position, created_at, archived_at, group_name) VALUES ($1,$2,$3,$4,$5,$6,$7)",
+      [board.id, board.name, board.color, board.position, board.createdAt, board.archivedAt ?? null, board.groupName ?? null],
     )
   }
+  // UPDATE-стейтменты boards/tasks бампают updated_at явно: триггеры
+  // tasks/boards_updated_at демонтированы миграцией 0011 (каждый UPDATE
+  // триггера был второй записью в hot-path).
   async renameBoard(id: string, name: string): Promise<void> {
-    await this.t.execute("UPDATE boards SET name = $1 WHERE id = $2", [name, id])
+    await this.t.execute("UPDATE boards SET name = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2", [name, id])
   }
   async updateBoardColor(id: string, color: string): Promise<void> {
-    await this.t.execute("UPDATE boards SET color = $1 WHERE id = $2", [color, id])
+    await this.t.execute("UPDATE boards SET color = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2", [color, id])
+  }
+  async setBoardArchived(id: string, archivedAt: string | null): Promise<void> {
+    await this.t.execute("UPDATE boards SET archived_at = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2", [archivedAt, id])
+  }
+  async setBoardGroup(id: string, groupName: string | null): Promise<void> {
+    await this.t.execute("UPDATE boards SET group_name = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2", [groupName, id])
   }
   async deleteBoard(id: string): Promise<void> {
     await this.tx(async () => {
@@ -382,7 +533,7 @@ export abstract class BaseSqlStorage implements Storage {
   async reorderBoards(boards: Board[]): Promise<void> {
     await this.tx(async () => {
       for (const b of boards) {
-        await this.t.execute("UPDATE boards SET position = $1 WHERE id = $2", [
+        await this.t.execute("UPDATE boards SET position = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2", [
           b.position,
           b.id,
         ])
@@ -425,6 +576,9 @@ export abstract class BaseSqlStorage implements Storage {
   }
   async updateColumnWipLimit(id: string, wipLimit: number | null): Promise<void> {
     await this.t.execute("UPDATE columns SET wip_limit = $1 WHERE id = $2", [wipLimit, id])
+  }
+  async updateColumnKind(id: string, kind: Column["kind"]): Promise<void> {
+    await this.t.execute("UPDATE columns SET kind = $1 WHERE id = $2", [kind ?? null, id])
   }
 
   // tasks
@@ -513,6 +667,7 @@ export abstract class BaseSqlStorage implements Storage {
       }
     }
     if (fields.length === 0) return
+    fields.push("updated_at = CURRENT_TIMESTAMP")
     values.push(id)
     await this.t.execute(
       `UPDATE tasks SET ${fields.join(", ")} WHERE id = $${i}`,
@@ -526,8 +681,10 @@ export abstract class BaseSqlStorage implements Storage {
     await this.tx(async () => {
       for (const t of tasks) {
         await this.t.execute(
-          "UPDATE tasks SET column_id = $1, position = $2 WHERE id = $3",
-          [t.columnId, t.position, t.id],
+          // board_id пишется вместе с column_id: bulk-перенос умеет двигать
+          // задачи между досками.
+          "UPDATE tasks SET column_id = $1, position = $2, board_id = $3, updated_at = CURRENT_TIMESTAMP WHERE id = $4",
+          [t.columnId, t.position, t.boardId, t.id],
         )
       }
     })
@@ -580,33 +737,45 @@ export abstract class BaseSqlStorage implements Storage {
     id: string,
     patch: Partial<Pick<Subtask, "title" | "done" | "dueDate" | "position">>,
   ): Promise<void> {
-    if (patch.title !== undefined) {
-      await this.t.execute("UPDATE subtasks SET title = $1 WHERE id = $2", [
-        patch.title,
-        id,
-      ])
+    // Один UPDATE с динамическим SET: прежняя версия делала до 4 отдельных
+    // IPC-вызова (по одному на заполненное поле).
+    const colByField: Array<[string, string]> = [
+      ["title", "title"],
+      ["done", "done"],
+      ["dueDate", "due_date"],
+      ["position", "position"],
+    ]
+    let i = 1
+    const sets: string[] = []
+    const values: unknown[] = []
+    for (const [field, col] of colByField) {
+      let v = (patch as Record<string, unknown>)[field]
+      if (v !== undefined) {
+        if (field === "done") v = v ? 1 : 0
+        sets.push(`${col} = $${i++}`)
+        values.push(v)
+      }
     }
-    if (patch.done !== undefined) {
-      await this.t.execute("UPDATE subtasks SET done = $1 WHERE id = $2", [
-        patch.done ? 1 : 0,
-        id,
-      ])
-    }
-    if (patch.dueDate !== undefined) {
-      await this.t.execute("UPDATE subtasks SET due_date = $1 WHERE id = $2", [
-        patch.dueDate,
-        id,
-      ])
-    }
-    if (patch.position !== undefined) {
-      await this.t.execute("UPDATE subtasks SET position = $1 WHERE id = $2", [
-        patch.position,
-        id,
-      ])
-    }
+    if (sets.length === 0) return
+    values.push(id)
+    await this.t.execute(
+      `UPDATE subtasks SET ${sets.join(", ")} WHERE id = $${i}`,
+      values,
+    )
   }
   async deleteSubtask(id: string): Promise<void> {
     await this.t.execute("DELETE FROM subtasks WHERE id = $1", [id])
+  }
+  async saveSubtaskPositions(items: { id: string; position: number }[]): Promise<void> {
+    // Одна транзакция на весь реордер: N отдельных батчей давали N fsync.
+    await this.tx(async () => {
+      for (const it of items) {
+        await this.t.execute(
+          "UPDATE subtasks SET position = $1 WHERE id = $2",
+          [it.position, it.id],
+        )
+      }
+    })
   }
 
   // external calendars
@@ -690,8 +859,8 @@ export abstract class BaseSqlStorage implements Storage {
 
       for (const b of snapshot.boards) {
         await this.t.execute(
-          "INSERT INTO boards (id, name, color, position, created_at) VALUES ($1,$2,$3,$4,$5)",
-          [b.id, b.name, b.color, b.position, b.createdAt],
+          "INSERT INTO boards (id, name, color, position, created_at, archived_at, group_name) VALUES ($1,$2,$3,$4,$5,$6,$7)",
+          [b.id, b.name, b.color, b.position, b.createdAt, b.archivedAt ?? null, b.groupName ?? null],
         )
       }
       for (const c of snapshot.columns) {

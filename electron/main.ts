@@ -22,6 +22,19 @@ let win: BrowserWindow | null = null
 let tray: Tray | null = null
 let db: any = null
 
+// Кэш prepared statements: better-sqlite3 не кэширует сам, а GUI гоняет
+// ограниченный набор повторяющихся SQL (load(), saveTaskPositions, ...).
+// Повторный prepare на каждый IPC-вызов — лишняя компиляция в main-процессе.
+const stmtCache = new Map<string, Database.Statement>()
+function prepareCached(sql: string): Database.Statement {
+  let stmt = stmtCache.get(sql)
+  if (!stmt) {
+    stmt = db.prepare(sql)
+    stmtCache.set(sql, stmt)
+  }
+  return stmt
+}
+
 const isDev = !app.isPackaged
 
 function getAppIcon(): string | undefined {
@@ -148,6 +161,31 @@ const MIGRATIONS: { version: number; file: string; description: string }[] = [
     version: 6,
     file: "0006_columns_kind_blocked.sql",
     description: "column kinds (todo/in_progress/blocked/done) + seed Blocked",
+  },
+  {
+    version: 7,
+    file: "0007_columns_kind_ready.sql",
+    description: "column kind ready + seed Ready (модель Hermes, ADR-0006)",
+  },
+  {
+    version: 8,
+    file: "0008_canonical_column_names.sql",
+    description: "canonical English names for default kind columns (ADR-0006)",
+  },
+  {
+    version: 9,
+    file: "0009_boards_archive_group.sql",
+    description: "board archive + board groups (sidebar АКТИВ/АРХИВ, кластеризация)",
+  },
+  {
+    version: 10,
+    file: "0010_performance_indexes.sql",
+    description: "performance indexes for snapshot queries (deleted_at+position и др.)",
+  },
+  {
+    version: 11,
+    file: "0011_drop_updated_at_triggers.sql",
+    description: "drop tasks/boards updated_at triggers (bump перенесён в UPDATE)",
   },
 ]
 
@@ -279,7 +317,7 @@ ipcMain.handle("chronos-op", (event, arg: ChronosOp) => {
     // Оптимистичная конкуренция (expectedRevision) убрана: колонки tasks.revision
     // нет в миграциях 0001–0005 — SELECT падал бы на любой БД. Вернётся вместе с
     // миграцией, добавляющей revision.
-    db.prepare("UPDATE tasks SET column_id = ? WHERE id = ?").run(v.columnId, v.id);
+    db.prepare("UPDATE tasks SET column_id = ?, updated_at = datetime('now') WHERE id = ?").run(v.columnId, v.id);
     return { id: v.id };
   }
   if (v.op === "finalize-task") {
@@ -287,7 +325,7 @@ ipcMain.handle("chronos-op", (event, arg: ChronosOp) => {
     if (!t) throw new Error("task not found");
     const open = db.prepare("SELECT COUNT(*) AS n FROM subtasks WHERE task_id = ? AND done = 0").get(v.id) as any;
     if (open && Number(open.n) > 0) throw new Error("open subtasks — finalize запрещён без force");
-    db.prepare("UPDATE tasks SET completed_at = datetime('now') WHERE id = ?").run(v.id);
+    db.prepare("UPDATE tasks SET completed_at = datetime('now'), updated_at = datetime('now') WHERE id = ?").run(v.id);
     return { id: v.id, status: "Done" };
   }
   throw new Error("unreachable");
@@ -310,10 +348,27 @@ ipcMain.handle("db-select", (event, { query, params }: { query: string; params: 
     if (DENY_RAW_SQL) throw new Error("raw-SQL IPC закрыт флагом CHRONOS_DENY_RAW_SQL=1");
     if (!db) throw new Error("Database not loaded")
     const transformedQuery = query.replace(/\$\d+/g, "?")
-    const stmt = db.prepare(transformedQuery)
+    const stmt = prepareCached(transformedQuery)
     return stmt.all(params || [])
   } catch (err: any) {
     console.error("DB Select Error:", err, "Query:", query)
+    throw err
+  }
+})
+
+// Батч-выборка: полный снапшот (load()) одним IPC-хопом вместо девяти
+// последовательных db-select. Только чтение, без параметров.
+ipcMain.handle("db-select-all", (event, { queries }: { queries: string[] }) => {
+  try {
+    assertRenderer(event);
+    if (DENY_RAW_SQL) throw new Error("raw-SQL IPC закрыт флагом CHRONOS_DENY_RAW_SQL=1");
+    if (!db) throw new Error("Database not loaded")
+    if (!Array.isArray(queries) || queries.length === 0 || queries.length > 32) {
+      throw new Error("bad queries batch")
+    }
+    return queries.map((q: string) => prepareCached(String(q).replace(/\$\d+/g, "?")).all())
+  } catch (err: any) {
+    console.error("DB Select All Error:", err)
     throw err
   }
 })
@@ -331,7 +386,7 @@ ipcMain.handle("db-execute", (event, { query, params }: { query: string; params:
     }
 
     const transformedQuery = query.replace(/\$\d+/g, "?")
-    const stmt = db.prepare(transformedQuery)
+    const stmt = prepareCached(transformedQuery)
     stmt.run(params || [])
   } catch (err: any) {
     console.error("DB Execute Error:", err, "Query:", query)

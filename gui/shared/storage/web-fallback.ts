@@ -42,10 +42,15 @@ export class WebFallbackStorage implements Storage {
         const parsed = JSON.parse(raw) as Partial<StorageSnapshot>
         // Backward compat: older snapshots have no calendars/events.
         this.data = {
-          boards: parsed.boards ?? [],
+          boards: (parsed.boards ?? []).map((b) => ({
+            ...b,
+            groupName: b.groupName ?? null,
+            archivedAt: b.archivedAt ?? null,
+          })),
           columns: (parsed.columns ?? []).map((c) => ({
             ...c,
             wipLimit: c.wipLimit ?? null,
+            kind: c.kind ?? null,
           })),
           // Backward compat: fill fields introduced after the initial release.
           tasks: (parsed.tasks ?? []).map((t) => ({
@@ -105,6 +110,16 @@ export class WebFallbackStorage implements Storage {
     if (b) b.color = color
     this.persist()
   }
+  async setBoardArchived(id: string, archivedAt: string | null): Promise<void> {
+    const b = this.data.boards.find((b) => b.id === id)
+    if (b) b.archivedAt = archivedAt
+    this.persist()
+  }
+  async setBoardGroup(id: string, groupName: string | null): Promise<void> {
+    const b = this.data.boards.find((b) => b.id === id)
+    if (b) b.groupName = groupName
+    this.persist()
+  }
   async deleteBoard(id: string): Promise<void> {
     this.data.boards = this.data.boards.filter((b) => b.id !== id)
     this.data.columns = this.data.columns.filter((c) => c.boardId !== id)
@@ -150,6 +165,11 @@ export class WebFallbackStorage implements Storage {
   async updateColumnWipLimit(id: string, wipLimit: number | null): Promise<void> {
     const c = this.data.columns.find((x) => x.id === id)
     if (c) c.wipLimit = wipLimit
+    this.persist()
+  }
+  async updateColumnKind(id: string, kind: Column["kind"]): Promise<void> {
+    const c = this.data.columns.find((x) => x.id === id)
+    if (c) c.kind = kind
     this.persist()
   }
 
@@ -215,6 +235,7 @@ export class WebFallbackStorage implements Storage {
       if (t) {
         t.columnId = moved.columnId
         t.position = moved.position
+        t.boardId = moved.boardId
       }
     }
     this.persist()

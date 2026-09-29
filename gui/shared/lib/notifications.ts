@@ -57,9 +57,8 @@ const SOON_WINDOW_MS = 30 * 60_000
  * - once per day for date-only deadlines due today
  */
 export function useDeadlineNotifications() {
-  const { activeTasks, ready } = useStore(
+  const { ready } = useStore(
     useShallow((s) => ({
-      activeTasks: s.activeTasks,
       ready: s.ready,
     }))
   )
@@ -68,6 +67,9 @@ export function useDeadlineNotifications() {
     if (!ready) return
 
     const check = () => {
+      // Активные задачи читаются на момент проверки, а не подпиской: эффект
+      // не должен пересоздавать интервал на каждую мутацию задач.
+      const { activeTasks } = useStore.getState()
       const notified = loadNotified()
       const now = Date.now()
       const todayKey = new Date().toDateString()
@@ -104,5 +106,5 @@ export function useDeadlineNotifications() {
     check()
     const timer = setInterval(check, CHECK_INTERVAL_MS)
     return () => clearInterval(timer)
-  }, [activeTasks, ready])
+  }, [ready])
 }

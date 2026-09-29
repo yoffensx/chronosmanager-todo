@@ -1,4 +1,4 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js"
+import type { SupabaseClient } from "@supabase/supabase-js"
 import { translate } from "@/shared/lib/i18n"
 import { getStoredLocale } from "@/shared/lib/theme"
 
@@ -17,16 +17,6 @@ const key =
 /** Whether Supabase is properly configured in this environment. */
 export const supabaseConfigured = Boolean(url && key)
 
-/** Singleton browser client. May be unconfigured — always check `supabaseConfigured`. */
-export const supabase: SupabaseClient = supabaseConfigured
-  ? createClient(url, key, {
-      auth: { persistSession: true, autoRefreshToken: true },
-    })
-  : // Create a no-op stub that won't throw on import
-    createClient("https://placeholder.supabase.co", "placeholder", {
-      auth: { persistSession: false, autoRefreshToken: false },
-    })
-
 if (!supabaseConfigured) {
   console.info("[v0] Supabase not configured — running in offline/local mode")
 }
@@ -37,18 +27,42 @@ if (!supabaseConfigured) {
 const envUserId = import.meta.env.VITE_SUPABASE_USER_ID as string | undefined
 let currentUserId: string | null = envUserId || null
 
-if (supabaseConfigured && !envUserId) {
-  supabase.auth
-    .getSession()
-    .then(({ data }) => {
-      currentUserId = data.session?.user?.id ?? null
-    })
-    .catch(() => {
-      currentUserId = null
-    })
-  supabase.auth.onAuthStateChange((_event, session) => {
-    currentUserId = session?.user?.id ?? null
-  })
+// Клиент создаётся лениво: @supabase/supabase-js — крупнейший вендор-чанк
+// (~220KB), и статический импорт здесь тащил его в стартовый бандл даже в
+// офлайн/локальном режиме. getSupabase() мемоизирован и заменяет прежний
+// eager-синглтон; потребители вызывают его из async-контекста.
+let clientPromise: Promise<SupabaseClient> | null = null
+
+/** Lazy singleton of the Supabase browser client. May be unconfigured — always check `supabaseConfigured`. */
+export function getSupabase(): Promise<SupabaseClient> {
+  if (!clientPromise) {
+    clientPromise = (async () => {
+      const { createClient } = await import("@supabase/supabase-js")
+      const client = supabaseConfigured
+        ? createClient(url, key, {
+            auth: { persistSession: true, autoRefreshToken: true },
+          })
+        : // Create a no-op stub that won't throw on use (offline/local mode)
+          createClient("https://placeholder.supabase.co", "placeholder", {
+            auth: { persistSession: false, autoRefreshToken: false },
+          })
+
+      if (supabaseConfigured && !envUserId) {
+        try {
+          const { data } = await client.auth.getSession()
+          currentUserId = data.session?.user?.id ?? null
+        } catch {
+          currentUserId = null
+        }
+        client.auth.onAuthStateChange((_event, session) => {
+          currentUserId = session?.user?.id ?? null
+        })
+      }
+
+      return client
+    })()
+  }
+  return clientPromise
 }
 
 /** Synchronous best-effort accessor for the current user id (or null). */
@@ -60,6 +74,7 @@ export function getCurrentUserId(): string | null {
 export async function requireUserId(): Promise<string> {
   if (currentUserId) return currentUserId
   if (envUserId) return envUserId
+  const supabase = await getSupabase()
   const { data } = await supabase.auth.getSession()
   currentUserId = data.session?.user?.id ?? null
   if (!currentUserId) {

@@ -6,7 +6,7 @@ import {
   type ReactNode,
 } from "react"
 import type { Session, User } from "@supabase/supabase-js"
-import { supabase, supabaseConfigured } from "@/features/auth/lib/supabase"
+import { getSupabase, supabaseConfigured } from "@/features/auth/lib/supabase"
 
 interface AuthState {
   user: User | null
@@ -41,10 +41,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return
     }
 
-    // Load existing session on mount
+    // Клиент теперь ленивый (getSupabase): подписка ставится сразу после
+    // резолва клиента, чтобы не терять события между монтированием и getSession.
+    let unsub: (() => void) | undefined
+    let cancelled = false
+
     const initAuth = async () => {
       try {
+        const supabase = await getSupabase()
+        if (cancelled) return
+
+        const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+          setState({
+            user: session?.user ?? null,
+            session: session ?? null,
+            loading: false,
+          })
+        })
+        unsub = () => listener.subscription.unsubscribe()
+
+        // Load existing session on mount
         const { data: { session } } = await supabase.auth.getSession()
+        if (cancelled) return
         if (session) {
           setState({
             user: session.user,
@@ -53,28 +71,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           })
           return
         }
+        setState(prev => ({ ...prev, loading: false }))
       } catch (err) {
         console.error("[Auth] Initialization error:", err)
-      } finally {
-        setState(prev => ({ ...prev, loading: false }))
+        if (!cancelled) setState(prev => ({ ...prev, loading: false }))
       }
     }
 
     initAuth()
 
-    // Subscribe to auth changes (login, logout, token refresh)
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
-      setState({
-        user: session?.user ?? null,
-        session: session ?? null,
-        loading: false,
-      })
-    })
-
-    return () => listener.subscription.unsubscribe()
+    return () => {
+      cancelled = true
+      unsub?.()
+    }
   }, [])
 
   const signIn = async (email: string, password: string): Promise<string | null> => {
+    const supabase = await getSupabase()
     const { error } = await supabase.auth.signInWithPassword({ email, password })
     return error?.message ?? null
   }
@@ -84,6 +97,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     password: string,
     name: string,
   ): Promise<string | null> => {
+    const supabase = await getSupabase()
     const { error } = await supabase.auth.signUp({
       email,
       password,
@@ -93,6 +107,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   const signOut = async () => {
+    const supabase = await getSupabase()
     await supabase.auth.signOut()
   }
 

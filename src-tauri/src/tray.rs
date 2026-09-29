@@ -4,6 +4,13 @@ use tauri::{
     AppHandle, Manager,
 };
 
+// Иконка трея: 512px PNG, сгенерированный из векторного icon.svg командой
+// `pnpm tauri icon` (весь набор иконок рендерится из него). SVG системный
+// трей не принимает, а default_window_icon() на Windows — декодированный
+// .ico, у которого трей берёт мелкий слой и мылит на HiDPI. Крупный растр
+// Windows уменьшает до размера трея чётко.
+const TRAY_ICON_PNG: &[u8] = include_bytes!("../../assets/icons/icon.png");
+
 /// Show + focus the main window (restores from tray).
 pub fn show_main_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
@@ -19,8 +26,11 @@ pub fn create_tray(app: &AppHandle) -> tauri::Result<()> {
     let quit_item = MenuItem::with_id(app, "quit", "Выход", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&open_item, &quit_item])?;
 
+    let tray_icon = tauri::image::Image::from_bytes(TRAY_ICON_PNG)
+        .expect("bundled tray icon PNG must decode");
+
     TrayIconBuilder::with_id("main-tray")
-        .icon(app.default_window_icon().unwrap().clone())
+        .icon(tray_icon)
         .tooltip("Chronosmanager")
         .menu(&menu)
         .show_menu_on_left_click(false)

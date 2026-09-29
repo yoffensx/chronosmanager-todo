@@ -13,6 +13,8 @@ export function createBoardsSlice(
   | "createBoard"
   | "renameBoard"
   | "setBoardColor"
+  | "setBoardArchived"
+  | "setBoardGroup"
   | "deleteBoard"
   | "reorderBoards"
   | "addColumn"
@@ -20,6 +22,7 @@ export function createBoardsSlice(
   | "deleteColumn"
   | "reorderColumns"
   | "updateColumnWipLimit"
+  | "updateColumnKind"
 > {
   return {
     // boards
@@ -33,6 +36,8 @@ export function createBoardsSlice(
         color,
         position,
         createdAt: new Date().toISOString(),
+        groupName: null,
+        archivedAt: null,
       }
       const cols: Column[] = getDefaultColumns().map(({ name, kind }, i) => ({
         id: uid(),
@@ -63,6 +68,36 @@ export function createBoardsSlice(
       }))
       const s = get().storage!
       persist(() => s.updateBoardColor(id, color))
+    },
+    // Архивация: доска скрывается из АКТИВ и попадает в таб АРХИВ (позиция
+    // сохраняется). Восстановление ставит доску в конец активного списка,
+    // чтобы она не всплывала на старом месте.
+    setBoardArchived: (id, archived) => {
+      const archivedAt = archived ? new Date().toISOString() : null
+      const restorePosition = archived
+        ? null
+        : Math.max(-1, ...get().boards.map((b) => b.position)) + 1
+      set((prev) => ({
+        boards: prev.boards.map((b) =>
+          b.id === id
+            ? { ...b, archivedAt, position: restorePosition ?? b.position }
+            : b,
+        ),
+      }))
+      const s = get().storage!
+      persist(() => s.setBoardArchived(id, archivedAt))
+      if (restorePosition !== null) {
+        const updated = get().boards.find((b) => b.id === id)
+        if (updated) persist(() => s.reorderBoards([updated]))
+      }
+    },
+    setBoardGroup: (id, groupName) => {
+      const trimmed = groupName?.trim() || null
+      set((prev) => ({
+        boards: prev.boards.map((b) => (b.id === id ? { ...b, groupName: trimmed } : b)),
+      }))
+      const s = get().storage!
+      persist(() => s.setBoardGroup(id, trimmed))
     },
     deleteBoard: (id) => {
       set((prev) => {
@@ -127,6 +162,15 @@ export function createBoardsSlice(
       }))
       const s = get().storage!
       persist(() => s.updateColumnWipLimit(id, wipLimit))
+    },
+    // Смена роли действует на БУДУЩИЕ переносы: факты завершённости задач,
+    // уже лежащих в колонке, задним числом не переписываются.
+    updateColumnKind: (id, kind) => {
+      set((prev) => ({
+        columns: prev.columns.map((c) => (c.id === id ? { ...c, kind } : c)),
+      }))
+      const s = get().storage!
+      persist(() => s.updateColumnKind(id, kind))
     },
   }
 }

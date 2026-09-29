@@ -4,6 +4,17 @@ import type { Column, Task } from "@/shared/lib/types"
 export type MoveBlockReason = "dependencyBlocked" | "wipLimit"
 
 /**
+ * WIP-лимит активен только при > 0: 0 и null — колонка без лимита. Ноль в БД
+ * не должен означать «ноль задач» (иначе колонка блокирует любые переносы),
+ * поэтому единая точка правды для guard'ов, бейджа и массовых переносов.
+ * Type guard: после true в блоках сужает wipLimit до number (раньше это делал
+ * прямой `!= null`).
+ */
+export function isWipLimited(wipLimit: number | null | undefined): wipLimit is number {
+  return wipLimit != null && wipLimit > 0
+}
+
+/**
  * Единое правило перемещения задачи в колонку (drag&drop на доске и moveTasks
  * в сторе): открытая зависимость-блокер или переполненный WIP-лимит запрещают
  * переход. boardTasks — набор, в котором ищутся блокеры и считается WIP
@@ -19,7 +30,7 @@ export function findMoveBlock(
     .some((t) => t && !t.completedAt)
   if (blocked) return "dependencyBlocked"
 
-  if (destColumn && destColumn.wipLimit != null) {
+  if (destColumn && isWipLimited(destColumn.wipLimit)) {
     const count = boardTasks.filter(
       (t) => t.columnId === destColumn.id && t.id !== moving.id && !t.archivedAt && !t.deletedAt,
     ).length

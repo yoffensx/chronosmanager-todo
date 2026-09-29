@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, useState } from "react"
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { motion } from "motion/react"
 import { useDroppable } from "@dnd-kit/core"
 import {
@@ -7,18 +7,107 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { GripVertical, MoreHorizontal, Plus, Trash2 } from "lucide-react"
+import { Check, GripVertical, MoreHorizontal, Plus, Trash2 } from "lucide-react"
 import { useStore } from "@/shared/lib/store"
 import { useShallow } from "zustand/react/shallow"
-import type { Column as ColumnType, Task } from "@/shared/lib/types"
+import type { ColumnKind, Column as ColumnType, Task } from "@/shared/lib/types"
 import { cn } from "@/shared/lib/utils"
+import type { TranslationKey } from "@/shared/lib/i18n"
 import { TaskCard } from "./task-card"
 import { SwipeableCard } from "./swipeable-card"
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover"
 import { Input } from "@/shared/ui/input"
 import { useUndo } from "@/shared/lib/undo"
 import { useI18n } from "@/shared/lib/i18n"
+import { isWipLimited } from "@/shared/lib/move-guards"
 import { reportError } from "@/shared/lib/errors"
+
+/** Роли колонок (ADR-0006) в порядке жизненного цикла доски. */
+const KIND_ROLE_OPTIONS: { kind: ColumnKind; labelKey: TranslationKey }[] = [
+  { kind: "todo", labelKey: "colTodo" },
+  { kind: "ready", labelKey: "colReady" },
+  { kind: "in_progress", labelKey: "colDoing" },
+  { kind: "blocked", labelKey: "colBlocked" },
+  { kind: "done", labelKey: "colDone" },
+]
+
+/** Короткое описание роли: что она делает с задачами (ADR-0006). */
+const ROLE_DESC: Record<ColumnKind | "custom", TranslationKey> = {
+  todo: "roleDescTodo",
+  ready: "roleDescReady",
+  in_progress: "roleDescInProgress",
+  blocked: "roleDescBlocked",
+  done: "roleDescDone",
+  custom: "roleDescCustom",
+}
+
+type RoleChoice = ColumnKind | "custom"
+const ROLE_CHOICES: { kind: RoleChoice; labelKey: TranslationKey }[] = [
+  ...KIND_ROLE_OPTIONS,
+  { kind: "custom", labelKey: "columnRoleCustom" },
+]
+
+/**
+ * Строка карточки в колонке — memo-барьер между рендером Column и карточкой.
+ * onComplete/onArchive/onToggleTaskSelect приходят стабильными (id аргументом),
+ * замыкания для свайпов и контекстного меню строятся здесь и меняются только
+ * при изменении своей задачи, поэтому memo(SwipeableCard) и memo(TaskCard)
+ * реально работают при чужих мутациях стора (раньше лямбды создавались в цикле
+ * рендера Column и мемоизация никогда не срабатывала).
+ */
+const TaskRow = memo(function TaskRow({
+  task,
+  shake,
+  onOpen,
+  selected,
+  selectionActive,
+  onToggleTaskSelect,
+  onComplete,
+  onArchive,
+}: {
+  task: Task
+  shake: boolean
+  onOpen: (id: string) => void
+  selected: boolean
+  selectionActive: boolean
+  onToggleTaskSelect?: (id: string) => void
+  onComplete: (id: string) => void
+  onArchive: (id: string) => void
+}) {
+  const handleSwipeRight = useCallback(() => onComplete(task.id), [onComplete, task.id])
+  const handleSwipeLeft = useCallback(() => onArchive(task.id), [onArchive, task.id])
+  const handleCardContextMenu = useCallback(
+    (e: React.MouseEvent) => {
+      // Shift + ПКМ — выделение карточки для bulk-действий.
+      if (!e.shiftKey) return
+      e.preventDefault()
+      e.stopPropagation()
+      onToggleTaskSelect?.(task.id)
+    },
+    [onToggleTaskSelect, task.id],
+  )
+  return (
+    <div
+      onTouchStart={(e) => e.stopPropagation()}
+      onMouseDown={(e) => e.stopPropagation()}
+      onPointerDown={(e) => e.stopPropagation()}
+      className={cn(shake && "animate-shake")}
+    >
+      <SwipeableCard
+        completedAt={task.completedAt}
+        onSwipeRight={handleSwipeRight}
+        onSwipeLeft={handleSwipeLeft}
+      >
+        <TaskCard
+          task={task}
+          onOpen={selectionActive && onToggleTaskSelect ? onToggleTaskSelect : onOpen}
+          selected={selected}
+          onCardContextMenu={onToggleTaskSelect ? handleCardContextMenu : undefined}
+        />
+      </SwipeableCard>
+    </div>
+  )
+})
 
 export const Column = memo(function Column({
   column,
@@ -27,6 +116,9 @@ export const Column = memo(function Column({
   shakeColumn = false,
   shakeTaskId = null,
   onShakeTask,
+  selectedTaskIds,
+  selectionActive = false,
+  onToggleTaskSelect,
 }: {
   column: ColumnType
   tasks: Task[]
@@ -34,19 +126,22 @@ export const Column = memo(function Column({
   shakeColumn?: boolean
   shakeTaskId?: string | null
   onShakeTask?: (id: string) => void
+  selectedTaskIds?: ReadonlySet<string>
+  selectionActive?: boolean
+  onToggleTaskSelect?: (id: string) => void
 }) {
-  const { 
-    addTask, renameColumn, updateColumnWipLimit, deleteColumn,
-    toggleTaskComplete, archiveTask, restoreTask 
+  const {
+    addTask, renameColumn, updateColumnWipLimit, updateColumnKind, deleteColumn,
+    toggleTaskComplete, archiveTask
   } = useStore(
     useShallow((s) => ({
       addTask: s.addTask,
       renameColumn: s.renameColumn,
       updateColumnWipLimit: s.updateColumnWipLimit,
+      updateColumnKind: s.updateColumnKind,
       deleteColumn: s.deleteColumn,
       toggleTaskComplete: s.toggleTaskComplete,
       archiveTask: s.archiveTask,
-      restoreTask: s.restoreTask,
     }))
   )
   const { pushUndo } = useUndo()
@@ -72,8 +167,53 @@ export const Column = memo(function Column({
   const [newTitle, setNewTitle] = useState("")
   const [editingName, setEditingName] = useState(false)
   const [name, setName] = useState(column.name)
+  // WIP-лимит пишется в БД не на каждое нажатие клавиши, а через 400 мс после
+  // последнего ввода; draft хранит локальное значение между нажатиями.
+  const [wipDraft, setWipDraft] = useState<string | null>(null)
+  const wipTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => () => {
+    if (wipTimer.current) clearTimeout(wipTimer.current)
+  }, [])
 
   const sorted = useMemo(() => [...tasks].sort((a, b) => a.position - b.position), [tasks])
+
+  // Стабильные обработчики свайпов: id аргументом, задача берётся из стора на
+  // момент жеста — замыкания не пересоздаются на каждый рендер списка карточек.
+  const handleSwipeRight = useCallback(
+    (taskId: string) => {
+      const allTasks = useStore.getState().tasks
+      const task = allTasks.find((x) => x.id === taskId)
+      if (!task) return
+      if (!task.completedAt) {
+        const blockers = (task.dependencyIds ?? [])
+          .map((depId) => allTasks.find((x) => x.id === depId))
+          .filter((x) => x && !x.completedAt)
+        if (blockers.length > 0) {
+          reportError(t("taskDependencyBlocked"))
+          onShakeTask?.(task.id)
+          return
+        }
+      }
+      toggleTaskComplete(task.id)
+      pushUndo({
+        label: task.completedAt ? t("taskReopened") : t("taskCompleted"),
+      })
+    },
+    [t, onShakeTask, toggleTaskComplete, pushUndo],
+  )
+
+  const handleSwipeLeft = useCallback(
+    (taskId: string) => {
+      const allTasks = useStore.getState().tasks
+      const task = allTasks.find((x) => x.id === taskId)
+      if (!task) return
+      archiveTask(task.id)
+      pushUndo({
+        label: `«${task.title}» ${t("taskArchivedSuffix")}`,
+      })
+    },
+    [t, archiveTask, pushUndo],
+  )
 
   const handleAdd = () => {
     const title = newTitle.trim()
@@ -89,7 +229,8 @@ export const Column = memo(function Column({
     transition,
   }
 
-  const isWipExceeded = column.wipLimit != null && sorted.length > column.wipLimit
+  // 0 и null — колонка без лимита (isWipLimited), «2/0» красным не бывает.
+  const isWipExceeded = isWipLimited(column.wipLimit) && sorted.length > (column.wipLimit ?? Infinity)
 
   return (
     <div ref={setSortableRef} style={style} className="h-full">
@@ -98,7 +239,7 @@ export const Column = memo(function Column({
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ type: "spring", stiffness: 320, damping: 28 }}
         className={cn(
-          "panel flex h-full w-72 shrink-0 flex-col rounded-2xl border border-border/60 transition-all duration-200",
+          "panel flex h-full w-72 shrink-0 flex-col rounded-2xl border border-border/60 transition-[border-color,background-color,box-shadow] duration-200",
           isDragging &&
             "border-2 border-dashed border-primary/40 bg-primary/5 opacity-40 shadow-none [&>*]:invisible",
           isOver && "border-primary/50 shadow-[0_0_20px_var(--glow)] ring-1 ring-primary/20",
@@ -152,7 +293,7 @@ export const Column = memo(function Column({
               ? "bg-destructive/20 text-destructive font-bold animate-pulse" 
               : "bg-accent text-muted-foreground"
           )}>
-            {column.wipLimit != null ? `${sorted.length}/${column.wipLimit}` : sorted.length}
+            {isWipLimited(column.wipLimit) ? `${sorted.length}/${column.wipLimit}` : sorted.length}
           </span>
           <div
             className="ml-auto flex items-center"
@@ -174,7 +315,7 @@ export const Column = memo(function Column({
                   <MoreHorizontal className="h-4 w-4" />
                 </button>
               </PopoverTrigger>
-              <PopoverContent align="end" className="w-56 p-3 space-y-3">
+              <PopoverContent align="end" className="w-64 p-3 space-y-3">
                 <div className="space-y-1.5">
                   <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                     {t("wipLimit")}
@@ -183,14 +324,48 @@ export const Column = memo(function Column({
                     type="number"
                     min="0"
                     placeholder="None"
-                    value={column.wipLimit != null ? column.wipLimit : ""}
+                    value={wipDraft ?? (column.wipLimit != null ? column.wipLimit : "")}
                     onChange={(e) => {
-                      const val = e.target.value.trim()
-                      const limit = val === "" ? null : Math.max(0, parseInt(val, 10))
-                      updateColumnWipLimit(column.id, limit)
+                      const val = e.target.value
+                      setWipDraft(val)
+                      if (wipTimer.current) clearTimeout(wipTimer.current)
+                      wipTimer.current = setTimeout(() => {
+                        // 0 — «без лимита»: храним null, а не «ноль задач».
+                        const parsed = val.trim() === "" ? null : Math.max(0, parseInt(val, 10))
+                        updateColumnWipLimit(column.id, parsed === 0 ? null : parsed)
+                      }, 400)
                     }}
                     className="h-8 text-xs focus-visible:ring-1"
                   />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                    {t("columnRole")}
+                  </label>
+                  <div className="space-y-0.5">
+                    {ROLE_CHOICES.map(({ kind, labelKey }) => {
+                      const active = (column.kind ?? "custom") === kind
+                      return (
+                        <button
+                          key={kind}
+                          onClick={() => updateColumnKind(column.id, kind === "custom" ? null : kind)}
+                          aria-pressed={active}
+                          className={cn(
+                            "block w-full rounded-md px-2 py-1 text-left transition-colors",
+                            active ? "bg-accent/40" : "hover:bg-accent/60",
+                          )}
+                        >
+                          <span className="flex items-center gap-1.5 text-xs font-medium">
+                            {active && <Check className="h-3 w-3 shrink-0" />}
+                            {t(labelKey)}
+                          </span>
+                          <span className="block text-[10px] leading-snug text-muted-foreground">
+                            {t(ROLE_DESC[kind])}
+                          </span>
+                        </button>
+                      )
+                    })}
+                  </div>
                 </div>
                 <div className="border-t border-border/80 pt-2">
                   <button
@@ -211,7 +386,7 @@ export const Column = memo(function Column({
           data-column-body=""
           {...listeners}
           className={cn(
-            "m-1.5 mt-0 flex min-h-0 flex-1 cursor-grab flex-col gap-2 overflow-y-auto rounded-xl border border-transparent p-1.5 transition-all duration-150 active:cursor-grabbing",
+            "m-1.5 mt-0 flex min-h-0 flex-1 cursor-grab flex-col gap-2 overflow-y-auto rounded-xl border border-transparent p-1.5 transition-[border-color,background-color,box-shadow,transform] duration-150 active:cursor-grabbing",
             isOver &&
               "scale-[1.01] border-primary/60 bg-primary/[0.08] shadow-[inset_0_0_24px_var(--glow)]",
           )}
@@ -220,49 +395,19 @@ export const Column = memo(function Column({
             items={sorted.map((t) => t.id)}
             strategy={verticalListSortingStrategy}
           >
-            {sorted.map((task) => {
-              const handleSwipeRight = () => {
-                const wasCompleted = !!task.completedAt
-                if (!wasCompleted) {
-                  const allTasks = useStore.getState().tasks
-                  const blockers = (task.dependencyIds ?? []).map(depId => allTasks.find(t => t.id === depId)).filter(t => t && !t.completedAt)
-                  if (blockers.length > 0) {
-                    reportError(t("taskDependencyBlocked"))
-                    onShakeTask?.(task.id)
-                    return
-                  }
-                }
-                toggleTaskComplete(task.id)
-                pushUndo({
-                  label: task.completedAt ? t("taskReopened") : t("taskCompleted"),
-                  undo: () => toggleTaskComplete(task.id),
-                })
-              }
-              const handleSwipeLeft = () => {
-                archiveTask(task.id)
-                pushUndo({
-                  label: `«${task.title}» ${t("taskArchivedSuffix")}`,
-                  undo: () => restoreTask(task.id),
-                })
-              }
-              return (
-                <div
-                  key={task.id}
-                  onTouchStart={(e) => e.stopPropagation()}
-                  onMouseDown={(e) => e.stopPropagation()}
-                  onPointerDown={(e) => e.stopPropagation()}
-                  className={cn(task.id === shakeTaskId && "animate-shake")}
-                >
-                  <SwipeableCard
-                    completedAt={task.completedAt}
-                    onSwipeRight={handleSwipeRight}
-                    onSwipeLeft={handleSwipeLeft}
-                  >
-                    <TaskCard task={task} onOpen={onOpenTask} />
-                  </SwipeableCard>
-                </div>
-              )
-            })}
+            {sorted.map((task) => (
+              <TaskRow
+                key={task.id}
+                task={task}
+                shake={task.id === shakeTaskId}
+                onOpen={onOpenTask}
+                selected={selectedTaskIds?.has(task.id) ?? false}
+                selectionActive={selectionActive}
+                onToggleTaskSelect={onToggleTaskSelect}
+                onComplete={handleSwipeRight}
+                onArchive={handleSwipeLeft}
+              />
+            ))}
 
           </SortableContext>
 

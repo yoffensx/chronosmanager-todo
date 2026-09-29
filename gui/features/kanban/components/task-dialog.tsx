@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { lazy, Suspense, useEffect, useState } from "react"
 import { format } from "date-fns"
 import { Check, Plus, Trash2, Bot } from "lucide-react"
 import { useStore } from "@/shared/lib/store"
@@ -27,7 +27,11 @@ import { DatePicker } from "@/shared/ui/date-picker"
 import { TimePicker } from "@/shared/ui/time-picker"
 import { PriorityBadge } from "@/features/kanban/components/priority-badge"
 import { SubtaskList } from "./subtask-list"
-import { MarkdownDescription } from "./markdown-description"
+// react-markdown (~117KB chunk) нужен только когда открыт диалог задачи:
+// ленивый импорт убирает его из пути открытия доски.
+const MarkdownDescription = lazy(() =>
+  import("./markdown-description").then((m) => ({ default: m.MarkdownDescription })),
+)
 import { RecurrenceSection } from "./recurrence-section"
 import { LabelsEditor } from "./labels-editor"
 import { DependenciesEditor } from "./dependencies-editor"
@@ -63,13 +67,12 @@ export function TaskDialog({
 }
 
 function TaskDialogBody({ task }: { task: Task }) {
-  const { updateTask, addSubtask, deleteTask, toggleTaskComplete, restoreTask } = useStore(
+  const { updateTask, addSubtask, deleteTask, toggleTaskComplete } = useStore(
     useShallow((s) => ({
       updateTask: s.updateTask,
       addSubtask: s.addSubtask,
       deleteTask: s.deleteTask,
       toggleTaskComplete: s.toggleTaskComplete,
-      restoreTask: s.restoreTask,
     }))
   )
   const { pushUndo } = useUndo()
@@ -228,10 +231,12 @@ function TaskDialogBody({ task }: { task: Task }) {
             {isGenerating ? t("generating") : t("aiGenerate")}
           </Button>
         </div>
-        <MarkdownDescription
-          value={task.description}
-          onCommit={(v) => updateTask(task.id, { description: v })}
-        />
+        <Suspense fallback={<div className="h-16 animate-pulse rounded-lg bg-accent/40" />}>
+          <MarkdownDescription
+            value={task.description}
+            onCommit={(v) => updateTask(task.id, { description: v })}
+          />
+        </Suspense>
       </div>
 
       <LabelsEditor task={task} />
@@ -287,7 +292,6 @@ function TaskDialogBody({ task }: { task: Task }) {
             toggleTaskComplete(task.id)
             pushUndo({
               label: wasCompleted ? t("taskReopened") : t("taskCompleted"),
-              undo: () => toggleTaskComplete(task.id),
             })
           }}
           className={cn(
@@ -317,7 +321,6 @@ function TaskDialogBody({ task }: { task: Task }) {
               deleteTask(task.id)
               pushUndo({
                 label: `«${task.title}» ${t("taskDeletedSuffix")}`,
-                undo: () => restoreTask(task.id),
               })
             }}
             className="h-12 w-full justify-start text-base text-destructive hover:bg-destructive/10 sm:h-8 sm:w-auto sm:justify-center sm:text-sm"

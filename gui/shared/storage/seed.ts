@@ -1,5 +1,5 @@
 import type { StorageSnapshot } from "./types"
-import type { Board, Column, Label, Task } from "@/shared/lib/types"
+import type { Board, Column, ColumnKind, Label, Task } from "@/shared/lib/types"
 import { uid } from "@/shared/lib/utils"
 import { translate, getDefaultColumns } from "@/shared/lib/i18n"
 import { getStoredLocale } from "@/shared/lib/theme"
@@ -22,13 +22,27 @@ export function buildSeed(): StorageSnapshot {
     color: "#ff6b1a",
     position: 0,
     createdAt: now.toISOString(),
+    groupName: null,
+    archivedAt: null,
   }
 
-  const [todoDef, doingDef, blockedDef, doneDef] = getDefaultColumns(locale)
-  const todo: Column = { id: uid(), boardId, name: todoDef.name, kind: todoDef.kind, position: 0 }
-  const doing: Column = { id: uid(), boardId, name: doingDef.name, kind: doingDef.kind, position: 1 }
-  const blocked: Column = { id: uid(), boardId, name: blockedDef.name, kind: blockedDef.kind, position: 2 }
-  const done: Column = { id: uid(), boardId, name: doneDef.name, kind: doneDef.kind, position: 3 }
+  // Колонки демо-доски — по kind, не по позиции: getDefaultColumns возвращает
+  // пять канонических колонок (todo/ready/in_progress/blocked/done, ADR-0006).
+  const byKind = Object.fromEntries(
+    getDefaultColumns().map((c) => [c.kind, c]),
+  ) as Record<ColumnKind, { name: string; kind: ColumnKind }>
+  const mkCol = (kind: ColumnKind, position: number): Column => ({
+    id: uid(),
+    boardId,
+    name: byKind[kind].name,
+    kind,
+    position,
+  })
+  const todo = mkCol("todo", 0)
+  const ready = mkCol("ready", 1)
+  const doing = mkCol("in_progress", 2)
+  const blocked = mkCol("blocked", 3)
+  const done = mkCol("done", 4)
 
   const labels: Label[] = [
     { id: uid(), name: translate("seedLabelDesign", locale), color: "#a78bfa" },

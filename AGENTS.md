@@ -7,7 +7,8 @@ This document provides system instructions, architectural context, and operation
 ## 1. Project Overview & Architecture
 
 **Chronosmanager** is a desktop Kanban board and calendar task management application built with:
-- **Desktop Runtime**: Electron (v42.x) with custom IPC bridges (`electron/main.ts`, `electron/preload.ts`).
+- **Desktop Runtime (default, dev и prod)**: **Tauri 2** (`src-tauri/`, Rust + WebView2) — `pnpm dev` / `pnpm build:win`.
+- **Electron (v42.x)**: выведен из пайплайна сборки; IPC-мосты (`electron/main.ts`, `electron/preload.ts`) сохранены в репо — контракт миграций `tests/schema-contract.test.cjs` читает `electron/main.ts`.
 - **Frontend**: React 18, TypeScript, Tailwind CSS v4, Motion, dnd-kit, Lucide Icons (`gui/`).
 - **Storage**: Local SQLite database stored in `%APPDATA%\chronosmanager\todo.db` (and fallback `web-fallback.ts`).
 - **MCP Server**: Node MCP-сервер декомиссирован (см. `docs/DECOMMISSION.md`); управление задачами для агентов — через Python MCP `apps/talos-orchestrator` (инструменты `chronos__*`, Chronos SQLite v1).
@@ -65,9 +66,10 @@ When the **`chronosmanager`** MCP server is active, agents can use the following
 
 ## 5. Development & Build Commands
 
-- **Run Dev Server (Web)**: `pnpm dev`
-- **Build Windows Executables**: `pnpm electron:build:win`
-- **Launch Desktop App**: `Start-Process -FilePath "release\win-unpacked\Chronosmanager.exe"`
+- **Run Dev Server (Web)**: `pnpm dev:vite`
+- **Run Desktop App (dev, default)**: `pnpm dev` (= `pnpm tauri dev`)
+- **Build Windows Executables (default, Tauri)**: `pnpm build:win` (= `pnpm tauri build`; NSIS/MSI в `src-tauri/target/release/bundle/`)
+- **Electron**: выведен из пайплайна сборки (скриптов и vite-плагина нет); исходники `electron/` сохранены — контракт миграций `tests/schema-contract.test.cjs` читает `electron/main.ts`. Возврат в строй — только через `docs/DECOMMISSION.md`.
 
 ---
 

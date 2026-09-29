@@ -19,7 +19,28 @@ tauri-plugin-http = "2"
 tauri-plugin-notification = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# Прямая зависимость для commands::sql_batch: тот же sqlx, что и у
+# tauri-plugin-sql, чтобы версии и фичи унифицировались в одном крейте.
+sqlx = { version = "0.8", default-features = false, features = ["sqlite", "json", "runtime-tokio-rustls"] }
 
 # Desktop-only plugins: autostart has no mobile support.
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-autostart = "2"
+
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = [
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_Foundation",
+    "Win32_System_LibraryLoader",
+] }
+
+# Release-профиль по рекомендациям шаблона Tauri: LTO + один codegen-unit +
+# strip символов заметно уменьшают бинарник; opt-level="s" вместо дефолтных 3
+# почти не влияет на отзывчивость GUI, но экономит размер и память.
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

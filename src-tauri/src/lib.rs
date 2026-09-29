@@ -27,6 +27,7 @@ pub fn run() {
     }
 
     builder
+        .invoke_handler(tauri::generate_handler![commands::sql_batch, commands::sql_select_batch])
         .setup(setup::init)
         .on_window_event(setup::handle_window_event)
         .run(tauri::generate_context!())

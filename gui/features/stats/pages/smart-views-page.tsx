@@ -94,13 +94,12 @@ const itemVariant = {
 }
 
 export function SmartViewsPage() {
-  const { tasks, boards, toggleTaskComplete, deleteTask, restoreTask } = useStore(
+  const { tasks, boards, toggleTaskComplete, deleteTask } = useStore(
     useShallow((s) => ({
       tasks: s.tasks,
       boards: s.boards,
       toggleTaskComplete: s.toggleTaskComplete,
       deleteTask: s.deleteTask,
-      restoreTask: s.restoreTask,
     }))
   )
   const { pushUndo } = useUndo()
@@ -207,14 +206,12 @@ export function SmartViewsPage() {
                         toggleTaskComplete(task.id)
                         pushUndo({
                           label: task.completedAt ? t("taskReopened") : t("taskCompleted"),
-                          undo: () => toggleTaskComplete(task.id),
                         })
                       }}
                       onSwipeLeft={() => {
                         deleteTask(task.id)
                         pushUndo({
                           label: `«${task.title}» ${t("taskDeletedSuffix")}`,
-                          undo: () => restoreTask(task.id),
                         })
                       }}
                     >

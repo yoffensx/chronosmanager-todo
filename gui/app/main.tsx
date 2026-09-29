@@ -86,6 +86,28 @@ if (typeof window !== "undefined") {
   })
 }
 
+// В десктопе (Tauri/WebView2) подавляем системное контекстное меню Back/Refresh/Print —
+// в браузерном dev:vite нативное меню сохраняется.
+if (isTauri) {
+  document.addEventListener("contextmenu", (e) => e.preventDefault())
+}
+
+// Idle-prefetch чанков остальных роутов: после первого рендера доски они
+// подтягиваются в фоне, и первый клик «Календарь/Статистика/Настройки» не ждёт
+// загрузку чанка с диска.
+const prefetchRoutes = () => {
+  void import("@/features/calendar/pages/calendar-page")
+  void import("@/features/stats/pages/stats-page")
+  void import("@/features/stats/pages/archive-page")
+  void import("@/features/stats/pages/smart-views-page")
+  void import("@/features/settings/pages/settings-page")
+}
+if (typeof window !== "undefined" && "requestIdleCallback" in window) {
+  window.requestIdleCallback(prefetchRoutes, { timeout: 3000 })
+} else {
+  setTimeout(prefetchRoutes, 1500)
+}
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ErrorBoundary>

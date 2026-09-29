@@ -2,7 +2,7 @@ import { beforeEach, expect, test } from "vitest"
 import { fireEvent, screen, waitFor } from "@testing-library/react"
 import { TaskDialog } from "@/features/kanban/components/task-dialog"
 import { useStore } from "@/shared/lib/store"
-import { translate } from "@/shared/lib/i18n"
+import { ensureLocale, translate } from "@/shared/lib/i18n"
 import type { Storage } from "@/shared/storage"
 import type { Task } from "@/shared/lib/types"
 import { renderWithProviders } from "./helpers"
@@ -59,7 +59,12 @@ function seedStore(task: Task) {
   })
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+  // Дефолт локали приложения — en (theme.tsx DEFAULTS); тесты словаря пинят ru явно.
+  localStorage.setItem("chronosmanager:settings", JSON.stringify({ locale: "ru" }))
+  // Словарь локали — динамический чанк: догружаем до рендера, иначе первый
+  // рендер покажет en-фолбэк.
+  await ensureLocale("ru")
   seedStore(makeTask())
 })
 

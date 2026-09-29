@@ -30,6 +30,10 @@ export interface StoreContextValue extends StoreState {
   createBoard: (name: string) => Promise<string>
   renameBoard: (id: string, name: string) => void
   setBoardColor: (id: string, color: string) => void
+  /** Archive (true) or restore (false) a board — sidebar АКТИВ/АРХИВ tabs. */
+  setBoardArchived: (id: string, archived: boolean) => void
+  /** Assign a board to a cluster/group (null = no group). */
+  setBoardGroup: (id: string, groupName: string | null) => void
   deleteBoard: (id: string) => void
   /** Persist a new top-to-bottom order for the boards. */
   reorderBoards: (boards: Board[]) => void
@@ -40,6 +44,8 @@ export interface StoreContextValue extends StoreState {
   /** Persist a new left-to-right order for the given board's columns. */
   reorderColumns: (columns: Column[]) => void
   updateColumnWipLimit: (id: string, wipLimit: number | null) => void
+  /** Назначить колонке семантическую роль kind (ADR-0006); null — custom-колонка. */
+  updateColumnKind: (id: string, kind: Column["kind"]) => void
   // tasks
   addTask: (args: {
     columnId: string
@@ -77,9 +83,14 @@ export interface StoreContextValue extends StoreState {
   restoreTask: (id: string) => void
   /** Permanently remove a task from the trash. */
   purgeTask: (id: string) => void
+  /**
+   * Авто-архив: завершённые задачи в done-kind колонках сверх последних
+   * DONE_KEEP_VISIBLE на доску получают archivedAt (см. shared/lib/archive.ts).
+   */
+  autoArchiveStaleDone: () => void
   /** Accumulate Pomodoro focus time (seconds) on a task. */
   addFocusTime: (id: string, seconds: number) => void
-  moveTasks: (updated: Task[]) => void
+  moveTasks: (updated: Task[], sourceState?: MoveSourceState) => void
   moveTasksLocally: (updated: Task[]) => void
   // labels
   createLabel: (name: string, color: string) => Promise<string>
@@ -118,9 +129,16 @@ export interface StoreContextValue extends StoreState {
   importData: (json: string) => Promise<void>
 }
 
+/**
+ * Снимок источника переноса на старте drag (id → колонка и факт завершённости).
+ * Нужен потому, что drag-превью (moveTasksLocally) успевает поменять columnId
+ * в сторе до финального drop — решение о kind-переходе принимается по снимку,
+ * а не по уже изменённому живому состоянию.
+ */
+export type MoveSourceState = Map<string, Pick<Task, "columnId" | "completedAt">>
+
 // Internal store interface including storage handle and internal helper
-export interface PrivateStoreState extends StoreContextValue {
-  storage: Storage | null
+export interface PrivateStoreState extends StoreContextValue {  storage: Storage | null
   importIcsCalendar: (
     name: string,
     source: "ics-file" | "ics-url",

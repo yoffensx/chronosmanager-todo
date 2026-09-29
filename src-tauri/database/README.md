@@ -41,6 +41,11 @@
 | 4 | `0004_calendar.sql` | calendars, calendar_events |
 | 5 | `0005_templates.sql` | templates |
 | 6 | `0006_columns_kind_blocked.sql` | kind-роли колонок (todo/in_progress/blocked/done), бэкфилл и сеянный Blocked (ADR-0006) |
+| 7 | `0007_columns_kind_ready.sql` | kind `ready` — очередь диспетчера, сеянный Ready после To Do (модель Hermes, ADR-0006) |
+| 8 | `0008_canonical_column_names.sql` | канонические английские имена дефолтных kind-колонок (кастомные имена не тронуты) |
+| 9 | `0009_boards_archive_group.sql` | архив и группы досок: `boards.archived_at`, `boards.group_name` |
+| 10 | `0010_performance_indexes.sql` | индексы горячих запросов снапшота (`deleted_at, position` и др.) |
+| 11 | `0011_drop_updated_at_triggers.sql` | демонтаж триггеров `tasks/boards_updated_at`: бамп `updated_at` — в самих UPDATE |
 
 **Шим-колонки (исключение из правила «только миграцией»):** `columns.wip_limit` и
 `tasks.dependency_ids` исторически добавлялись runtime-шимом GUI
@@ -49,6 +54,16 @@
 и миграция упала бы на БД, где шим уже отработал. Паритет обеспечивает тот же
 аддитивный шим в `ChronosTaskStore` (Python, PRAGMA-guard); до будущей пересборки
 таблиц эти поля остаются шим-колонками (ADR-0006).
+
+## Самовосстановление жизненного цикла (`ensureLifecycleColumns`)
+
+Миграции 6/7 сеют Blocked/Ready один раз; колонку можно удалить через GUI, доска
+может прийти из старого билда или синка. Поэтому при каждом открытии хранилища
+(`gui/shared/storage/sql-common.ts`, `BaseSqlStorage.init()`) набор kind-ролей
+сверяется с каноном ADR-0006 (`todo/ready/in_progress/blocked/done`) и доски с
+дырой дозасеиваются каноническими колонками (английские имена — как в 0008;
+позиции доски перенумеровываются, healthy-доски не трогаются). Это не миграция, а
+идемпотентная runtime-гарантия: SQL-сеяние остаётся в версионированных файлах.
 
 ## Repair (разово, только для БД от старой tauri-сборки)
 

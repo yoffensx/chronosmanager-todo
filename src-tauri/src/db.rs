@@ -41,6 +41,36 @@ pub fn init_plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R, std::op
             sql: include_str!("../database/migrations/0006_columns_kind_blocked.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 7,
+            description: "column kind ready + seed Ready (модель Hermes, ADR-0006)",
+            sql: include_str!("../database/migrations/0007_columns_kind_ready.sql"),
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 8,
+            description: "canonical English names for default kind columns (ADR-0006)",
+            sql: include_str!("../database/migrations/0008_canonical_column_names.sql"),
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 9,
+            description: "board archive + board groups (sidebar АКТИВ/АРХИВ, кластеризация)",
+            sql: include_str!("../database/migrations/0009_boards_archive_group.sql"),
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 10,
+            description: "performance indexes for snapshot queries (deleted_at+position и др.)",
+            sql: include_str!("../database/migrations/0010_performance_indexes.sql"),
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 11,
+            description: "drop tasks/boards updated_at triggers (bump перенесён в UPDATE)",
+            sql: include_str!("../database/migrations/0011_drop_updated_at_triggers.sql"),
+            kind: MigrationKind::Up,
+        },
     ];
 
     tauri_plugin_sql::Builder::default()

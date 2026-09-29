@@ -1,8 +1,16 @@
-import { expect, test } from "vitest"
+import { beforeEach, expect, test } from "vitest"
 import { screen } from "@testing-library/react"
 import { PriorityBadge } from "@/features/kanban/components/priority-badge"
-import { translate } from "@/shared/lib/i18n"
+import { ensureLocale, translate } from "@/shared/lib/i18n"
 import { renderWithProviders } from "./helpers"
+
+beforeEach(async () => {
+  // Дефолт локали приложения — en (theme.tsx DEFAULTS); тесты словаря пинят ru явно.
+  localStorage.setItem("chronosmanager:settings", JSON.stringify({ locale: "ru" }))
+  // Словарь локали — динамический чанк: догружаем до рендера, иначе первый
+  // рендер покажет en-фолбэк.
+  await ensureLocale("ru")
+})
 
 test("priority badge: метка соответствует словарю текущей (ru) локали", () => {
   renderWithProviders(<PriorityBadge priority="high" showLabel />)

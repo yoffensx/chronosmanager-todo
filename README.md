@@ -14,24 +14,26 @@
 
 ```bash
 pnpm install
-pnpm dev
+pnpm dev:vite
 ```
 
 В браузере данные сохраняются в `localStorage` (fallback-адаптер) — удобно для быстрой проверки UI.
 
 ## Запуск как десктоп-приложение
 
+**Tauri 2 — единственный десктоп-рантайм и в dev, и в prod (в том числе на Windows)**: `pnpm dev` поднимает нативное окно, `pnpm build:win` собирает установщики (NSIS/MSI). Electron выведен из пайплайна сборки (исходники `electron/` сохранены в репо для контракта миграций; возврат — по `docs/DECOMMISSION.md`).
+
 Требуется [Rust](https://www.rust-lang.org/tools/install) и системные зависимости Tauri (см. https://tauri.app/start/prerequisites/).
 
 ```bash
 # режим разработки (нативное окно + SQLite)
-pnpm tauri dev
+pnpm dev              # = pnpm tauri dev
 
-# генерация иконок из исходника (один раз)
-pnpm tauri icon assets/icons/icon-source.png --output assets/icons
+# генерация иконок из исходника (один раз; бандл-иконки живут в src-tauri/icons)
+pnpm tauri icon assets/icons/icon-source.png --output src-tauri/icons
 
-# сборка установщиков под текущую ОС (Windows / macOS / Linux)
-pnpm tauri build
+# сборка установщиков под текущую ОС (Windows: NSIS/MSI)
+pnpm build:win        # = pnpm tauri build
 ```
 
 В нативной сборке приложение автоматически использует SQLite-файл `todo.db` в пользовательской директории приложения. Схема создаётся версионированными миграциями (`src-tauri/database/migrations/`, правила ведения — `src-tauri/database/README.md`).

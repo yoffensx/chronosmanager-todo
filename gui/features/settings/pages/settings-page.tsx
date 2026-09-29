@@ -16,6 +16,7 @@ import {
 import { useI18n, type TranslationKey } from "@/shared/lib/i18n"
 import { cn } from "@/shared/lib/utils"
 import { Button } from "@/shared/ui/button"
+import { Input } from "@/shared/ui/input"
 import { ApiTokensSection } from "@/features/settings/components/api-tokens-section"
 import { HotkeysSection } from "@/features/settings/components/hotkeys-section"
 import { CloudSyncSection } from "@/features/settings/components/cloud-sync-section"
@@ -77,11 +78,15 @@ export function SettingsPage() {
     background,
     fontSize,
     locale,
+    trashRetentionDays,
+    performanceMode,
     setTheme,
     setAccent,
     setBackground,
     setFontSize,
     setLocale,
+    setTrashRetentionDays,
+    setPerformanceMode,
     applyPreset,
     reset,
   } = settings
@@ -213,6 +218,37 @@ export function SettingsPage() {
             </div>
           </Section>
 
+          {/* Режим производительности */}
+          <Section title={t("performanceMode")} variants={item}>
+            <button
+              onClick={() => setPerformanceMode(!performanceMode)}
+              aria-pressed={performanceMode}
+              className={cn(
+                "press flex w-full items-center gap-3 rounded-xl border p-4 text-left transition-colors",
+                performanceMode
+                  ? "border-primary/60 bg-primary/[0.06]"
+                  : "border-border hover:bg-accent/40",
+              )}
+            >
+              <span
+                className={cn(
+                  "flex h-5 w-5 shrink-0 items-center justify-center rounded-md border",
+                  performanceMode
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-border",
+                )}
+              >
+                {performanceMode && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm font-medium">{t("performanceMode")}</span>
+                <span className="block text-xs text-muted-foreground">
+                  {t("performanceModeDesc")}
+                </span>
+              </span>
+            </button>
+          </Section>
+
           {/* Язык */}
           <Section title={t("language")} variants={item}>
             <div className="grid grid-cols-3 gap-3">
@@ -226,6 +262,29 @@ export function SettingsPage() {
                   <span className="font-mono text-sm uppercase tracking-widest">{lc}</span>
                 </OptionTile>
               ))}
+            </div>
+          </Section>
+
+          {/* Корзина */}
+          <Section title={t("trash")} variants={item}>
+            <div className="card-elevated flex flex-col gap-2 rounded-xl border border-border p-4">
+              <label className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                {t("settingsTrashDesc")}
+              </label>
+              <Input
+                type="number"
+                min={1}
+                max={365}
+                value={trashRetentionDays}
+                onChange={(e) => {
+                  const v = parseInt(e.target.value, 10)
+                  if (!Number.isNaN(v)) setTrashRetentionDays(v)
+                }}
+                className="h-9 w-28"
+              />
+              <p className="text-xs text-muted-foreground">
+                {t("trashAutoPurge").replace("{days}", String(trashRetentionDays))}
+              </p>
             </div>
           </Section>
 

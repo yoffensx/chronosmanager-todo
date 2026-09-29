@@ -139,6 +139,8 @@ export function createTemplatesSlice(
         color: p.color,
         position: get().boards.length,
         createdAt: new Date().toISOString(),
+        groupName: null,
+        archivedAt: null,
       }
       const s = get().storage!
       await s.createBoard(board)
@@ -284,6 +286,8 @@ export function createTemplatesSlice(
         color: z.string(),
         position: z.number(),
         createdAt: z.string(),
+        groupName: z.string().nullable().optional(),
+        archivedAt: z.string().nullable().optional(),
       })
 
       const columnSchema = z.object({
@@ -387,7 +391,11 @@ export function createTemplatesSlice(
 
       const d = parsedResult.data.data
       const snapshot = {
-        boards: d.boards ?? [],
+        boards: (d.boards ?? []).map((b) => ({
+          ...b,
+          groupName: b.groupName ?? null,
+          archivedAt: b.archivedAt ?? null,
+        })),
         columns: d.columns ?? [],
         tasks: (d.tasks ?? []).map((t) => ({
           ...t,

@@ -7,6 +7,7 @@ import { supabaseConfigured } from "@/features/auth/lib/supabase"
 import { Button } from "@/shared/ui/button"
 import { getLocalSnapshot, type StorageSnapshot } from "@/shared/storage"
 import { useStore } from "@/shared/lib/store"
+import { clearUndoHistory } from "@/shared/lib/undo-history"
 import { Dialog, DialogContent, DialogTrigger } from "@/shared/ui/dialog"
 import { AuthPage } from "@/features/auth/pages/auth-page"
 
@@ -55,6 +56,8 @@ export function CloudSyncSection() {
       
       // Reload the state into useStore
       const freshSnapshot = await storage.load()
+      // Датасет перезаписан целиком — прежняя история undo к нему неприменима.
+      clearUndoHistory()
       useStore.setState({
         ...freshSnapshot,
         activeTasks: freshSnapshot.tasks.filter((t) => !t.archivedAt && !t.deletedAt),

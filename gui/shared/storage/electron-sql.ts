@@ -12,6 +12,7 @@ export class ElectronSqlStorage extends BaseSqlStorage {
     await api.dbLoad("todo.db")
     return {
       select: (sql, params) => api.dbSelect(sql, params as any[]),
+      selectAll: (queries) => api.dbSelectAll(queries),
       execute: (sql, params) => api.dbExecute(sql, params as any[]),
     }
   }

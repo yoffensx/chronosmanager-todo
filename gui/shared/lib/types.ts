@@ -1,7 +1,7 @@
 export type Priority = "low" | "medium" | "high"
 
 /** Семантическая роль колонки (ADR-0006); null — custom-колонка пользователя. */
-export type ColumnKind = "todo" | "in_progress" | "blocked" | "done"
+export type ColumnKind = "todo" | "ready" | "in_progress" | "blocked" | "done"
 
 export interface Board {
   id: string
@@ -9,6 +9,10 @@ export interface Board {
   color: string
   position: number
   createdAt: string
+  /** Кластер/группа досок в сайдбаре; null — доска без группы. */
+  groupName: string | null
+  /** Момент архивации доски (ISO); null — доска активна. */
+  archivedAt: string | null
 }
 
 export interface Column {

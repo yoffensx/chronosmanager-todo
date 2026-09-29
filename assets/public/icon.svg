@@ -1,0 +1,10 @@
+<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1024 1024' width='1024' height='1024'>
+  <rect width='1024' height='1024' rx='224' fill='#090A0C'/>
+  <rect x='2' y='2' width='1020' height='1020' rx='222' fill='none' stroke='#181A20' stroke-width='2'/>
+  <path d='M 352 244 L 672 244 Q 718 244 694 278 L 330 746 Q 306 780 352 780 L 672 780 Q 718 780 694 746 L 330 278 Q 306 244 352 244 Z'
+        fill='none'
+        stroke='#F4F6FA'
+        stroke-width='104'
+        stroke-linecap='round'
+        stroke-linejoin='round'/>
+</svg>

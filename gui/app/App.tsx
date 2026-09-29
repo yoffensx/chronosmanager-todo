@@ -1,23 +1,35 @@
-import { useEffect, useState } from "react"
+import { lazy, Suspense, useEffect, useState } from "react"
 import { Outlet, useLocation, useNavigate } from "react-router-dom"
 import { Sidebar } from "@/shared/components/sidebar"
 import { MobileNav } from "@/shared/components/mobile-nav"
-import { CommandPalette } from "@/shared/components/command-palette"
-import { QuickAddDialog } from "@/shared/components/quick-add-dialog"
+import { WindowControls } from "@/shared/components/window-controls"
 import { PomodoroWidget } from "@/features/pomodoro/components/pomodoro-widget"
 import { useShallow } from "zustand/react/shallow"
 import { useStore } from "@/shared/lib/store"
 import { useI18n } from "@/shared/lib/i18n"
 import { useHotkeys } from "@/shared/lib/hotkeys"
+import { getStoredTrashRetentionDays } from "@/shared/lib/theme"
+import { staleDeletedTaskIds } from "@/shared/lib/trash"
 import { useDeadlineNotifications } from "@/shared/lib/notifications"
 import { PomodoroProvider } from "@/features/pomodoro/lib/pomodoro"
 import { UndoProvider } from "@/shared/lib/undo"
+import { redoLatest, undoLatest } from "@/shared/lib/undo-actions"
 import { AuthProvider, useAuth } from "@/features/auth/lib/auth"
 import { AuthPage } from "@/features/auth/pages/auth-page"
 import { supabaseConfigured } from "@/features/auth/lib/supabase"
 import { useSupabaseRealtime } from "@/shared/hooks/use-supabase-realtime"
 import { ErrorBoundary } from "@/app/error-boundary"
 import { ErrorToaster } from "@/shared/components/error-toaster"
+
+// Палитра команд и быстрое добавление — в динамических чанках: монтируются
+// при первом открытии (потом остаются смонтированными ради анимации закрытия),
+// в стартовый бандл не попадают.
+const CommandPalette = lazy(() =>
+  import("@/shared/components/command-palette").then((m) => ({ default: m.CommandPalette })),
+)
+const QuickAddDialog = lazy(() =>
+  import("@/shared/components/quick-add-dialog").then((m) => ({ default: m.QuickAddDialog })),
+)
 
 export function App() {
   return (
@@ -44,10 +56,22 @@ function AppInner() {
   const [quickAddDue, setQuickAddDue] = useState<string | null>(null)
   const [quickAddTitle, setQuickAddTitle] = useState("")
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  // Однажды открытые диалоги остаются смонтированными: повторное открытие
+  // мгновенное, а чанк загружается только при первом использовании.
+  const [paletteMounted, setPaletteMounted] = useState(false)
+  const [quickAddMounted, setQuickAddMounted] = useState(false)
   const location = useLocation()
 
   useDeadlineNotifications()
   useSupabaseRealtime()
+
+  useEffect(() => {
+    if (paletteOpen) setPaletteMounted(true)
+  }, [paletteOpen])
+
+  useEffect(() => {
+    if (quickAddOpen) setQuickAddMounted(true)
+  }, [quickAddOpen])
 
   // Close the mobile drawer whenever the route changes.
   useEffect(() => {
@@ -69,6 +93,12 @@ function AppInner() {
       switch (action) {
         case "commandPalette":
           setPaletteOpen((v) => !v)
+          break
+        case "undo":
+          undoLatest()
+          break
+        case "redo":
+          redoLatest()
           break
         case "quickAdd":
           setQuickAddTitle("")
@@ -117,6 +147,34 @@ function AppInner() {
     return () => window.removeEventListener("chronos:quick-add", onQuickAdd)
   }, [])
 
+  // Кросс-компонентная навигация из мест без Router-контекста (кнопка «Архив»
+  // на доске): Board рендерится в тестах без MemoryRouter, поэтому событие,
+  // а не useNavigate (тот же приём, что у chronos:quick-add).
+  useEffect(() => {
+    const onNavigate = (e: Event) => {
+      const path = (e as CustomEvent<{ path?: string }>).detail?.path
+      if (path) navigate(path)
+    }
+    window.addEventListener("chronos:navigate", onNavigate)
+    return () => window.removeEventListener("chronos:navigate", onNavigate)
+  }, [navigate])
+
+  // Корзина: безвозвратная очистка просроченных задач (срок — в Настройках).
+  // Архив: Done сверх окна видимости (DONE_KEEP_VISIBLE на доску) уходят в архив.
+  // Запускается при старте приложения и далее каждые полчаса.
+  useEffect(() => {
+    const sweepStale = () => {
+      const { tasks, purgeTask, autoArchiveStaleDone } = useStore.getState()
+      for (const id of staleDeletedTaskIds(tasks, getStoredTrashRetentionDays())) {
+        purgeTask(id)
+      }
+      autoArchiveStaleDone()
+    }
+    sweepStale()
+    const timer = setInterval(sweepStale, 30 * 60 * 1000)
+    return () => clearInterval(timer)
+  }, [])
+
   // Show spinner while Supabase resolves the session (only when configured)
   if (supabaseConfigured && authLoading) {
     return (
@@ -144,10 +202,15 @@ function AppInner() {
         }}
       >
         <Sidebar open={sidebarOpen} onOpenChange={setSidebarOpen} />
+        <WindowControls />
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
           <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
             {ready ? (
-              <div key={location.pathname} className="animate-in-up flex min-h-0 flex-1 flex-col">
+              // Ключ по первому сегменту маршрута: replay-анимация — при смене
+              // раздела (доска ⇄ календарь ⇄ …), но не при переключении между
+              // досками — раньше каждый /board/:id ремонтировал всю страницу
+              // вместе с DndContext.
+              <div key={location.pathname.split("/")[1] ?? ""} className="animate-in-up flex min-h-0 flex-1 flex-col">
                 <ErrorBoundary resetKey={location.pathname}>
                   <Outlet />
                 </ErrorBoundary>
@@ -163,13 +226,21 @@ function AppInner() {
         {ready && (
           <>
             <MobileNav open={sidebarOpen} onOpenChange={setSidebarOpen} />
-            <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
-            <QuickAddDialog
-              open={quickAddOpen}
-              onOpenChange={setQuickAddOpen}
-              initialDue={quickAddDue}
-              initialTitle={quickAddTitle}
-            />
+            {paletteMounted && (
+              <Suspense fallback={null}>
+                <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
+              </Suspense>
+            )}
+            {quickAddMounted && (
+              <Suspense fallback={null}>
+                <QuickAddDialog
+                  open={quickAddOpen}
+                  onOpenChange={setQuickAddOpen}
+                  initialDue={quickAddDue}
+                  initialTitle={quickAddTitle}
+                />
+              </Suspense>
+            )}
             <PomodoroWidget />
           </>
         )}

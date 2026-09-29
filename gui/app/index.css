@@ -376,6 +376,27 @@ html[data-bg="orbs"] body::before {
   }
 }
 
+/* Режим производительности (html[data-perf], Настройки → Внешний вид):
+   глушит постоянные GPU-нагрузки — backdrop-blur стеклянных поверхностей и
+   бесконечные фоновые/декоративные анимации. Единичные входы и переходы
+   остаются. */
+html[data-perf] .glass .card-elevated,
+html[data-perf] .glass .panel,
+html[data-perf] .glass aside,
+html[data-perf] .glass [role="dialog"],
+html[data-perf] .glass [data-radix-popper-content-wrapper] > * {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+html[data-perf] body::before {
+  animation: none !important;
+  will-change: auto;
+}
+html[data-perf] .animate-shimmer,
+html[data-perf] .animate-wip-warning {
+  animation: none;
+}
+
 * {
   border-color: var(--border);
 }
@@ -680,7 +701,10 @@ body.is-dragging [data-mobile-nav] {
 @media (prefers-reduced-motion: reduce) {
   .animate-in-up,
   .animate-pop,
-  .animate-pulse-once {
+  .animate-pulse-once,
+  .animate-shimmer,
+  .animate-wip-warning,
+  .animate-shake {
     animation: none;
   }
 }
@@ -725,3 +749,12 @@ body.is-dragging [data-mobile-nav] {
   animation: shake 0.45s cubic-bezier(.36,.07,.19,.97) both;
 }
 
+
+/* Кастомные кнопки окна (window-controls.tsx, Tauri + Windows): шапки-драг-
+   регионы не должны заезжать под «свернуть / развернуть / закрыть»
+   (3 × w-11 = 8.25rem от правого края). Класс tauri-windows-shell ставит
+   компонент WindowControls на <html>, поэтому в браузере резерва нет.
+   Правило вне @layer, чтобы перебить утилиты px-4 / md:px-6. */
+.tauri-windows-shell header[data-tauri-drag-region] {
+  padding-right: 8.75rem;
+}

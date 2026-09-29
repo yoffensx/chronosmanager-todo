@@ -75,6 +75,10 @@ export interface Storage {
   createBoard(board: Board): Promise<void>
   renameBoard(id: string, name: string): Promise<void>
   updateBoardColor(id: string, color: string): Promise<void>
+  /** Архивация/восстановление доски: ISO-момент или null. */
+  setBoardArchived(id: string, archivedAt: string | null): Promise<void>
+  /** Кластеризация досок: имя группы или null (без группы). */
+  setBoardGroup(id: string, groupName: string | null): Promise<void>
   deleteBoard(id: string): Promise<void>
   reorderBoards(boards: Board[]): Promise<void>
 
@@ -85,6 +89,8 @@ export interface Storage {
   deleteColumn(id: string): Promise<void>
   reorderColumns(columns: Column[]): Promise<void>
   updateColumnWipLimit(id: string, wipLimit: number | null): Promise<void>
+  /** Назначить колонке семантическую роль kind (ADR-0006); null — custom-колонка. */
+  updateColumnKind(id: string, kind: Column["kind"]): Promise<void>
 
   // tasks
   createTask(input: CreateTaskInput): Promise<Task>
@@ -106,6 +112,12 @@ export interface Storage {
     patch: Partial<Pick<Subtask, "title" | "done" | "dueDate" | "position">>,
   ): Promise<void>
   deleteSubtask(id: string): Promise<void>
+  /**
+   * Реордер позиций подзадач одной пачкой (одна транзакция вместо N вызовов
+   * updateSubtask). Опционален: бэкенды без батч-записи используют fallback
+   * из N updateSubtask.
+   */
+  saveSubtaskPositions?(items: { id: string; position: number }[]): Promise<void>
 
   // external calendars
   saveCalendar(calendar: ExternalCalendar): Promise<void>

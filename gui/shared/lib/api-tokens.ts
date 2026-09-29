@@ -1,4 +1,4 @@
-import { supabase, requireUserId } from "@/features/auth/lib/supabase"
+import { getSupabase, requireUserId } from "@/features/auth/lib/supabase"
 
 /** A stored personal API token (never contains the plaintext secret). */
 export interface ApiToken {
@@ -39,6 +39,7 @@ function generateSecret(): string {
 
 /** List the current user's tokens (metadata only). */
 export async function listApiTokens(): Promise<ApiToken[]> {
+  const supabase = await getSupabase()
   const { data, error } = await supabase
     .from("api_tokens")
     .select("id, name, token_prefix, created_at, last_used_at")
@@ -65,6 +66,7 @@ export async function createApiToken(
   const tokenHash = await sha256Hex(secret)
   const tokenPrefix = secret.slice(0, 11) // tm_ + 8 chars
 
+  const supabase = await getSupabase()
   const { data, error } = await supabase
     .from("api_tokens")
     .insert({
@@ -91,6 +93,7 @@ export async function createApiToken(
 
 /** Revoke (delete) a token by id. */
 export async function revokeApiToken(id: string): Promise<void> {
+  const supabase = await getSupabase()
   const { error } = await supabase.from("api_tokens").delete().eq("id", id)
   if (error) throw new Error(error.message)
 }

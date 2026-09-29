@@ -2,6 +2,7 @@ export interface IElectronAPI {
   dbLoad: (dbName: string) => Promise<boolean>
   chronosOp: (op: unknown) => Promise<unknown>
   dbSelect: <T = any>(query: string, params?: any[]) => Promise<T>
+  dbSelectAll: (queries: string[]) => Promise<any[][]>
   dbExecute: (query: string, params?: any[]) => Promise<void>
   showNotification: (title: string, body: string) => Promise<void>
   setAutostart: (enabled: boolean) => Promise<boolean>

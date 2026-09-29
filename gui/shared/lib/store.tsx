@@ -1,15 +1,18 @@
 import { useEffect, type ReactNode } from "react"
 import { create } from "zustand"
-import { getStorage, type Storage, type StorageSnapshot, isElectron, isTauri } from "@/shared/storage"
+import { getStorage, type Storage, type StorageSnapshot } from "@/shared/storage"
 import { reportError } from "@/shared/lib/errors"
 import { translate } from "@/shared/lib/i18n"
 import { getStoredLocale } from "@/shared/lib/theme"
 import { isActiveTask } from "@/shared/lib/types"
+import { tablesDiffer } from "@/shared/lib/snapshot-diff"
+import { clearUndoHistory } from "@/shared/lib/undo-history"
 import { createBoardsSlice } from "./store/boards-slice"
 import { createCalendarsSlice } from "./store/calendars-slice"
 import { makePersist } from "./store/persist"
 import { createTasksSlice } from "./store/tasks-slice"
 import { createTemplatesSlice } from "./store/templates-slice"
+import { withUndoHistory } from "./store/undo-wrap"
 import type { PrivateStoreState } from "./store/types"
 
 export type { StoreContextValue, StoreState } from "./store/types"
@@ -36,10 +39,12 @@ export const useStore = create<PrivateStoreState>((set, get) => {
     activeTasks: [],
     storage: null,
 
-    ...createBoardsSlice(set, get, persist),
-    ...createTasksSlice(set, get, persist),
-    ...createCalendarsSlice(set, get, persist),
-    ...createTemplatesSlice(set, get, persist),
+    // Undo-история: каждое действие слайса снимает снапшот «до» (undo-wrap).
+    // Транзиентные действия (drag, помодоро) обёртка пропускает.
+    ...withUndoHistory(createBoardsSlice(set, get, persist), get),
+    ...withUndoHistory(createTasksSlice(set, get, persist), get),
+    ...withUndoHistory(createCalendarsSlice(set, get, persist), get),
+    ...withUndoHistory(createTemplatesSlice(set, get, persist), get),
   }
 })
 
@@ -61,15 +66,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (s.type !== "supabase") return
 
       pollInterval = setInterval(async () => {
+        // Окно скрыто (в трее) — пропускаем тик: полный ре-лоад по сети ради
+        // страховочного полла в фоне не нужен, realtime-дедуп и полл после
+        // возврата видимости догонят изменения.
+        if (typeof document !== "undefined" && document.hidden) return
         try {
           const snapshot = await s.load()
           if (!mounted) return
           const current = useStore.getState()
+          // Дедуп по fingerprint'ам (snapshot-diff.ts): локальная сторона
+          // кэшируется по ссылкам массивов, гигантские JSON-строки не строятся.
           const changed =
-            JSON.stringify(snapshot.tasks) !== JSON.stringify(current.tasks) ||
-            JSON.stringify(snapshot.boards) !== JSON.stringify(current.boards) ||
-            JSON.stringify(snapshot.columns) !== JSON.stringify(current.columns) ||
-            JSON.stringify(snapshot.labels) !== JSON.stringify(current.labels)
+            tablesDiffer(snapshot.tasks, current.tasks) ||
+            tablesDiffer(snapshot.boards, current.boards) ||
+            tablesDiffer(snapshot.columns, current.columns) ||
+            tablesDiffer(snapshot.labels, current.labels)
           if (changed) {
             console.debug("[Polling] Changes detected, updating store state")
             useStore.setState(snapshotToState(snapshot))
@@ -85,6 +96,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         .then(async (s) => {
           const snapshot = await s.load()
           if (!mounted) return
+          // Новая порция данных (старт или смена аккаунта) — старая история
+          // undo к ней не применима.
+          clearUndoHistory()
           useStore.setState({
             storage: s,
             ready: true,
@@ -95,25 +109,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         .catch(async (err) => {
           if (!mounted) return
           console.error("Failed to load preferred storage, falling back to local database:", err)
-          reportError(translate("errLoadData", getStoredLocale()), err)
 
+          // Повторно нативный адаптер (Electron/Tauri) не создаём: его сбой
+          // детерминирован (ABI native-модуля, IPC, миграции), и прежний
+          // «fallback» гарантированно падал вторым кругом. Тихо уходим в
+          // localStorage-фолбэк, чтобы приложение оставалось рабочим;
+          // тост показываем только если не работает и он.
           try {
-            let fallbackStore: Storage
-            if (isElectron()) {
-              const { ElectronSqlStorage } = await import("@/shared/storage/electron-sql")
-              fallbackStore = new ElectronSqlStorage()
-            } else if (isTauri()) {
-              const { TauriSqlStorage } = await import("@/shared/storage/tauri-sql")
-              fallbackStore = new TauriSqlStorage()
-            } else {
-              const { WebFallbackStorage } = await import("@/shared/storage/web-fallback")
-              fallbackStore = new WebFallbackStorage()
-            }
+            const { WebFallbackStorage } = await import("@/shared/storage/web-fallback")
+            const fallbackStore: Storage = new WebFallbackStorage()
 
             await fallbackStore.init()
             const snapshot = await fallbackStore.load()
 
             if (!mounted) return
+            clearUndoHistory()
             useStore.setState({
               storage: fallbackStore,
               ready: true,
@@ -122,6 +132,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           } catch (fallbackErr) {
             console.error("Critical: Fallback storage failed as well", fallbackErr)
             if (mounted) {
+              reportError(translate("errLoadData", getStoredLocale()), err)
               useStore.setState({ ready: true })
             }
           }
@@ -131,7 +142,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     loadStorage(false)
 
     import("@/features/auth/lib/supabase")
-      .then(({ supabase, supabaseConfigured, getCurrentUserId }) => {
+      .then(async ({ getSupabase, getCurrentUserId }) => {
         if (!mounted) return
 
         const envUserId = import.meta.env.VITE_SUPABASE_USER_ID as string | undefined
@@ -142,6 +153,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
         let lastUserId: string | null = getCurrentUserId()
 
+        const supabase = await getSupabase()
         const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
           if (!mounted) return
           const currentId = session?.user?.id ?? null

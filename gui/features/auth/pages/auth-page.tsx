@@ -7,7 +7,7 @@ import { Input } from "@/shared/ui/input"
 import { Label } from "@/shared/ui/label"
 import { cn } from "@/shared/lib/utils"
 import { useI18n, type TranslationFn } from "@/shared/lib/i18n"
-import { supabase } from "@/features/auth/lib/supabase"
+import { getSupabase } from "@/features/auth/lib/supabase"
 
 export interface AuthPageProps {
   modal?: boolean
@@ -30,6 +30,7 @@ export function AuthPage({ modal = false, onSuccess }: AuthPageProps) {
     setError(null)
     setLoading(true)
     try {
+      const supabase = await getSupabase()
       const { error: err } = await supabase.auth.signInWithOAuth({
         provider: "github",
         options: {
@@ -52,6 +53,7 @@ export function AuthPage({ modal = false, onSuccess }: AuthPageProps) {
     setError(null)
     setLoading(true)
     try {
+      const supabase = await getSupabase()
       const { error: err } = await supabase.auth.signInAnonymously()
       if (err) {
         setError(err.message)
