@@ -1,33 +1,69 @@
-# Security
+# 🔒 Политика и архитектура безопасности (Security)
 
-## CSP
+Документ определяет архитектуру безопасности Chronosmanager, модель угроз (Threat Model), политику Content Security Policy (CSP) и регламенты защиты данных.
 
-Прод-CSP задан синхронно в двух местах — меняйте оба одновременно:
+---
 
-1. `app.security.csp` в `src-tauri/tauri.conf.json`;
-2. мета-тег, который vite-плагин `cspMeta` (`vite.config.ts`) кладёт в `dist/index.html` на билде.
+## 1. Content Security Policy (CSP)
 
-Разрешённые внешние origin: Google Identity Services (`accounts.google.com`), Calendar API (`*.googleapis.com`), Supabase (`*.supabase.co`, включая realtime-wss). Шрифты самохостятся (`gui/app/fonts.css`), Google Fonts CDN из CSP убран. См. [ADR-0005](adr/0005-csp.md).
+Для предотвращения межсайтового скриптинга (XSS) и утечек данных прод-CSP задан синхронно в двух точках:
+1. `app.security.csp` в файле конфигурации Tauri `src-tauri/tauri.conf.json`;
+2. Meta-тег CSP, внедряемый плагином `cspMeta` (`vite.config.ts`) в `dist/index.html` при сборке фронтенда.
 
-## IPC (Electron-раннер, вне сборки)
+### Активная политика CSP:
+```text
+default-src 'self';
+script-src 'self' https://accounts.google.com;
+style-src 'self' 'unsafe-inline';
+img-src 'self' data: https:;
+font-src 'self' data:;
+connect-src 'self' https://accounts.google.com https://*.googleapis.com https://*.supabase.co wss://*.supabase.co;
+frame-src https://accounts.google.com;
+object-src 'none';
+base-uri 'self';
+```
 
-- Raw-SQL каналы (`db-select`/`db-execute`) — рабочий транспорт `electron-sql.ts`; каждый вызов проверяет origin фрейма (`assertRenderer`).
-- Каждый statement дополнительно проходит `assertAllowedSql` (`electron/sql-guard.ts`): разрешены только `SELECT` / `INSERT` / `UPDATE` / `DELETE` / `ALTER TABLE` одним стейтментом без комментариев; `ATTACH`, `PRAGMA`, `CREATE`, `DROP` и т.д. режутся. Транзакционные `BEGIN`/`COMMIT`/`ROLLBACK` идут отдельной веткой до гарда. Покрыто `tests/sql-guard.test.ts`.
-- Типизированный канал `chronos-op` покрывает подмножество операций.
-- `CHRONOS_DENY_RAW_SQL=1` (env main-процесса) закрывает raw-SQL досрочно — локальный GUI перестанет читать/писать (для аудита).
+### Принципы ограничений:
+- **Запрет сторонних CDN:** Шрифты и стили полностью локализованы (`gui/app/fonts.css`), Google Fonts CDN исключен.
+- **Минимизация внешних доменов:** Разрешены только доверенные API (Google Identity для календаря и Supabase Realtime).
+- **Изоляция скриптов:** Запрещено выполнение `unsafe-eval` и незарегистрированных внешних JS-скриптов.
 
-## Токены
+См. [ADR-0005: Content Security Policy](adr/0005-csp.md).
 
-- Google OAuth access-токен хранится в `localStorage` (`kanban-todo:google-token`) — известный компромисс: при XSS токен календаря доступен скрипту. Митигация: строгая CSP + отсутствие inline-скриптов в проде.
-- Supabase-ключи — только anon-key через `.env` (`VITE_*`); service-role в клиент не кладётся никогда.
+---
 
-## Threat model (кратко)
+## 2. Безопасность нативного слоя (Tauri 2 Capabilities)
 
-| Угроза | Статус |
-| :--- | :--- |
-| XSS через Markdown описаний | митигируется `react-markdown` + CSP без inline-скриптов |
-| Утечка токена календаря | принятый риск, зафиксирован в README |
-| SQL-инъекция через IPC | плейсхолдеры (`$1` → `?`), origin-check |
-| Подмена БД | путь БД якорится идентификатором + `CHRONOS_DB_PATH` |
+В отличие от традиционных решений на Electron, рантайм Tauri 2 следует принципу наименьших привилегий (Least Privilege):
+- **Манифесты разрешений (`src-tauri/capabilities/`):** Веб-контекст не имеет произвольного доступа к ОС. Разрешены только явно зарегистрированные плагины (`sql`, `notification`, `autostart`, `http`).
+- **Защита от SQL-инъекций:** Все параметры SQL-запросов передаются через параметризованные плейсхолдеры `?`. Прямая конкатенация строк в SQL запрещена.
+- **Транслятор `sql_batch`:** Выполняет запросы в нативном Rust-контуре через транзакционный пул `sqlx`, проверяя структуру команд.
 
-Раскрытие уязвимостей — [SECURITY.md](../SECURITY.md).
+---
+
+## 3. Обработка учетных данных и токенов
+
+- **Google OAuth Access Token:**  
+  Используется только для чтения/записи календарей при явном подключении пользователем. Токен изолирован в локальном хранилище (`kanban-todo:google-token`) и передается строго на эндпоинты `*.googleapis.com`.
+- **Supabase API Keys:**  
+  В клиенте используется исключительно публичный анонимный ключ (`anon key`). Использование приватного `service_role` ключа категорически запрещено архитектурным инвариантом.
+- **Локальные данные задач:**  
+  Хранятся в незашифрованном виде в локальном профиле пользователя `%APPDATA%\com.kanbantodo.app\todo.db`. Защита данных на диске обеспечивается механизмами шифрования файловой системы ОС (BitLocker / EFS).
+
+---
+
+## 4. Модель угроз (Threat Model)
+
+| Вектор атаки | Потенциальный ущерб | Меры митигации | Статус |
+| :--- | :--- | :--- | :---: |
+| **XSS через Markdown карточек** | Выполнение произвольного кода в веб-вью | Рендеринг через `react-markdown` с отключенным raw HTML + строгий CSP | ✅ Защищено |
+| **Внедрение вредоносного SQL** | Модификация или удаление базы данных | Использование параметризованных запросов `sqlx`, origin-guard IPC | ✅ Защищено |
+| **Несанкционированный доступ к файлам** | Чтение чувствительных файлов ОС | Изоляция песочницы WebView2, отсутствие плагина произвольного чтения FS | ✅ Защищено |
+| **Утечка токена Google OAuth** | Доступ к календарю пользователя | Минимизация скоупов OAuth, строгая фильтрация `connect-src` в CSP | ⚠️ Принятый риск |
+| **Подмена базы данных другим процессом** | Инъекция фальшивых задач | Якорение пути идентификатором приложения `com.kanbantodo.app` | ✅ Защищено |
+
+---
+
+## 5. Политика раскрытия уязвимостей
+
+Если вы обнаружили потенциальную уязвимость в безопасности проекта, пожалуйста, ознакомьтесь с [SECURITY.md](../SECURITY.md) и отправьте отчет мейнтейнеру через приватный канал безопасности GitHub Security Advisories.

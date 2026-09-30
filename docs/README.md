@@ -1,16 +1,30 @@
-# Документация Chronosmanager
+# 📚 Документация Chronosmanager
 
-Индекс прод-документации. Пользовательский вход — [README.md](../README.md), регламент агентов — [AGENTS.md](../AGENTS.md).
+Инженерный портал и центральный индекс документации проекта **Chronosmanager**.  
+Пользовательское введение доступно в [README.md](../README.md), регламент взаимодействия для AI-агентов — в [AGENTS.md](../AGENTS.md).
 
-| Документ | О чём | Для кого |
-| :--- | :--- | :--- |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | слои, рантаймы, поток данных | разработчик, агент |
-| [STORAGE.md](STORAGE.md) | адаптеры хранилища, путь БД, repair | разработчик, поддержка |
-| [SECURITY.md](SECURITY.md) | CSP, IPC, токены, threat model | разработчик, аудит |
-| [DEVELOPMENT.md](DEVELOPMENT.md) | dev-цикл, тесты, гейты качества | контрибьютор |
-| [RELEASE.md](RELEASE.md) | релизы, пакеты, версионирование | мейнтейнер |
-| [ROADMAP.md](ROADMAP.md) | куда движется проект | все |
-| [GITHUB-ABOUT.md](GITHUB-ABOUT.md) | как заполнить About / topics / website (за 1 минуту) | мейнтейнер |
-| [adr/](adr/) | Architecture Decision Records 0000–0006 | разработчик, агент |
-| [../src-tauri/database/README.md](../src-tauri/database/README.md) | правила SQL-миграций (SSOT схемы) | разработчик, агент |
-| [../CHANGELOG.md](../CHANGELOG.md) | история изменений | все |
+---
+
+## 🧭 Навигатор документации
+
+| Раздел | Документ | Основное содержание | Целевая аудитория |
+| :--- | :--- | :--- | :--- |
+| **Система** | [ARCHITECTURE.md](ARCHITECTURE.md) | Архитектурные слои, порты и адаптеры, рантаймы (Tauri 2 vs Web), IPC-контракты | Разработчики, архитекторы, AI-агенты |
+| **Данные** | [STORAGE.md](STORAGE.md) | Адаптеры БД (SQLite, Supabase, D1, LocalStorage), схема таблиц, путь к `todo.db`, repair | Разработчики, системные инженеры |
+| **Защита** | [SECURITY.md](SECURITY.md) | Модель угроз, Content Security Policy (CSP), минимизация IPC, изоляция токенов | Аудиторы, разработчики |
+| **Dev-процесс** | [DEVELOPMENT.md](DEVELOPMENT.md) | Настройка окружения, dev-сервер, запуск тестов, проверка типов, линтинг | Контрибьюторы, разработчики |
+| **Релизы** | [RELEASE.md](RELEASE.md) | Подготовка релизов, сборка Windows NSIS/MSI, SemVer, GitHub Releases | Мейнтейнеры, релиз-инженеры |
+| **Планы** | [ROADMAP.md](ROADMAP.md) | Выполненные вехи, краткосрочные и долгосрочные цели развития продукта | Все участники сообщества |
+| **GitHub** | [GITHUB-ABOUT.md](GITHUB-ABOUT.md) | Канонический регламент заполнения About, Topics, Website в GitHub Settings | Мейнтейнеры |
+| **Решения** | [adr/README.md](adr/README.md) | Реестр Architecture Decision Records (ADR 0000–0007) | Архитекторы, AI-агенты |
+| **Схема БД** | [src-tauri/database/README.md](../src-tauri/database/README.md) | Правила версионирования SQL-миграций, гарантия иммутабельности | Разработчики бэкенда |
+| **История** | [CHANGELOG.md](../CHANGELOG.md) | Хронологический журнал изменений по стандарту Keep a Changelog | Пользователи, разработчики |
+
+---
+
+## 🏛️ Ключевые архитектурные принципы
+
+1. **Offline-First по умолчанию:** Приложение функционирует без сетевого подключения. Локальная база данных SQLite является безусловным источником правды (SSOT).
+2. **Иммутабельные миграции:** Схема БД изменяется исключительно через версионированные SQL-скрипты в `src-tauri/database/migrations/`.
+3. **Строгая изоляция рантайма:** Tauri 2 изолирует выполнение нативного кода и веб-слоя через систему прав доступа (capabilities) и строгий CSP.
+4. **Agent-Human Co-existence:** Пользовательский интерфейс и внешние AI-агенты работают с единым файлом `todo.db`, предотвращая расхождения состояний.

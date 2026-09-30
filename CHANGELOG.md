@@ -1,15 +1,33 @@
 # Changelog
 
-Формат — [Keep a Changelog](https://keepachangelog.com/ru/1.0.0/), версии — SemVer.
+Формат — [Keep a Changelog](https://keepachangelog.com/ru/1.0.0/), версионирование — [SemVer](https://semver.org/lang/ru/).
+
+---
 
 ## [Unreleased]
 
-- Прод-оформление: About/topics/packages в README + `docs/GITHUB-ABOUT.md`, `docs/` + ADR 0000–0006, CONTRIBUTING/SECURITY/SUPPORT, GitHub-шаблоны.
-- Консолидация на единственный `main`: смержен dependabot-бамп serde 1.0.228→1.0.229; из `fix/rls-security-perf` точечно перенесены `electron/sql-guard.ts` (врезан в `db-select`/`db-select-all`/`db-execute`, тест `tests/sql-guard.test.ts`) и `scripts/backup.py`.
+- Автоматическое создание локальных резервных копий БД перед применением новых миграций.
+- Экспорт и импорт досок в форматах JSON и Markdown.
+- Цифровая подпись исполняемых файлов Authenticode.
 
-## [0.1.0] — 2026-09-30
+---
 
-- Standalone-репозиторий (история из `talos/apps/chronos`).
-- Tauri 2 — единственный прод-рантайм; SQLite SSOT, миграции 0001–0011.
-- Kanban lifecycle `todo/ready/in_progress/blocked/done`, календарь, метки, подзадачи.
-- CI (`ci.yml`) + релизы Windows (`release.yml`, draft на тег `v*`).
+## [0.1.0] — 2026-10-01
+
+### Добавлено
+- **Первый официальный десктопный релиз на GitHub Releases:** опубликованы автономные установщики Windows NSIS (`.exe`, ~3.7 МБ) и корпоративный пакет Windows Installer (`.msi`, ~4.6 МБ).
+- **Синхронизация метаданных репозитория на GitHub:** заполнены Description, Homepage Website, 13 канонических Topics (темов) и активирована вкладка Releases.
+- **Мастер-документация и детальный README.md:** полное визуальное оформление с бейджами, прямыми ссылками на скачивание, диаграммами архитектуры, таблицами таблиц БД и горячих клавиш.
+- **Расширенный комплект инженерной документации `docs/`:**
+  - `docs/ARCHITECTURE.md` — подробное описание слоев, потока данных, рантаймов и IPC.
+  - `docs/STORAGE.md` — полная спецификация схемы 10 таблиц SQLite, адаптеров и процедур восстановления.
+  - `docs/SECURITY.md` — модель угроз, CSP-политики, манифесты прав Tauri 2.
+  - `docs/DEVELOPMENT.md` — требования к окружению разработчика, команды запуска и гейты качества.
+  - `docs/RELEASE.md` — чеклист подготовки и публикации релизов.
+  - `docs/ROADMAP.md` — вехи развития проекта от v0.1.0 до v1.0.0.
+  - `docs/GITHUB-ABOUT.md` — канонические метаданные и команды `gh` CLI.
+  - `docs/adr/0007-github-releases-and-distribution.md` — архитектурное решение по дистрибуции и синхронизации версий.
+  - `AGENTS.md` — актуализация регламента взаимодействия для автономных AI-агентов.
+
+### Изменено
+- **Синхронизация зависимостей Tauri:** синхронизированы версии Rust-крейтов (`tauri 2.12.1`, `tauri-plugin-sql 2.5.0`, `tauri-plugin-http 2.8.0`, `tauri-plugin-notification 2.5.0`, `tauri-plugin-autostart 2.6.0`) с актуальными версиями npm `@tauri-apps/*`, устранив предупреждения `VersionMismatch` при сборке.

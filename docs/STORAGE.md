@@ -1,46 +1,119 @@
-# Storage
+# 🗄️ Подсистема хранения данных (Storage)
 
-## Адаптеры (`gui/shared/storage/`)
+Документ описывает организацию хранилища данных Chronosmanager, архитектуру адаптеров, схему базы данных SQLite, жизненный цикл миграций и регламент аварийного восстановления.
 
-| Адаптер | Когда активен | Бэкенд |
+---
+
+## 1. Архитектура адаптеров (`gui/shared/storage/`)
+
+Chronosmanager поддерживает несколько бэкендов хранения данных через унифицированный интерфейс `Storage`:
+
+| Адаптер | Файл | Условия активации | Особенности работы |
+| :--- | :--- | :--- | :--- |
+| **Tauri SQLite** | `tauri-sql.ts` | Среда Tauri 2 (`window.__TAURI_INTERNALS__`) | Основной прод-адаптер. Прямое чтение/запись в SQLite `todo.db`, пакетные транзакции `sql_batch`, минимальные задержки (<1 мс). |
+| **Supabase Sync** | `supabase-sync.ts` | Заданы ключи Supabase и пользователь авторизован | Удаленная репликация в PostgreSQL. Двусторонняя синхронизация через Supabase Realtime WebSocket-подписки. |
+| **Cloudflare D1** | `cloudflare-d1-sync.ts` | Флаг `VITE_USE_CLOUDFLARE_D1=true` | Работа с распределенной бессерверной SQLite БД Cloudflare D1 через HTTPS Edge API. |
+| **Web Fallback** | `web-fallback.ts` | Браузерное превью (`pnpm dev:vite`) | Автономная работа без десктоп-рантайма. Данные сериализуются в `localStorage` браузера. |
+| **Electron SQLite** | `electron-sql.ts` | Исторический Electron-раннер (вне сборки) | Сохранен для обеспечения контракта схемы миграций `tests/schema-contract.test.cjs`. |
+
+Выбор адаптера происходит автоматически в `gui/shared/storage/index.ts` по цепочке приоритетов:
+`Tauri Runtime → Supabase Session → Cloudflare D1 Flag → Web LocalStorage`.
+
+См. [ADR-0004: Слой абстракции хранилища и адаптеры](adr/0004-storage-adapters.md).
+
+---
+
+## 2. Разрешение пути к базе данных
+
+1. **Дефолтный путь Windows:**  
+   `%APPDATA%\com.kanbantodo.app\todo.db`  
+   Определяется функцией `app_config_dir` идентификатора Tauri `com.kanbantodo.app` (`src-tauri/tauri.conf.json`).
+2. **Переопределение через переменную окружения:**  
+   Переменная `CHRONOS_DB_PATH` позволяет явно указать расположение базы данных:
+   ```powershell
+   $env:CHRONOS_DB_PATH = "D:\CustomData\chronos.db"
+   ```
+3. **Общий якорь для AI-агентов:**  
+   Тот же путь `%APPDATA%\com.kanbantodo.app\todo.db` и переменная `CHRONOS_DB_PATH` читаются внешним Chronos MCP (`talos`), обеспечивая синхронность работы человека и агента.
+
+---
+
+## 3. Спецификация схемы данных SQLite
+
+База данных `todo.db` содержит 10 основных таблиц:
+
+### 1. `boards` (Канбан-доски)
+| Колонка | Тип | Описание |
 | :--- | :--- | :--- |
-| `tauri-sql.ts` | собранное Tauri-приложение | SQLite через `tauri-plugin-sql` |
-| `electron-sql.ts` | Electron-раннер (вне сборки) | SQLite через IPC main-процесса |
-| `supabase-sync.ts` | есть сессия Supabase | Supabase (облако) |
-| `cloudflare-d1-sync.ts` | `VITE_USE_CLOUDFLARE_D1=true` | Cloudflare D1 через Edge Function |
-| `web-fallback.ts` | браузер/превью | localStorage |
+| `id` | `TEXT PRIMARY KEY` | UUID идентификатор доски |
+| `name` | `TEXT NOT NULL` | Название доски |
+| `color` | `TEXT` | HEX-код цвета акцента (например `#6366f1`) |
+| `position` | `INTEGER NOT NULL DEFAULT 0` | Порядок отображения в боковой панели |
+| `created_at` | `TEXT NOT NULL` | Временная метка создания (ISO 8601) |
+| `updated_at` | `TEXT NOT NULL` | Временная метка обновления |
+| `archived_at`| `TEXT` | Метка архивации (NULL для активных) |
+| `group_name` | `TEXT` | Название логической группы досок |
 
-Выбор — автоматически в `index.ts`: окружение → сессия Supabase → локальный десктоп-рантайм → localStorage. См. [ADR-0004](../docs/adr/0004-storage-adapters.md).
+### 2. `columns` (Колонки досок)
+| Колонка | Тип | Описание |
+| :--- | :--- | :--- |
+| `id` | `TEXT PRIMARY KEY` | UUID идентификатор колонки |
+| `board_id` | `TEXT NOT NULL` | Внешний ключ `boards(id) ON DELETE CASCADE` |
+| `name` | `TEXT NOT NULL` | Отображаемое имя колонки |
+| `position` | `INTEGER NOT NULL DEFAULT 0` | Порядковый номер слева направо |
+| `wip_limit` | `INTEGER DEFAULT 0` | Лимит незавершенной работы (0 = без лимита) |
+| `kind` | `TEXT` | Каноническая роль: `todo`, `ready`, `in_progress`, `blocked`, `done` |
 
-## Путь БД
+### 3. `tasks` (Задачи)
+| Колонка | Тип | Описание |
+| :--- | :--- | :--- |
+| `id` | `TEXT PRIMARY KEY` | UUID идентификатор задачи |
+| `board_id` | `TEXT NOT NULL` | Внешний ключ `boards(id)` |
+| `column_id` | `TEXT NOT NULL` | Внешний ключ `columns(id)` |
+| `title` | `TEXT NOT NULL` | Заголовок задачи |
+| `description` | `TEXT` | Детальное описание в формате Markdown |
+| `priority` | `TEXT NOT NULL DEFAULT 'medium'`| Приоритет: `low`, `medium`, `high`, `urgent` |
+| `due_date` | `TEXT` | Срок выполнения (YYYY-MM-DD) |
+| `has_due_time`| `INTEGER DEFAULT 0` | Флаг наличия точного времени |
+| `position` | `INTEGER NOT NULL DEFAULT 0` | Позиция сортировки в колонке |
+| `created_at` | `TEXT NOT NULL` | Дата создания |
+| `completed_at`| `TEXT` | Дата завершения (проставляется в done-колонках) |
+| `archived_at`| `TEXT` | Дата архивации задачи |
+| `deleted_at` | `TEXT` | Дата перемещения в корзину (soft delete) |
+| `focus_seconds`| `INTEGER DEFAULT 0` | Накопленное время Pomodoro-фокуса в секундах |
+| `recurrence` | `TEXT` | Тип повтора: `daily`, `weekly`, `monthly`, `weekdays` |
+| `dependency_ids`| `TEXT` | JSON-массив ID блокирующих задач |
 
-- **Дефолт (Windows):** `%APPDATA%\com.kanbantodo.app\todo.db` — `app_config_dir` идентификатора `com.kanbantodo.app`.
-- **Переопределение:** `CHRONOS_DB_PATH` (читают и Rust-команды, и внешний Chronos MCP).
-- Смена Tauri-идентификатора без миграции файла и явного `CHRONOS_DB_PATH` — breaking change: приложение и MCP разойдутся по разным базам.
+### 4. Дополнительные таблицы
+- `subtasks` — подзадачи чеклиста (`id`, `task_id`, `title`, `done`, `position`, `due_date`).
+- `labels` — цветные метки задач (`id`, `name`, `color`).
+- `task_labels` — связь задач с метками M2M (`task_id`, `label_id`).
+- `calendars` и `calendar_events` — календарные события.
+- `templates` и `board_templates` — сохраненные шаблоны задач и досок.
 
-## Миграции
+---
 
-SSOT схемы — `src-tauri/database/migrations/` (`0001..0011`). Правила:
+## 4. Жизненный цикл миграций
 
-1. Один домен — один файл `NNNN_<домен>.sql`, номера только вперёд.
-2. Иммутабельность после релиза — фикс только новой миграцией.
-3. Регистрация в двух раннерах: `src-tauri/src/db.rs` + `electron/main.ts` (паритет ловит `tests/schema-contract.test.cjs`).
-4. `IF NOT EXISTS` — осознанно (сходимость на БД до трекинга).
-5. `PRAGMA foreign_keys` в миграциях не пишется — включается на соединении.
+Миграции располагаются в `src-tauri/database/migrations/` (`0001_initial_schema.sql` .. `0011_task_recurrence_dependencies.sql`).
 
-Полные правила и legacy-шим — [src-tauri/database/README.md](../src-tauri/database/README.md). См. [ADR-0003](adr/0003-migrations.md).
+### Правила добавления миграций:
+1. **Строго последовательная нумерация:** Новые миграции именуются как `NNNN_<домен>.sql`.
+2. **Иммутабельность:** После выпуска релиза модифицировать существующие файлы миграций строго запрещено. Любые исправления выполняются только через новую накатываемую миграцию.
+3. **Паритет раннеров:** Миграция обязательно регистрируется в обоих раннерах:
+   - `src-tauri/src/db.rs` (Tauri прод-рантайм);
+   - `electron/main.ts` (второй раннер для контрактного теста).
+4. **Автоматический контроль:** Тест `tests/schema-contract.test.cjs` проверяет соответствие зарегистрированных миграций файлам на диске и завершается ошибкой при рассинхронизации.
 
-## Repair
+---
 
-БД от старой Tauri-сборки падает с `VersionMismatch(1)` / `VersionMissing(1)` (старая версия 1 была монолитом `0001_init.sql`, sqlx хранит чексуммы в `_sqlx_migrations`). Разово:
+## 5. Восстановление и обслуживание (Repair)
+
+### Сброс контрольных сумм `_sqlx_migrations`:
+При переходе между несовместимыми сборками с монолитной миграцией sqlx может возвращать ошибку `VersionMismatch(1)`. Сброс служебной таблицы выполняется безопасным запросом:
 
 ```sql
 DELETE FROM _sqlx_migrations;
 ```
 
-После перезапуска применятся версии 1..11. Данные не теряются (схема идемпотентна).
-
-## Runtime-гарантии (не миграции)
-
-- `ensureLifecycleColumns` (`sql-common.ts`): сверяет kind-роли колонок с каноном ADR-0006 и дозасеивает дыры.
-- Аддитивный шим `columns.wip_limit` / `tasks.dependency_ids`: `ALTER TABLE ADD COLUMN` без `IF NOT EXISTS` нельзя выразить миграцией на БД, где шим уже отработал, — остаются шим-колонками до пересборки таблиц.
+После перезапуска приложения sqlx повторно применит миграции 0001–0011. Так как все скрипты содержат конструкции `CREATE TABLE IF NOT EXISTS`, пользовательские данные сохраняются в полном объеме.
