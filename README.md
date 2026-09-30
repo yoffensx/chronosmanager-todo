@@ -1,6 +1,7 @@
-# Kanban Todo
+# ⏱️ Chronos Kanban (`apps/chronos`) — Desktop App & Task SSOT
 
-Десктопное приложение для управления задачами: kanban-доски с drag-and-drop и календарь (месяц/неделя). Собрано на **Tauri 2 + React + Vite + Tailwind v4**, данные хранятся в локальном **SQLite** (через `tauri-plugin-sql`).
+Десктопное приложение для управления задачами платформы TALOS: kanban-доски с drag-and-drop, календарь (месяц/неделя) и **единственный SSOT задач** (`todo.db`). Собрано на **Tauri 2 + Rust + React + Vite + Tailwind v4**, данные хранятся в локальном **SQLite** (через `tauri-plugin-sql`, версионированные миграции `src-tauri/database/migrations/`).
+
 
 ## Возможности
 
