@@ -53,42 +53,67 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     let mounted = true
     let unsubscribe: (() => void) | undefined
     let pollInterval: ReturnType<typeof setInterval> | null = null
+    let currentStorage: Storage | null = null
 
-    // Realtime-события Supabase обрабатывает хук useSupabaseRealtime (App.tsx,
-    // 500ms дебаунс). Раньше здесь жил второй канал на те же пять таблиц —
-    // каждое удалённое изменение дважды перечитывало хранилище. Оставлен только
-    // редкий polling: страховка на пропущенные события при разрыве соединения.
+    const checkAndApplyUpdate = async (s: Storage) => {
+      try {
+        const snapshot = await s.load()
+        if (!mounted) return
+        const current = useStore.getState()
+        // Дедуп по fingerprint'ам (snapshot-diff.ts): локальная сторона
+        // кэшируется по ссылкам массивов, гигантские JSON-строки не строятся.
+        const changed =
+          tablesDiffer(snapshot.tasks, current.tasks) ||
+          tablesDiffer(snapshot.boards, current.boards) ||
+          tablesDiffer(snapshot.columns, current.columns) ||
+          tablesDiffer(snapshot.labels, current.labels) ||
+          tablesDiffer(snapshot.calendars, current.calendars) ||
+          tablesDiffer(snapshot.events, current.events) ||
+          tablesDiffer(snapshot.templates, current.templates)
+        if (changed) {
+          console.debug("[Polling] Changes detected, updating store state")
+          useStore.setState(snapshotToState(snapshot))
+        }
+      } catch (e) {
+        console.error("[Polling] Failed to reload data:", e)
+      }
+    }
+
+    const onFocus = () => {
+      if (currentStorage && typeof document !== "undefined" && !document.hidden) {
+        void checkAndApplyUpdate(currentStorage)
+      }
+    }
+
+    const onVisibilityChange = () => {
+      if (currentStorage && typeof document !== "undefined" && !document.hidden) {
+        void checkAndApplyUpdate(currentStorage)
+      }
+    }
+
+    if (typeof window !== "undefined") {
+      window.addEventListener("focus", onFocus)
+      document.addEventListener("visibilitychange", onVisibilityChange)
+    }
+
+    // Реактивность для всех хранилищ:
+    // Supabase использует редкий polling (30c) как страховку к realtime WebSocket.
+    // Локальный SQLite (Tauri/Electron) поллится каждые 5с для мгновенного отражения внешних изменений (ИИ/CLI/MCP).
     const setupPolling = (s: Storage) => {
+      currentStorage = s
       if (pollInterval) {
         clearInterval(pollInterval)
         pollInterval = null
       }
-      if (s.type !== "supabase") return
+
+      const intervalMs = s.type === "supabase" ? 30000 : 5000
 
       pollInterval = setInterval(async () => {
         // Окно скрыто (в трее) — пропускаем тик: полный ре-лоад по сети ради
-        // страховочного полла в фоне не нужен, realtime-дедуп и полл после
-        // возврата видимости догонят изменения.
+        // страховочного полла в фоне не нужен, focus/visibility догонит при показе.
         if (typeof document !== "undefined" && document.hidden) return
-        try {
-          const snapshot = await s.load()
-          if (!mounted) return
-          const current = useStore.getState()
-          // Дедуп по fingerprint'ам (snapshot-diff.ts): локальная сторона
-          // кэшируется по ссылкам массивов, гигантские JSON-строки не строятся.
-          const changed =
-            tablesDiffer(snapshot.tasks, current.tasks) ||
-            tablesDiffer(snapshot.boards, current.boards) ||
-            tablesDiffer(snapshot.columns, current.columns) ||
-            tablesDiffer(snapshot.labels, current.labels)
-          if (changed) {
-            console.debug("[Polling] Changes detected, updating store state")
-            useStore.setState(snapshotToState(snapshot))
-          }
-        } catch (e) {
-          console.error("[Polling] Failed to reload Supabase data:", e)
-        }
-      }, 30000)
+        await checkAndApplyUpdate(s)
+      }, intervalMs)
     }
 
     const loadStorage = (forceReset = false) => {
@@ -172,6 +197,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       mounted = false
       unsubscribe?.()
       if (pollInterval) clearInterval(pollInterval)
+      if (typeof window !== "undefined") {
+        window.removeEventListener("focus", onFocus)
+        document.removeEventListener("visibilitychange", onVisibilityChange)
+      }
     }
   }, [])
 

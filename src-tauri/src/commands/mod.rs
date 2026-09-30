@@ -29,10 +29,26 @@ static READ_POOL: OnceLock<sqlx::SqlitePool> = OnceLock::new();
 // Тот же файл, что открыл плагин: <app_config_dir>/todo.db (path_mapper
 // плагина добавляет к config dir часть URL после "sqlite:").
 async fn sqlite_options(app: &AppHandle) -> Result<sqlx::sqlite::SqliteConnectOptions, String> {
-    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let db_path = if let Ok(env_path) = std::env::var("CHRONOS_DB_PATH") {
+        let trimmed = env_path.trim();
+        if !trimmed.is_empty() {
+            let p = std::path::PathBuf::from(trimmed);
+            if let Some(parent) = p.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            p
+        } else {
+            let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+            std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+            dir.join("todo.db")
+        }
+    } else {
+        let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        dir.join("todo.db")
+    };
     Ok(sqlx::sqlite::SqliteConnectOptions::new()
-        .filename(dir.join("todo.db"))
+        .filename(db_path)
         .create_if_missing(true)
         .journal_mode(sqlx::sqlite::SqliteJournalMode::Wal)
         .synchronous(sqlx::sqlite::SqliteSynchronous::Normal)

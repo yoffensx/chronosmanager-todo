@@ -417,6 +417,8 @@ export const dict = {
   cloudSyncHeading: "Cloud & Sync",
   noOtherTasks: "No other tasks on this board",
   selectedTasks: "Tasks selected",
+  selectedBoards: "Boards selected",
+  mergeToGroup: "Group together",
   selectCardsHint: "Shift + right-click to select cards",
   moveTo: "Move to",
   deleteSelected: "Delete selected",

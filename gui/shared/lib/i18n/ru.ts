@@ -417,6 +417,8 @@ export const dict = {
   cloudSyncHeading: "Облако и Синхронизация",
   noOtherTasks: "На этой доске нет других задач",
   selectedTasks: "Выбрано задач",
+  selectedBoards: "Выбрано досок",
+  mergeToGroup: "Объединить в группу",
   selectCardsHint: "Shift + ПКМ — выделить карточки",
   moveTo: "Переместить в",
   deleteSelected: "Удалить выбранные",

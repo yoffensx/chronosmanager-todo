@@ -21,9 +21,11 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/di
 export function TrashDialog({
   open,
   onOpenChange,
+  boardId,
 }: {
   open: boolean
   onOpenChange: (o: boolean) => void
+  boardId: string
 }) {
   const { t } = useI18n()
   const { trashRetentionDays } = useSettings()
@@ -33,7 +35,8 @@ export function TrashDialog({
   const boards = useStore((s) => s.boards)
   const restoreTask = useStore((s) => s.restoreTask)
   const purgeTask = useStore((s) => s.purgeTask)
-  const deleted = useMemo(() => tasks.filter((t) => t.deletedAt), [tasks])
+  // Корзина скоупится на текущую доску.
+  const deleted = useMemo(() => tasks.filter((t) => t.deletedAt && t.boardId === boardId), [tasks, boardId])
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [confirmEmpty, setConfirmEmpty] = useState(false)
   const { pushUndo } = useUndo()

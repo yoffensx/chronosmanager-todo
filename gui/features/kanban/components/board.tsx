@@ -39,28 +39,37 @@ import { useUndo } from "@/shared/lib/undo"
 import { withUndoBatch } from "@/shared/lib/undo-actions"
 import { BoardBurndown } from "./board-burndown"
 
-// Счётчик корзины с кэшем по ссылке tasks: массив обновляется иммутабельно,
-// поэтому селектор возвращает то же число без пересчёта reduce на каждую
-// мутацию стора.
-const deletedCountCache = new WeakMap<Task[], number>()
-function countDeleted(tasks: Task[]): number {
-  let n = deletedCountCache.get(tasks)
+// Счётчик корзины — только задачи указанной доски. Двухуровневый кэш по
+// ссылкам массивов: пока tasks и boardId те же — возвращает кэш без reduce.
+const deletedCountCache = new WeakMap<Task[], Map<string, number>>()
+function countDeleted(tasks: Task[], boardId: string): number {
+  let byBoard = deletedCountCache.get(tasks)
+  if (!byBoard) {
+    byBoard = new Map()
+    deletedCountCache.set(tasks, byBoard)
+  }
+  let n = byBoard.get(boardId)
   if (n === undefined) {
     n = 0
-    for (const t of tasks) if (t.deletedAt) n++
-    deletedCountCache.set(tasks, n)
+    for (const t of tasks) if (t.deletedAt && t.boardId === boardId) n++
+    byBoard.set(boardId, n)
   }
   return n
 }
 
-// Счётчик архива — тот же кэш по ссылке tasks, что и у корзины (см. выше).
-const archivedCountCache = new WeakMap<Task[], number>()
-function countArchived(tasks: Task[]): number {
-  let n = archivedCountCache.get(tasks)
+// Счётчик архива — только задачи указанной доски, тот же двухуровневый кэш.
+const archivedCountCache = new WeakMap<Task[], Map<string, number>>()
+function countArchived(tasks: Task[], boardId: string): number {
+  let byBoard = archivedCountCache.get(tasks)
+  if (!byBoard) {
+    byBoard = new Map()
+    archivedCountCache.set(tasks, byBoard)
+  }
+  let n = byBoard.get(boardId)
   if (n === undefined) {
     n = 0
-    for (const t of tasks) if (t.archivedAt && !t.deletedAt) n++
-    archivedCountCache.set(tasks, n)
+    for (const t of tasks) if (t.archivedAt && !t.deletedAt && t.boardId === boardId) n++
+    byBoard.set(boardId, n)
   }
   return n
 }
@@ -69,8 +78,8 @@ export function Board({ board }: { board: BoardType }) {
   const columnsState = useStore((s) => s.columns)
   const boards = useStore((s) => s.boards)
   const activeTasks = useStore((s) => s.activeTasks)
-  const deletedCount = useStore((s) => countDeleted(s.tasks))
-  const archivedCount = useStore((s) => countArchived(s.tasks))
+  const deletedCount = useStore((s) => countDeleted(s.tasks, board.id))
+  const archivedCount = useStore((s) => countArchived(s.tasks, board.id))
   const moveTasks = useStore((s) => s.moveTasks)
   const moveTasksLocally = useStore((s) => s.moveTasksLocally)
   const deleteTask = useStore((s) => s.deleteTask)
@@ -468,7 +477,7 @@ export function Board({ board }: { board: BoardType }) {
             // Событие вместо useNavigate: Board рендерится в тестах без
             // Router-контекста (см. chronos:navigate в App).
             onClick={() =>
-              window.dispatchEvent(new CustomEvent("chronos:navigate", { detail: { path: "/archive" } }))
+              window.dispatchEvent(new CustomEvent("chronos:navigate", { detail: { path: `/archive/${board.id}` } }))
             }
             aria-label={t("archive")}
             title={t("archive")}
@@ -681,7 +690,7 @@ export function Board({ board }: { board: BoardType }) {
         onOpenChange={(o) => !o && setOpenTaskId(null)}
       />
 
-      <TrashDialog open={trashOpen} onOpenChange={setTrashOpen} />
+      <TrashDialog open={trashOpen} onOpenChange={setTrashOpen} boardId={board.id} />
     </div>
   )
 }

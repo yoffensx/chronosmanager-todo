@@ -14,13 +14,14 @@
       {
         "label": "main",
         "title": "Chronosmanager",
-        "width": 1280,
-        "height": 800,
-        "minWidth": 380,
-        "minHeight": 560,
+        "width": 400,
+        "height": 400,
+        "minWidth": 320,
+        "minHeight": 320,
         "resizable": true,
         "fullscreen": false,
-        "decorations": false
+        "decorations": false,
+        "visible": true
       }
     ],
     "security": {

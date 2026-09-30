@@ -73,6 +73,7 @@ const router = createRouter([
       { path: "calendar", element: lazyRoute(CalendarPage) },
       { path: "stats", element: lazyRoute(StatsPage) },
       { path: "archive", element: lazyRoute(ArchivePage) },
+      { path: "archive/:boardId", element: lazyRoute(ArchivePage) },
       { path: "settings", element: lazyRoute(SettingsPage) },
       { path: "views", element: lazyRoute(SmartViewsPage) },
     ],

@@ -7,6 +7,8 @@ pub fn init(app: &mut App) -> std::result::Result<(), Box<dyn std::error::Error>
     #[cfg(target_os = "windows")]
     apply_windows_taskbar_icon(app);
 
+    crate::tray::show_main_window(app.handle());
+
     Ok(())
 }
 

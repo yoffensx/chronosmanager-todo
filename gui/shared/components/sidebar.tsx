@@ -4,6 +4,7 @@ import {
   DndContext,
   PointerSensor,
   closestCenter,
+  rectIntersection,
   useDroppable,
   useSensor,
   useSensors,
@@ -20,8 +21,11 @@ import {
   Archive,
   BarChart3,
   Calendar,
+  Check,
+  CheckSquare,
   ChevronDown,
   ChevronRight,
+  FolderPlus,
   LayoutList,
   LogOut,
   LogIn,
@@ -30,12 +34,17 @@ import {
   RotateCcw,
   Settings,
   Trash2,
+  X,
 } from "lucide-react"
+import { motion, AnimatePresence } from "motion/react"
+import { useUndo } from "@/shared/lib/undo"
+import { withUndoBatch } from "@/shared/lib/undo-actions"
 import { useShallow } from "zustand/react/shallow"
 import { useStore } from "@/shared/lib/store"
 import { guard } from "@/shared/lib/errors"
 import { useAuth } from "@/features/auth/lib/auth"
 import { useI18n } from "@/shared/lib/i18n"
+import { isTypingTarget, useHotkeys } from "@/shared/lib/hotkeys"
 import { supabaseConfigured } from "@/features/auth/lib/supabase"
 import { Dialog, DialogContent, DialogTrigger } from "@/shared/ui/dialog"
 // AuthPage (вместе с сессией Supabase) — в динамическом чанке: в локальном
@@ -139,6 +148,8 @@ export function Sidebar({
   const taskCounts = useStore((s) => boardTaskCounts(s.activeTasks, s.columns))
   const { user, signOut } = useAuth()
   const { t } = useI18n()
+  const { pushUndo } = useUndo()
+  const hotkeys = useHotkeys()
   const navigate = useNavigate()
   const { boardId } = useParams()
   const [adding, setAdding] = useState(false)
@@ -152,18 +163,103 @@ export function Sidebar({
   // active we keep the sidebar pinned open, otherwise moving the mouse toward
   // the portalled popover would leave the hover zone and collapse the rail.
   const [openMenus, setOpenMenus] = useState(0)
-  // Pinned open when a menu/input is active OR when toggled externally by hotkey.
-  const pinned = adding || openMenus > 0 || open
+
+  // Мультивыбор досок: Shift+ЛКМ выделяет несколько досок для массовых операций
+  const [selectedBoards, setSelectedBoards] = useState<Set<string>>(new Set())
+  const [groupPopoverOpen, setGroupPopoverOpen] = useState(false)
+  const [bulkGroupName, setBulkGroupName] = useState("")
+
+  const selectionActive = selectedBoards.size > 0
+  // Pinned open when a menu/input is active OR when toggled externally by hotkey OR when boards are selected.
+  const pinned = adding || openMenus > 0 || open || selectionActive || groupPopoverOpen
 
   const closeExternal = () => onOpenChange?.(false)
 
+  const toggleBoardSelect = (id: string) => {
+    setSelectedBoards((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  const clearBoardSelection = () => setSelectedBoards(new Set())
+
+  const handleBulkGroup = (targetGroup: string | null) => {
+    const trimmed = targetGroup?.trim() || null
+    withUndoBatch("actBoard", () => {
+      for (const id of selectedBoards) {
+        setBoardGroup(id, trimmed)
+      }
+    })
+    setGroupPopoverOpen(false)
+    setBulkGroupName("")
+    clearBoardSelection()
+  }
+
+  const handleBulkArchive = () => {
+    if (selectedBoards.size === 0) return
+    const isArchiving = tab === "active"
+    const count = selectedBoards.size
+    withUndoBatch("actBoard", () => {
+      for (const id of selectedBoards) {
+        setBoardArchived(id, isArchiving)
+      }
+    })
+    pushUndo({
+      label: `${isArchiving ? t("archiveBoard") : t("restore")} (${count})`,
+    })
+    clearBoardSelection()
+  }
+
+  const handleBulkDelete = () => {
+    if (selectedBoards.size === 0) return
+    const ids = [...selectedBoards]
+    withUndoBatch("actBoard", () => {
+      for (const id of ids) {
+        deleteBoard(id)
+      }
+    })
+    if (boardId && ids.includes(boardId)) {
+      navigate("/board")
+    }
+    pushUndo({
+      label: `${t("deleteBoard")} (${ids.length})`,
+    })
+    clearBoardSelection()
+  }
+
   useEffect(() => {
     localStorage.setItem(TAB_KEY, tab)
+    setSelectedBoards(new Set())
   }, [tab])
 
   useEffect(() => {
     localStorage.setItem(COLLAPSED_KEY, JSON.stringify(collapsed))
   }, [collapsed])
+
+  useEffect(() => {
+    if (selectedBoards.size === 0) return
+    const onKey = (e: KeyboardEvent) => {
+      if (isTypingTarget(e)) return
+      if (e.key === "Escape") {
+        clearBoardSelection()
+        return
+      }
+      const isDeleteKey =
+        hotkeys.match(e) === "deleteSelected" ||
+        e.code === "Delete" ||
+        e.code === "Backspace" ||
+        (!e.ctrlKey && !e.metaKey && !e.altKey && (e.code === "KeyD" || e.key === "d" || e.key === "D" || e.key === "в" || e.key === "В"))
+      if (isDeleteKey) {
+        e.preventDefault()
+        handleBulkDelete()
+      }
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [selectedBoards.size, hotkeys, handleBulkDelete])
 
   const sortedBoards = [...boards].sort((a, b) => a.position - b.position)
   const activeBoards = sortedBoards.filter((b) => !b.archivedAt)
@@ -197,12 +293,34 @@ export function Sidebar({
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
   )
 
+  // Кастомная коллизия: сначала ищем попадание в секцию-droppable (rectIntersection),
+  // потом fallback на closestCenter по доскам. Это позволяет тащить из группы
+  // в ungrouped-секцию выше/ниже даже когда SortableContext разные.
+  const customCollision: typeof closestCenter = (args) => {
+    // Droppable-секции живут вне SortableContext, ищем их отдельно.
+    const sectionDroppables = args.droppableContainers.filter((c) =>
+      String(c.id).startsWith("section:"),
+    )
+    const sectionHit = rectIntersection({ ...args, droppableContainers: sectionDroppables })
+    if (sectionHit.length > 0) return sectionHit
+    return closestCenter(args)
+  }
+
   const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event
-    if (!over || active.id === over.id) return
-    const overId = String(over.id)
     const dragged = activeBoards.find((b) => b.id === active.id)
     if (!dragged) return
+
+    // Бросок за пределы любого droppable (over === null) или за пределы своей
+    // группы при тяге вниз → убираем из группы (выносим в ungrouped).
+    if (!over || active.id === over.id) {
+      if (!over && dragged.groupName) {
+        setBoardGroup(dragged.id, null)
+      }
+      return
+    }
+
+    const overId = String(over.id)
 
     // Целевая секция: дроп на заголовок/контейнер группы или на строку доски.
     let targetName: string | null | undefined
@@ -395,7 +513,7 @@ export function Sidebar({
         {tab === "active" ? (
           <DndContext
             sensors={sensors}
-            collisionDetection={closestCenter}
+            collisionDetection={customCollision}
             onDragEnd={handleDragEnd}
           >
             {sections.map((section) => (
@@ -440,6 +558,9 @@ export function Sidebar({
                     active={board.id === boardId}
                     count={taskCount(board.id)}
                     groupNames={groupNames}
+                    selected={selectedBoards.has(board.id)}
+                    selectionActive={selectionActive}
+                    onToggleSelect={toggleBoardSelect}
                     onRename={(name) => renameBoard(board.id, name)}
                     onColor={(color) => setBoardColor(board.id, color)}
                     onArchive={() => setBoardArchived(board.id, true)}
@@ -466,6 +587,9 @@ export function Sidebar({
                 active={board.id === boardId}
                 count={taskCount(board.id)}
                 groupNames={groupNames}
+                selected={selectedBoards.has(board.id)}
+                selectionActive={selectionActive}
+                onToggleSelect={toggleBoardSelect}
                 onRename={(name) => renameBoard(board.id, name)}
                 onColor={(color) => setBoardColor(board.id, color)}
                 onRestore={() => setBoardArchived(board.id, false)}
@@ -480,6 +604,130 @@ export function Sidebar({
           </ul>
         )}
       </div>
+
+      {/* Панель массовых действий над выбранными досками */}
+      <AnimatePresence>
+        {selectionActive && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.18 }}
+            className="border-t border-border/80 bg-sidebar-accent/40 p-2.5"
+          >
+            <div className="flex items-center justify-between pb-2">
+              <span
+                aria-label={t("selectedBoards")}
+                className="flex items-center gap-1.5 font-mono text-xs font-semibold text-primary"
+              >
+                <CheckSquare className="h-3.5 w-3.5" />
+                <span>{selectedBoards.size}</span>
+              </span>
+              <button
+                onClick={clearBoardSelection}
+                className="rounded p-1 text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground"
+                aria-label={t("clearSelection")}
+                title={t("clearSelection")}
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+            <div className="flex items-center gap-1">
+              <Popover open={groupPopoverOpen} onOpenChange={setGroupPopoverOpen}>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-7 flex-1 gap-1 px-2 text-xs"
+                    aria-label={t("mergeToGroup")}
+                    title={t("mergeToGroup")}
+                  >
+                    <FolderPlus className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">{t("mergeToGroup")}</span>
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent side="top" align="start" className="w-56 p-2">
+                  <div className="flex flex-col gap-2">
+                    <span className="text-xs font-semibold text-foreground">
+                      {t("mergeToGroup")}
+                    </span>
+                    <div className="flex gap-1">
+                      <Input
+                        value={bulkGroupName}
+                        onChange={(e) => setBulkGroupName(e.target.value)}
+                        placeholder={t("boardGroup")}
+                        className="h-7 text-xs"
+                        onKeyDown={(e) => {
+                          if (e.nativeEvent.isComposing || e.keyCode === 229) return
+                          if (e.key === "Enter") {
+                            handleBulkGroup(bulkGroupName)
+                          }
+                        }}
+                      />
+                      <Button
+                        size="sm"
+                        className="h-7 px-2 text-xs"
+                        onClick={() => handleBulkGroup(bulkGroupName)}
+                      >
+                        OK
+                      </Button>
+                    </div>
+                    {groupNames.length > 0 && (
+                      <div className="flex max-h-32 flex-col gap-1 overflow-y-auto border-t border-border/50 pt-1">
+                        <span className="text-[10px] font-semibold uppercase text-muted-foreground">
+                          {t("boardGroup")}
+                        </span>
+                        {groupNames.map((gn) => (
+                          <button
+                            key={gn}
+                            onClick={() => handleBulkGroup(gn)}
+                            className="flex w-full items-center rounded px-1.5 py-1 text-left text-xs transition-colors hover:bg-accent"
+                          >
+                            <span className="truncate">{gn}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    <button
+                      onClick={() => handleBulkGroup(null)}
+                      className="flex items-center gap-1.5 rounded px-1.5 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent"
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                      {t("noGroup")}
+                    </button>
+                  </div>
+                </PopoverContent>
+              </Popover>
+
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-7 px-2 text-xs"
+                onClick={handleBulkArchive}
+                title={tab === "active" ? t("archiveBoard") : t("restore")}
+                aria-label={tab === "active" ? t("archiveBoard") : t("restore")}
+              >
+                {tab === "active" ? (
+                  <Archive className="h-3.5 w-3.5" />
+                ) : (
+                  <RotateCcw className="h-3.5 w-3.5" />
+                )}
+              </Button>
+
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-7 px-2 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
+                onClick={handleBulkDelete}
+                title={t("deleteSelected")}
+                aria-label={t("deleteSelected")}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <div className="flex flex-col gap-1 border-t border-sidebar-border p-3">
         {user ? (
@@ -542,7 +790,14 @@ function BoardSectionView({
   const { setNodeRef, isOver } = useDroppable({ id: sectionId(section.name) })
 
   return (
-    <div ref={setNodeRef} className={cn(isOver && "rounded-lg bg-sidebar-accent/40")}>
+    <div
+      ref={setNodeRef}
+      className={cn(
+        "transition-colors",
+        section.name === null && "min-h-[8px]",
+        isOver && "rounded-lg bg-sidebar-accent/50 ring-1 ring-primary/50",
+      )}
+    >
       {section.name !== null && (
         <button
           onClick={onToggleCollapse}
@@ -578,6 +833,9 @@ interface BoardRowActions {
   onDelete: () => void
   onMenuOpenChange: (open: boolean) => void
   groupNames: string[]
+  selected?: boolean
+  selectionActive?: boolean
+  onToggleSelect?: (id: string) => void
 }
 
 interface SortableBoardRowProps extends BoardRowActions {
@@ -598,6 +856,9 @@ function SortableBoardRow({
   onDelete,
   onMenuOpenChange,
   groupNames,
+  selected = false,
+  selectionActive = false,
+  onToggleSelect,
 }: SortableBoardRowProps) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
     useSortable({ id: board.id })
@@ -622,6 +883,13 @@ function SortableBoardRow({
       style={style}
       className={cn("group relative", isDragging && "z-10 opacity-80")}
       onContextMenu={(e) => {
+        // Shift + ПКМ — выделение доски, как и Shift + ЛКМ
+        if (e.shiftKey && onToggleSelect) {
+          e.preventDefault()
+          suppressClickUntil.current = Date.now() + 500
+          onToggleSelect(board.id)
+          return
+        }
         // ПКМ по строке открывает меню доски вместо нативного меню браузера.
         e.preventDefault()
         suppressClickUntil.current = Date.now() + 500
@@ -640,22 +908,40 @@ function SortableBoardRow({
           if (Date.now() < suppressClickUntil.current) {
             e.preventDefault()
             e.stopPropagation()
+            return
+          }
+          if ((e.shiftKey || selectionActive) && onToggleSelect) {
+            e.preventDefault()
+            e.stopPropagation()
+            onToggleSelect(board.id)
+            return
           }
         }}
         className={cn(
           "relative flex cursor-grab select-none items-center gap-2.5 rounded-lg py-2 pl-3 pr-3 text-sm transition-colors active:cursor-grabbing",
-          active
-            ? "bg-sidebar-accent font-medium text-sidebar-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-[3px] before:rounded-full before:bg-primary"
-            : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-foreground",
+          selected
+            ? "bg-primary/20 text-sidebar-foreground ring-1 ring-primary/60 font-medium"
+            : active
+              ? "bg-sidebar-accent font-medium text-sidebar-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-[3px] before:rounded-full before:bg-primary"
+              : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-foreground",
         )}
       >
-        <span
-          className="h-2.5 w-2.5 shrink-0 rounded-full"
-          style={{
-            backgroundColor: board.color,
-            boxShadow: `0 0 8px ${board.color}66`,
-          }}
-        />
+        {selected ? (
+          <span
+            className="flex h-2.5 w-2.5 shrink-0 items-center justify-center rounded-full text-white"
+            style={{ backgroundColor: board.color }}
+          >
+            <Check className="h-2 w-2 stroke-[3]" />
+          </span>
+        ) : (
+          <span
+            className="h-2.5 w-2.5 shrink-0 rounded-full"
+            style={{
+              backgroundColor: board.color,
+              boxShadow: `0 0 8px ${board.color}66`,
+            }}
+          />
+        )}
         <span className="flex-1 truncate">{board.name}</span>
         <span className="font-mono text-[11px] text-muted-foreground">{count}</span>
       </NavLink>
@@ -694,6 +980,9 @@ function ArchivedBoardRow({
   onDelete,
   onMenuOpenChange,
   groupNames,
+  selected = false,
+  selectionActive = false,
+  onToggleSelect,
 }: ArchivedBoardRowProps) {
   // Окно подавления клика после ПКМ — фантомный click не должен навигировать.
   const suppressClickUntil = useRef(0)
@@ -707,6 +996,12 @@ function ArchivedBoardRow({
     <li
       className="group relative"
       onContextMenu={(e) => {
+        if (e.shiftKey && onToggleSelect) {
+          e.preventDefault()
+          suppressClickUntil.current = Date.now() + 500
+          onToggleSelect(board.id)
+          return
+        }
         // ПКМ по строке открывает меню доски вместо нативного меню браузера.
         e.preventDefault()
         suppressClickUntil.current = Date.now() + 500
@@ -719,19 +1014,37 @@ function ArchivedBoardRow({
           if (Date.now() < suppressClickUntil.current) {
             e.preventDefault()
             e.stopPropagation()
+            return
+          }
+          if ((e.shiftKey || selectionActive) && onToggleSelect) {
+            e.preventDefault()
+            e.stopPropagation()
+            onToggleSelect(board.id)
+            return
           }
         }}
         className={cn(
           "relative flex items-center gap-2.5 rounded-lg py-2 pl-3 pr-3 text-sm transition-colors",
-          active
-            ? "bg-sidebar-accent font-medium text-sidebar-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-[3px] before:rounded-full before:bg-primary"
-            : "text-muted-foreground/70 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground",
+          selected
+            ? "bg-primary/20 text-sidebar-foreground ring-1 ring-primary/60 font-medium"
+            : active
+              ? "bg-sidebar-accent font-medium text-sidebar-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-[3px] before:rounded-full before:bg-primary"
+              : "text-muted-foreground/70 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground",
         )}
       >
-        <span
-          className="h-2.5 w-2.5 shrink-0 rounded-full opacity-50"
-          style={{ backgroundColor: board.color }}
-        />
+        {selected ? (
+          <span
+            className="flex h-2.5 w-2.5 shrink-0 items-center justify-center rounded-full text-white"
+            style={{ backgroundColor: board.color }}
+          >
+            <Check className="h-2 w-2 stroke-[3]" />
+          </span>
+        ) : (
+          <span
+            className="h-2.5 w-2.5 shrink-0 rounded-full opacity-50"
+            style={{ backgroundColor: board.color }}
+          />
+        )}
         <span className="flex-1 truncate">{board.name}</span>
         <span className="font-mono text-[11px] text-muted-foreground">{count}</span>
       </NavLink>
@@ -816,6 +1129,10 @@ function BoardMenu({
                 close()
               }
             }}
+            onBlur={() => {
+              const trimmed = name.trim() || board.name
+              if (trimmed !== board.name) onRename(trimmed)
+            }}
             className="h-8"
           />
           <div className="flex items-center gap-1.5 px-0.5">
@@ -832,7 +1149,7 @@ function BoardMenu({
               />
             ))}
           </div>
-          {/* Кластеризация: имя группы; пустое значение + Enter убирает доску из группы. */}
+          {/* Кластеризация: имя группы; пустое значение убирает доску из группы. */}
           <Input
             value={group}
             list={`board-groups-${board.id}`}
@@ -843,6 +1160,10 @@ function BoardMenu({
                 onGroup(group.trim() || null)
                 close()
               }
+            }}
+            onBlur={() => {
+              const trimmed = group.trim() || null
+              if (trimmed !== board.groupName) onGroup(trimmed)
             }}
             placeholder={t("boardGroup")}
             className="h-8 text-xs"

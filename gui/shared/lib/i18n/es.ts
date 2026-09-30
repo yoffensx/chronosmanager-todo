@@ -417,6 +417,8 @@ export const dict = {
   cloudSyncHeading: "Nube y sincronización",
   noOtherTasks: "No hay otras tareas en este tablero",
   selectedTasks: "Tareas seleccionadas",
+  selectedBoards: "Tableros seleccionados",
+  mergeToGroup: "Agrupar",
   selectCardsHint: "Shift + clic derecho para seleccionar tarjetas",
   moveTo: "Mover a",
   deleteSelected: "Eliminar seleccionadas",

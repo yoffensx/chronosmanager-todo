@@ -61,10 +61,10 @@ function createWindow() {
       nodeIntegration: false,
       webSecurity: true,
     },
-    width: 1280,
-    height: 800,
-    minWidth: 800,
-    minHeight: 600,
+    width: 400,
+    height: 400,
+    minWidth: 320,
+    minHeight: 320,
     show: true,
   })
 
