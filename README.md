@@ -1,6 +1,8 @@
-# ⏱️ Chronos Kanban (`apps/chronos`) — Desktop App & Task SSOT
+# ⏱️ Chronosmanager — Desktop App & Task SSOT
 
-Десктопное приложение для управления задачами платформы TALOS: kanban-доски с drag-and-drop, календарь (месяц/неделя) и **единственный SSOT задач** (`todo.db`). Собрано на **Tauri 2 + Rust + React + Vite + Tailwind v4**, данные хранятся в локальном **SQLite** (через `tauri-plugin-sql`, версионированные миграции `src-tauri/database/migrations/`).
+Десктопное приложение для управления задачами: kanban-доски с drag-and-drop, календарь (месяц/неделя) и **единственный SSOT задач** (`todo.db`). Собрано на **Tauri 2 + Rust + React + Vite + Tailwind v4**, данные хранятся в локальном **SQLite** (через `tauri-plugin-sql`, версионированные миграции `src-tauri/database/migrations/`).
+
+Самостоятельный репозиторий (история перенесена из монорепозитория talos, `apps/chronos`); внешний Chronos MCP (`talos`: `mcp/chronos` + `apps/talos-orchestrator`) читает ту же базу через `CHRONOS_DB_PATH` / дефолтный путь (см. «Хранилище и путь БД»).
 
 
 ## Возможности
@@ -38,6 +40,11 @@ pnpm build:win        # = pnpm tauri build
 ```
 
 В нативной сборке приложение автоматически использует SQLite-файл `todo.db` в пользовательской директории приложения. Схема создаётся версионированными миграциями (`src-tauri/database/migrations/`, правила ведения — `src-tauri/database/README.md`).
+
+## Хранилище и путь БД
+
+- **Дефолт (Windows)**: `%APPDATA%\com.kanbantodo.app\todo.db` — `app_config_dir` Tauri-идентификатора `com.kanbantodo.app` из `src-tauri/tauri.conf.json`.
+- **Переопределение**: переменная окружения `CHRONOS_DB_PATH` — её же читает внешний Chronos MCP, поэтому путь БД общий для приложения и MCP-агентов. Смена `identifier` без миграции БД и явного `CHRONOS_DB_PATH` разрывает эту связку (см. `AGENTS.md`, раздел 6).
 
 ## Архитектура хранилища
 

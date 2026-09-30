@@ -1,13 +1,11 @@
 {
   "name": "chronosmanager",
   "version": "0.1.0",
-  "private": true,
+  "private": false,
   "description": "Desktop Kanban board application",
   "author": "Chronosmanager Team <team@chronosmanager.com>",
   "homepage": "https://github.com/chronosmanager-todo",
-  "desktopName": "chronosmanager.desktop",
   "type": "module",
-  "main": "dist-electron/main.js",
   "scripts": {
     "dev": "tauri dev",
     "dev:vite": "vite --port 3000 --host",
@@ -62,41 +60,9 @@
     "better-sqlite3": "^12.11.1",
     "jsdom": "^30.1.1",
     "tailwindcss": "^4.0.0",
+    "tsx": "^4.19.2",
     "typescript": "^5.7.3",
     "vite": "^6.0.7",
     "vitest": "^5.0.2"
-  },
-  "build": {
-    "appId": "com.chronosmanager.todo",
-    "productName": "Chronosmanager",
-    "directories": {
-      "output": "release"
-    },
-    "files": [
-      "dist/**/*",
-      "dist-electron/**/*"
-    ],
-    "win": {
-      "icon": "assets/icons/icon.ico",
-      "target": [
-        "nsis",
-        "portable"
-      ]
-    },
-    "nsis": {
-      "oneClick": false,
-      "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true
-    },
-    "linux": {
-      "syncDesktopName": true,
-      "icon": "assets/icons/icon.png",
-      "target": [
-        "AppImage",
-        "deb"
-      ],
-      "category": "Office"
-    }
   }
 }

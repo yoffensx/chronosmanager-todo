@@ -1,12 +1,12 @@
 [package]
-name = "kanban-todo"
+name = "chronosmanager"
 version = "0.1.0"
-description = "Kanban Todo — доски и календарь"
+description = "Chronosmanager — доски и календарь"
 authors = ["you"]
 edition = "2021"
 
 [lib]
-name = "kanban_todo_lib"
+name = "chronosmanager_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

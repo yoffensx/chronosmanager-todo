@@ -1,0 +1,7 @@
+# Настройки pnpm (>=11): workspace-файл — дом настроек (pnpm.onlyBuiltDependencies
+# из package.json больше не читается). Нативная сборка разрешена только этим
+# зависимостям (supply-chain гигиена): better-sqlite3 нужен node --test
+# контракт-тестам схемы, esbuild — vite.
+allowBuilds:
+  better-sqlite3: true
+  esbuild: true

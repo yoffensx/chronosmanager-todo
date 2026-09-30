@@ -4,9 +4,9 @@
   "version": "0.1.0",
   "identifier": "com.kanbantodo.app",
   "build": {
-    "beforeDevCommand": "npm run dev:vite",
+    "beforeDevCommand": "pnpm dev:vite",
     "devUrl": "http://localhost:3000",
-    "beforeBuildCommand": "npm run build",
+    "beforeBuildCommand": "pnpm build",
     "frontendDist": "../dist"
   },
   "app": {

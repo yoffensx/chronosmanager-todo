@@ -23,6 +23,12 @@ src-tauri/versoview/versoview-*
 backend/target/
 backend/versoview/versoview-*
 
+# Живая SQLite-база (SSOT задач Chronos MCP) — runtime-данные, в git не хранить
+src-tauri/database/todo.db
+src-tauri/database/*.db-journal
+src-tauri/database/*.db-wal
+src-tauri/database/*.db-shm
+
 # Electron/Vite build artifacts
 dist/
 dist-electron/
