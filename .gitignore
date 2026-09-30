@@ -38,6 +38,9 @@ release/
 supabase/.temp/
 .supabase/
 
+# Локальные бэкапы БД (scripts/backup.py) — runtime-данные, в git не хранить
+backups/
+
 # Debug and screenshot scratch files
 screenshot*.ps1
 screen-*.png

@@ -12,6 +12,7 @@
 ## IPC (Electron-раннер, вне сборки)
 
 - Raw-SQL каналы (`db-select`/`db-execute`) — рабочий транспорт `electron-sql.ts`; каждый вызов проверяет origin фрейма (`assertRenderer`).
+- Каждый statement дополнительно проходит `assertAllowedSql` (`electron/sql-guard.ts`): разрешены только `SELECT` / `INSERT` / `UPDATE` / `DELETE` / `ALTER TABLE` одним стейтментом без комментариев; `ATTACH`, `PRAGMA`, `CREATE`, `DROP` и т.д. режутся. Транзакционные `BEGIN`/`COMMIT`/`ROLLBACK` идут отдельной веткой до гарда. Покрыто `tests/sql-guard.test.ts`.
 - Типизированный канал `chronos-op` покрывает подмножество операций.
 - `CHRONOS_DENY_RAW_SQL=1` (env main-процесса) закрывает raw-SQL досрочно — локальный GUI перестанет читать/писать (для аудита).
 

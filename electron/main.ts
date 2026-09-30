@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url"
 import path from "node:path"
 import fs from "node:fs"
 import Database from "better-sqlite3"
+import { assertAllowedSql } from "./sql-guard"
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
@@ -347,7 +348,7 @@ ipcMain.handle("db-select", (event, { query, params }: { query: string; params: 
     assertRenderer(event);
     if (DENY_RAW_SQL) throw new Error("raw-SQL IPC закрыт флагом CHRONOS_DENY_RAW_SQL=1");
     if (!db) throw new Error("Database not loaded")
-    const transformedQuery = query.replace(/\$\d+/g, "?")
+    const transformedQuery = assertAllowedSql(query.replace(/\$\d+/g, "?"))
     const stmt = prepareCached(transformedQuery)
     return stmt.all(params || [])
   } catch (err: any) {
@@ -366,7 +367,7 @@ ipcMain.handle("db-select-all", (event, { queries }: { queries: string[] }) => {
     if (!Array.isArray(queries) || queries.length === 0 || queries.length > 32) {
       throw new Error("bad queries batch")
     }
-    return queries.map((q: string) => prepareCached(String(q).replace(/\$\d+/g, "?")).all())
+    return queries.map((q: string) => prepareCached(assertAllowedSql(String(q).replace(/\$\d+/g, "?"))).all())
   } catch (err: any) {
     console.error("DB Select All Error:", err)
     throw err
@@ -385,7 +386,7 @@ ipcMain.handle("db-execute", (event, { query, params }: { query: string; params:
       return
     }
 
-    const transformedQuery = query.replace(/\$\d+/g, "?")
+    const transformedQuery = assertAllowedSql(query.replace(/\$\d+/g, "?"))
     const stmt = prepareCached(transformedQuery)
     stmt.run(params || [])
   } catch (err: any) {
