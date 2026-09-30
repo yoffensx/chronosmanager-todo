@@ -19,6 +19,8 @@ Chronosmanager поддерживает несколько бэкендов хр
 Выбор адаптера происходит автоматически в `gui/shared/storage/index.ts` по цепочке приоритетов:
 `Tauri Runtime → Supabase Session → Cloudflare D1 Flag → Web LocalStorage`.
 
+Серверная часть облачных адаптеров — каталог `supabase/` этого репозитория: Edge Functions `agent-api` (REST API для внешних AI-агентов над kanban-моделью), `ai-breakdown` (разбор задачи на подзадачи), `cloudflare-d1-proxy`, миграции схемы и `config.toml`. Деплой — Supabase CLI; каталог вне скоупа сборки приложения (Vite/tsc).
+
 См. [ADR-0004: Слой абстракции хранилища и адаптеры](adr/0004-storage-adapters.md).
 
 ---

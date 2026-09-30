@@ -223,6 +223,7 @@ pnpm build:win
 3. **Облачные адаптеры (Sync Layer):**  
    - `supabase-sync.ts`: удаленная репликация в PostgreSQL Supabase с Realtime WebSocket-подпиской.
    - `cloudflare-d1-sync.ts`: работа с распределенной БД Cloudflare D1 на Edge Workers.
+   - Серверная часть облака живёт в этом репозитории: каталог `supabase/` — Edge Functions `agent-api` / `ai-breakdown` / `cloudflare-d1-proxy`, миграции схемы и `config.toml` (деплой — Supabase CLI).
 4. **Контур искусственного интеллекта (MCP Bridge):**  
    Внешние AI-ассистенты (через Python Chronos MCP в экосистеме `talos`) подключаются напрямую к тому же файлу `todo.db`, исключая рассинхронизацию между действиями пользователя и автоматикой.
 
