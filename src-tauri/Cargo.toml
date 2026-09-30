@@ -1,9 +1,12 @@
 [package]
 name = "chronosmanager"
 version = "0.1.0"
-description = "Chronosmanager — доски и календарь"
-authors = ["you"]
+description = "Chronosmanager — offline-first desktop Kanban + Calendar (Tauri 2 + SQLite SSOT)"
+authors = ["yoffensx"]
 edition = "2021"
+license = "MIT"
+homepage = "https://github.com/yoffensx/chronosmanager-todo"
+repository = "https://github.com/yoffensx/chronosmanager-todo"
 
 [lib]
 name = "chronosmanager_lib"

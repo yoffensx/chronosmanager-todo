@@ -2,9 +2,32 @@
   "name": "chronosmanager",
   "version": "0.1.0",
   "private": false,
-  "description": "Desktop Kanban board application",
-  "author": "Chronosmanager Team <team@chronosmanager.com>",
-  "homepage": "https://github.com/chronosmanager-todo",
+  "description": "Offline-first desktop Kanban + Calendar — single source of truth for tasks (Tauri 2, React, SQLite)",
+  "author": "yoffensx",
+  "license": "MIT",
+  "homepage": "https://github.com/yoffensx/chronosmanager-todo",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yoffensx/chronosmanager-todo.git"
+  },
+  "bugs": {
+    "url": "https://github.com/yoffensx/chronosmanager-todo/issues"
+  },
+  "keywords": [
+    "tauri",
+    "rust",
+    "react",
+    "typescript",
+    "sqlite",
+    "kanban",
+    "task-management",
+    "calendar",
+    "desktop-app",
+    "offline-first",
+    "tailwindcss",
+    "vite",
+    "dnd-kit"
+  ],
   "type": "module",
   "scripts": {
     "dev": "tauri dev",
