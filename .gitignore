@@ -51,3 +51,6 @@ _dbg*
 # Python bytecode (py_compile, __pycache__)
 __pycache__/
 *.pyc
+
+# Python workspace (uv)
+.venv/

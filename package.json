@@ -34,7 +34,7 @@
 		"dev:vite": "vite --port 3000 --host",
 		"build": "tsc --noEmit && vite build",
 		"typecheck": "tsc --noEmit",
-		"test": "node --test tests/*.test.cjs && pnpm exec tsx --test tests/domain.test.ts tests/kind-completion.test.ts tests/lifecycle-columns.test.ts tests/archive-auto.test.ts tests/sql-guard.test.ts && vitest run",
+		"test": "python tools/schema-check.py && node --test tests/*.test.cjs && pnpm exec tsx --test tests/domain.test.ts tests/kind-completion.test.ts tests/lifecycle-columns.test.ts tests/archive-auto.test.ts tests/sql-guard.test.ts && vitest run",
 		"preview": "vite preview",
 		"tauri": "pnpm -C apps/desktop exec tauri",
 		"app:dev": "pnpm -C apps/desktop dev",

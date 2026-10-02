@@ -50,7 +50,8 @@
 - [x] **Единый SSOT схемы:** перенос миграций в `packages/db-schema/` (одна копия для Rust/Node/Python раннеров, [ADR-0008](adr/0008-monorepo-taxonomy-db-schema-ssot.md)).
 - [x] **Доменное ядро:** `packages/core` (`@chronos/core`) — типы, авто-архив, корзина, повторения, move-guards без I/O.
 - [x] **Расселение GUI:** `packages/i18n`, `ui`, `store`, `storage`, `features/*`; `apps/desktop` (src-tauri + electron + entrypoint).
-- [ ] **Python-контур:** перенос `chronos-store` и `chronos-mcp` из talos (subtree, uv-workspace); `tools/db-migrate` вместо одноразовых ремонтных скриптов.
+- [x] **Python-контур (эта сторона):** `apps/chronos-mcp` + `packages/chronos-store` перенесены из talos (uv-workspace); chronos-store читает SSOT миграций, вшитая копия удалена; `tools/db-migrate` + `tools/schema-check` заменили одноразовые скрипты; gate-инструменты деградируют без talos-пакетов.
+- [ ] **Зачистка talos:** удаление копий в `integrity/talos` + перевод потребителей (cli.py, CI editable-installs, mcp-registry/chronos.json) на chronosmanager — отдельный PR в talos (требует пуша chronosmanager для git-инсталла).
 - [ ] **Серверный контур Aegis:** схема `16_chronos.sql` в ops-meta (роль `chronos_app`, аудит), сервис `chronos-api` (MCP + NATS-домен `chronos`), `packages/chronos-sdk`.
 - [ ] **CLI/TUI:** `aegis task ls/add/move/done` с `--aggregate`, `link_commit_task` на карточках chronos, канбан-вкладка в TUI.
 - [ ] **Миграция второго писателя:** `athena-brain/chronos-client.ts` (прямой `node:sqlite` в `todo.db`) → `chronos-sdk`.

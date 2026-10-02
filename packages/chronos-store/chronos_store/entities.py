@@ -1,0 +1,63 @@
+"""chronos_store.entities — чистые доменные сущности (без I/O, без адаптеров).
+
+TaskCard/Subtask/BaseTaskStore — контракты данных хранилища задач.
+SSOT типов; совместимые ре-экспорты (talos.core.entities, talos.storage.base)
+удалены в ходе рефакторинга таксономии (ADR-0009).
+"""
+
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from dataclasses import dataclass, field
+
+
+@dataclass
+class Subtask:
+    id: str
+    title: str
+    done: bool = False
+
+
+@dataclass
+class TaskCard:
+    id: str
+    title: str
+    status: str  # To Do | In Progress | Done (проекция раннера — отдельно)
+    description: str
+    invariants: list[str] = field(default_factory=list)
+    gates: list[str] = field(default_factory=list)
+    subtasks: list[Subtask] = field(default_factory=list)
+    phase: str | None = None
+    priority: str = "medium"
+    raw_path: str | None = None
+    # Сессионные метаданные (например, mutation_lock=true при аудите zaebal).
+    # Персистентность — не в схеме SSOT (она принадлежит миграциям приложения
+    # chronosmanager), а в lease-файле LockManager (.talos/locks.json).
+    meta: dict[str, object] = field(default_factory=dict)
+
+
+class BaseTaskStore(ABC):
+    @abstractmethod
+    def list_tasks(self, status: str | None = None) -> list[TaskCard]:
+        """Получить список задач."""
+        pass
+
+    @abstractmethod
+    def get_task(self, task_id: str) -> TaskCard | None:
+        """Получить конкретную задачу по ID или названию."""
+        pass
+
+    @abstractmethod
+    def get_active_task(self) -> TaskCard | None:
+        """Получить текущую задачу в работе ('In Progress')."""
+        pass
+
+    @abstractmethod
+    def set_task_status(self, task_id: str, status: str) -> bool:
+        """Переместить задачу в новый статус."""
+        pass
+
+    @abstractmethod
+    def update_subtask(self, task_id: str, subtask_title_or_id: str, done: bool) -> bool:
+        """Атомарно отметить подзадачу без прямого редактирования агентом."""
+        pass

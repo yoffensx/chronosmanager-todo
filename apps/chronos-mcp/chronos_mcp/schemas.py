@@ -1,0 +1,251 @@
+"""Определения MCP-инструментов chronos__* (единственный SSOT).
+
+Имена — «голые» (create_task, …): гейтвей неймспейсит ``<сервер>__<инструмент>``
+и отдаёт агентам документированные ``chronos__create_task`` и т.д. (ADR-0006).
+Прямые stdio-клиенты видят голые имена; legacy-алиасы ``chronos_*`` принимаются
+dispatch'ем сервера (обратная совместимость).
+"""
+
+from __future__ import annotations
+
+TOOLS: list[dict] = [
+    {
+        "name": "list_projects",
+        "description": "List all Chronos projects.",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "list_boards",
+        "description": "List Chronos boards (optionally by project).",
+        "inputSchema": {"type": "object", "properties": {"project": {"type": "string"}}},
+    },
+    {
+        "name": "create_task",
+        "description": (
+            "Создать карточку задачи. 1 фича = 1 карточка. "
+            "⚠️ После create_task ОБЯЗАТЕЛЬНО вызови create_subtask для декомпозиции шагов — "
+            "без подзадач агент не знает текущий шаг и footer покажет предупреждение. "
+            "depends_on — список ID родительских задач: задача ждёт в To Do пока родители не Done."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "required": ["title"],
+            "properties": {
+                "project": {"type": "string"},
+                "title": {"type": "string"},
+                "column": {"type": "string"},
+                "description": {"type": "string"},
+                "priority": {"type": "string", "enum": ["low", "medium", "high", "critical"]},
+                "depends_on": {"type": "array", "items": {"type": "string"}},
+            },
+        },
+    },
+    {
+        "name": "update_task",
+        "description": "Update task fields (без прямого completed_at).",
+        "inputSchema": {
+            "type": "object",
+            "required": ["id"],
+            "properties": {
+                "id": {"type": "string"},
+                "title": {"type": "string"},
+                "description": {"type": "string"},
+                "priority": {"type": "string"},
+            },
+        },
+    },
+    {
+        "name": "move_task",
+        "description": "Move task between columns (To Do / Ready / In Progress / Blocked). Прямой move в Done запрещён — только finalize_task.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["id", "column"],
+            "properties": {"id": {"type": "string"}, "column": {"type": "string"}},
+        },
+    },
+    {
+        "name": "create_subtask",
+        "description": (
+            "Добавить подзадачу к задаче. Вызывай сразу после create_task для декомпозиции. "
+            "Каждый шаг реализации = одна подзадача. Footer агента показывает первую незакрытую подзадачу — "
+            "это текущий шаг работы."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "required": ["taskId", "title"],
+            "properties": {"taskId": {"type": "string"}, "title": {"type": "string"}},
+        },
+    },
+    {
+        "name": "update_subtask",
+        "description": (
+            "Отметить подзадачу выполненной (done=true). Вызывай ПОСЛЕ завершения каждого шага — "
+            "это двигает прогресс [N/M ✓] в footer. "
+            "Когда все подзадачи done — вызови run_all_gates, затем finalize_task."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "required": ["taskId"],
+            "properties": {
+                "taskId": {"type": "string"},
+                "subtask": {"type": "string"},
+                "done": {"type": "boolean"},
+                "title": {"type": "string"},
+            },
+        },
+    },
+    {
+        "name": "get_context",
+        "description": (
+            "⚠️ ВЫЗОВИ ПЕРВЫМ ДЕЛОМ перед любой работой. "
+            "Возвращает активную задачу из Chronos SSOT: title, description, чеклист подзадач, "
+            "скоуп файлов и текущий шаг. Без этого вызова работа над задачей не начата — "
+            "ты не знаешь что делать. С session/agent — атомарный lease из очереди Ready → In Progress."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "session": {"type": "string"},
+                "agent": {"type": "string"},
+            },
+        },
+    },
+    {
+        "name": "search_tasks",
+        "description": "Search tasks by keyword.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["query"],
+            "properties": {
+                "query": {"type": "string"},
+                "project": {"type": "string"},
+                "limit": {"type": "number"},
+            },
+        },
+    },
+    {
+        "name": "finalize_task",
+        "description": (
+            "Единственный путь в Done. "
+            "Сначала прогоняет ВСЕ гейты (Zero-Trust): если хоть один упал — задача уходит в Blocked, Done не пишется. "
+            "Только при 100%% зелёных гейтах: проверяет сабтаски, ставит completed_at, пишет аудит. "
+            "skip_gates=true только вместе с force=true (требует reason)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "required": ["id"],
+            "properties": {
+                "id": {"type": "string"},
+                "summary": {"type": "string"},
+                "force": {"type": "boolean"},
+                "reason": {"type": "string"},
+                "cwd": {"type": "string"},
+                "skip_gates": {"type": "boolean"},
+                "session": {
+                    "type": "string",
+                    "description": "ID сессии агента: PASS снимка засчитывается только своей сессии",
+                },
+            },
+        },
+    },
+    {
+        "name": "audit_tasks",
+        "description": "Застрявшие задачи: stale In Progress (старше stale_days дней) + Blocked (ADR-0006).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project": {"type": "string"},
+                "stale_days": {"type": "number"},
+            },
+        },
+    },
+    {
+        "name": "run_gate",
+        "description": (
+            "Запускает один TALOS-гейт по имени (из talos.yaml). "
+            "При провале автоматически переводит активную задачу в Blocked с причиной. "
+            "При успехе и задача была в Blocked — снимает блок, возвращает в In Progress. "
+            "Встроенные имена: test_tamper_guard, unit_tests, ast_security_guard, "
+            "quality_guard, god_file_guard."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "required": ["gate"],
+            "properties": {
+                "gate": {"type": "string", "description": "Имя гейта из talos.yaml"},
+                "task_id": {"type": "string", "description": "ID задачи (по умолчанию: активная)"},
+                "cwd": {"type": "string", "description": "Рабочая директория для talos.yaml"},
+                "session": {
+                    "type": "string",
+                    "description": "ID сессии агента (записывается в Verifier для lease-проверки снимка)",
+                },
+            },
+        },
+    },
+    {
+        "name": "run_all_gates",
+        "description": (
+            "Прогоняет ВСЕ гейты из talos.yaml последовательно. "
+            "При первом fail_fast провале — задача уходит в Blocked, дальнейшие гейты пропускаются. "
+            "При 100%% успехе — если задача в Blocked, снимает блок -> In Progress. "
+            "Единственный правильный способ проверить готовность к finalize_task."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "task_id": {"type": "string", "description": "ID задачи (по умолчанию: активная)"},
+                "cwd": {"type": "string", "description": "Рабочая директория для talos.yaml"},
+                "session": {
+                    "type": "string",
+                    "description": "ID сессии агента (записывается в Verifier для lease-проверки снимка)",
+                },
+            },
+        },
+    },
+    {
+        "name": "suggest_improvements",
+        "description": (
+            "Сгенерировать детерминированные предложения по улучшению кодовой базы (Code Advisor). "
+            "Анализирует приближение к god-файлам (SLOC > 200/350), разрывы тестового покрытия, "
+            "нарушения гексагональных границ ядра, незакрытые TODO и дефицит статической типизации. "
+            "Возвращает ранжированный отчёт P0/P1/P2 с конкретными файлами и инструкциями по исправлению."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {
+                    "type": "string",
+                    "description": "Путь к директории или модулю для анализа (по умолчанию: корень проекта).",
+                },
+                "category": {
+                    "type": "string",
+                    "description": "Фильтр категории (архитектура, тесты, качество, типизация).",
+                },
+            },
+        },
+    },
+    {
+        "name": "enhance_prompt",
+        "description": (
+            "Преобразовать сырой пользовательский промпт в строгое инженерное ТЗ (Prompt Enhancer). "
+            "Автоматически выявляет тип задачи (feature, bugfix, refactoring, security, optimization), "
+            "инъецирует обязательные инварианты TALOS (дифф <= 250 строк, SLOC <= 350, чистое ядро без I/O, без Any), "
+            "формирует TDD-план верификации и пошаговый DAG реализации."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "required": ["prompt"],
+            "properties": {
+                "prompt": {
+                    "type": "string",
+                    "description": "Исходный сырой промпт или описание задачи.",
+                },
+                "intent": {
+                    "type": "string",
+                    "enum": ["feature", "bugfix", "refactoring", "security", "optimization"],
+                    "description": "Явное переопределение намерения (необязательно).",
+                },
+            },
+        },
+    },
+]

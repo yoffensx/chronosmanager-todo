@@ -41,10 +41,11 @@ chronosmanager/
 ├── docs/                       # Инженерная документация: ARCHITECTURE, STORAGE, SECURITY, ...
 │   └── adr/                    # Реестр решений ADR 0000–0008 (SSOT архитектуры)
 ├── apps/                       # Продукты с собственной точкой входа (ADR-0008)
-│   └── desktop/                # @chronos/desktop — десктопное приложение (Tauri 2)
-│       ├── src-tauri/          # Rust-бэкенд: конфиг, Rust-код (миграции вшиваются из packages/db-schema)
-│       ├── electron/           # Контрактный раннер миграций (второй раннер, вне прод-сборки)
-│       └── src/                # Entrypoint React (App, роутинг, глобальные стили)
+│   ├── desktop/                # @chronos/desktop — десктопное приложение (Tauri 2)
+│   │   ├── src-tauri/          # Rust-бэкенд: конфиг, Rust-код (миграции вшиваются из packages/db-schema)
+│   │   ├── electron/           # Контрактный раннер миграций (второй раннер, вне прод-сборки)
+│   │   └── src/                # Entrypoint React (App, роутинг, глобальные стили)
+│   └── chronos-mcp/            # Python Chronos MCP (15 инструментов chronos__*, ex talos/apps/chronos-mcp)
 ├── packages/                   # Переиспользуемые библиотеки (ADR-0008)
 │   ├── db-schema/              # SSOT миграций SQLite и правил схемы
 │   ├── core/                   # @chronos/core — доменная логика без I/O
@@ -52,7 +53,10 @@ chronosmanager/
 │   ├── ui/                     # @chronos/ui — primitives/components/hooks
 │   ├── store/                  # @chronos/store — zustand-стор и срезы
 │   ├── storage/                # @chronos/storage — адаптеры хранилища
-│   └── features/               # @chronos/features — kanban, calendar, auth, pomodoro, settings, stats
+│   ├── features/               # @chronos/features — kanban, calendar, auth, pomodoro, settings, stats
+│   └── chronos-store/          # Python ChronosTaskStore (zero-dep; резолвит SSOT миграций, ex talos)
+├── tools/                      # CLI-утилиты: db-migrate (миграции + sqlx-чексуммы), schema-check (паритет раннеров)
+├── pyproject.toml              # uv-workspace: apps/chronos-mcp + packages/chronos-store
 ├── gui/                        # (остаток) непакетные lib-утилиты gui/shared/lib, electron.d.ts
 ├── assets/                     # Ассеты приложения: иконки бандлов, скриншоты для README
 ├── tests/                      # Контрактные, доменные и компонентные тесты
