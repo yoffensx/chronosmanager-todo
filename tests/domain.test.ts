@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseJSON, parseWeekdays } from "../gui/shared/storage/sql-common";
-import type { StorageSnapshot } from "../gui/shared/storage/types";
+import { parseJSON, parseWeekdays } from "../packages/storage/src/sql-common";
+import type { StorageSnapshot } from "../packages/storage/src/types";
 import {
 	applyDropOrder,
 	findMoveBlock,

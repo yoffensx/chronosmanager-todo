@@ -1,0 +1,7 @@
+{
+	"name": "@chronos/storage",
+	"version": "0.0.0",
+	"private": true,
+	"description": "Адаптеры хранилища Chronos: фабрика (Tauri SQLite → Supabase → Cloudflare D1 → WebFallback), BaseSqlStorage, сид. Потребление через алиас @/shared/storage (маппинг — tsconfig/vite/vitest).",
+	"license": "MIT"
+}

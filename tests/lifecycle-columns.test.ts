@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { lifecycleRepairPlan } from "../gui/shared/storage/sql-common";
+import { lifecycleRepairPlan } from "../packages/storage/src/sql-common";
 
 // Ремонт одной доски до полного жизненного цикла (ADR-0006): чистая функция
 // lifecycleRepairPlan — план INSERT'ов недостающих kind-колонок + итоговый

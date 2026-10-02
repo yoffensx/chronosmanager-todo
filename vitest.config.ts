@@ -39,6 +39,17 @@ export default defineConfig({
 				find: "@/shared/lib/store",
 				replacement: path.resolve(__dirname, "./packages/store/src/index.tsx"),
 			},
+			{
+				find: "@/shared/storage/web-fallback",
+				replacement: path.resolve(
+					__dirname,
+					"./packages/storage/src/web-fallback.ts",
+				),
+			},
+			{
+				find: "@/shared/storage",
+				replacement: path.resolve(__dirname, "./packages/storage/src/index.ts"),
+			},
 			{ find: "@", replacement: path.resolve(__dirname, "./gui") },
 		],
 	},
