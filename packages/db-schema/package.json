@@ -2,6 +2,6 @@
 	"name": "@chronos/db-schema",
 	"version": "0.0.0",
 	"private": true,
-	"description": "SSOT схемы Chronos: миграции SQLite (канон) + правила ведения. Потребители: src-tauri/src/db.rs (include_str!), electron/main.ts, tests/schema-contract.test.cjs, chronos-store (Python).",
+	"description": "SSOT схемы Chronos: миграции SQLite (канон) + правила ведения. Потребители: apps/desktop/src-tauri/src/db.rs (include_str!), electron/main.ts, tests/schema-contract.test.cjs, chronos-store (Python).",
 	"license": "MIT"
 }

@@ -1,5 +1,5 @@
 // Tauri-адаптер SQLite: tauri-plugin-sql (sqlx); миграции применяет Rust-сторона
-// (src-tauri/src/db.rs). Вся логика схемы — в sql-common.ts (BaseSqlStorage);
+// (apps/desktop/src-tauri/src/db.rs). Вся логика схемы — в sql-common.ts (BaseSqlStorage);
 // различается только транспорт.
 
 import { invoke } from "@tauri-apps/api/core";

@@ -1,42 +1,42 @@
 {
-  "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Chronosmanager",
-  "version": "0.1.0",
-  "identifier": "com.kanbantodo.app",
-  "build": {
-    "beforeDevCommand": "pnpm dev:vite",
-    "devUrl": "http://localhost:3000",
-    "beforeBuildCommand": "pnpm build",
-    "frontendDist": "../../dist"
-  },
-  "app": {
-    "windows": [
-      {
-        "label": "main",
-        "title": "Chronosmanager",
-        "width": 400,
-        "height": 400,
-        "minWidth": 320,
-        "minHeight": 320,
-        "resizable": true,
-        "fullscreen": false,
-        "decorations": false,
-        "visible": true
-      }
-    ],
-    "security": {
-      "csp": "default-src 'self'; script-src 'self' https://accounts.google.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'"
-    }
-  },
-  "bundle": {
-    "active": true,
-    "targets": "all",
-    "icon": [
-      "icons/32x32.png",
-      "icons/128x128.png",
-      "icons/128x128@2x.png",
-      "icons/icon.icns",
-      "icons/icon.ico"
-    ]
-  }
+	"$schema": "https://schema.tauri.app/config/2",
+	"productName": "Chronosmanager",
+	"version": "0.1.0",
+	"identifier": "com.kanbantodo.app",
+	"build": {
+		"beforeDevCommand": "pnpm dev:vite",
+		"devUrl": "http://localhost:3000",
+		"beforeBuildCommand": "pnpm build",
+		"frontendDist": "../../dist"
+	},
+	"app": {
+		"windows": [
+			{
+				"label": "main",
+				"title": "Chronosmanager",
+				"width": 400,
+				"height": 400,
+				"minWidth": 320,
+				"minHeight": 320,
+				"resizable": true,
+				"fullscreen": false,
+				"decorations": false,
+				"visible": true
+			}
+		],
+		"security": {
+			"csp": "default-src 'self'; script-src 'self' https://accounts.google.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'"
+		}
+	},
+	"bundle": {
+		"active": true,
+		"targets": "all",
+		"icon": [
+			"icons/32x32.png",
+			"icons/128x128.png",
+			"icons/128x128@2x.png",
+			"icons/icon.icns",
+			"icons/icon.ico"
+		]
+	}
 }
