@@ -1,0 +1,24 @@
+# Supabase project configuration.
+#
+# The agent-api Edge Function authenticates callers with our own personal
+# tokens (Authorization: Bearer tm_...), NOT Supabase JWTs. We must therefore
+# disable the platform's built-in JWT verification for it, otherwise requests
+# are rejected before reaching the function code.
+[functions.agent-api]
+verify_jwt = false
+
+[functions.cloudflare-d1-proxy]
+verify_jwt = true
+
+
+# ── Entrypoints (ADR-0012): функции живут в services/edge-*, конфиг — в ops/db/supabase/
+[functions.edge-agent-api]
+entrypoint = "../../services/edge-agent-api/index.ts"
+verify_jwt = false
+
+[functions.edge-ai-breakdown]
+entrypoint = "../../services/edge-ai-breakdown/index.ts"
+
+[functions.edge-cloudflare-d1-proxy]
+entrypoint = "../../services/edge-cloudflare-d1-proxy/index.ts"
+verify_jwt = true

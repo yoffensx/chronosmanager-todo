@@ -81,7 +81,7 @@ chronosmanager/
    - Каждая новая миграция регистрируется в двух раннерах (`apps/desktop/src-tauri/src/db.rs` и `apps/desktop/electron/main.ts`), что контролируется тестом `tests/schema-contract.test.cjs`.
 3. **Хранилище в GUI (`packages/storage/`):**
    - Выбор адаптера через фабрику: `tauri-sql.ts` → `supabase-sync.ts` / `cloudflare-d1-sync.ts` → `web-fallback.ts`.
-   - Серверная часть облачной синхронизации — `supabase/` (Deno Edge Functions, миграции, `config.toml`): вне скоупа сборки приложения (Vite/tsc), линт Biome для каталога отключён (`supabase/biome.json`).
+   - Серверная часть облачной синхронизации — Edge Functions `services/edge-*` (Deno, вне Vite/tsc-сборки; Biome исключает `services/edge-*`), их конфиг и миграции — `ops/db/supabase/` (ADR-0012).
 
 ---
 

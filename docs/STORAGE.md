@@ -19,7 +19,7 @@ Chronosmanager поддерживает несколько бэкендов хр
 Выбор адаптера происходит автоматически в `gui/shared/storage/index.ts` по цепочке приоритетов:
 `Tauri Runtime → Supabase Session → Cloudflare D1 Flag → Web LocalStorage`.
 
-Серверная часть облачных адаптеров — каталог `supabase/` этого репозитория: Edge Functions `agent-api` (REST API для внешних AI-агентов над kanban-моделью), `ai-breakdown` (разбор задачи на подзадачи), `cloudflare-d1-proxy`, миграции схемы и `config.toml`. Деплой — Supabase CLI; каталог вне скоупа сборки приложения (Vite/tsc). Миграция `20261001000000_postgres_parity.sql` доводит облачную схему до паритета с SQLite-каноном (`kind`/`wip_limit` колонок, `dependency_ids`, `calendars`/`calendar_events`, триггер `sync_subtask_completed` для двустороннего паритета `done` ↔ `completed`). Архитектура PostgreSQL SSOT для контура Aegis Platform описана в [docs/POSTGRESQL.md](POSTGRESQL.md).
+Серверная часть облачных адаптеров — Edge Functions в `services/edge-*` (`edge-agent-api` — REST API для внешних AI-агентов над kanban-моделью, `edge-ai-breakdown` — разбор задачи на подзадачи, `edge-cloudflare-d1-proxy`); их Supabase-конфиг и миграции схемы — `ops/db/supabase/` (ADR-0012). Деплой — Supabase CLI; Deno-код вне скоупа сборки приложения и Biome (исключение `services/edge-*` в `biome.json`). Миграция `20261001000000_postgres_parity.sql` доводит облачную схему до паритета с SQLite-каноном (`kind`/`wip_limit` колонок, `dependency_ids`, `calendars`/`calendar_events`, триггер `sync_subtask_completed` для двустороннего паритета `done` ↔ `completed`). Архитектура PostgreSQL SSOT для контура Aegis Platform описана в [docs/POSTGRESQL.md](POSTGRESQL.md).
 
 См. [ADR-0004: Слой абстракции хранилища и адаптеры](adr/0004-storage-adapters.md).
 

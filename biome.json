@@ -1,5 +1,8 @@
 {
 	"$schema": "https://biomejs.dev/schemas/2.5.15/schema.json",
+	"files": {
+		"includes": ["**", "!**/services/edge-*/**"]
+	},
 	"linter": {
 		"rules": {
 			"a11y": "warn",
