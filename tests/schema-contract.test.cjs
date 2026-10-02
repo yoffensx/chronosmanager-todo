@@ -40,7 +40,7 @@ test("migrations: naming convention и сквозная нумерация с 1"
 test("contract: db.rs подключает каждый файл, версии = файлам", () => {
 	const wiredPaths = [
 		...dbRs.matchAll(
-			/include_str!\("\.\.\/\.\.\/\.\.\/packages\/db-schema\/migrations\/([^"]+)"\)/g,
+			/include_str!\("\.\.\/\.\.\/\.\.\/\.\.\/packages\/db-schema\/migrations\/([^"]+)"\)/g,
 		),
 	].map((m) => m[1]);
 	assert.deepStrictEqual(
