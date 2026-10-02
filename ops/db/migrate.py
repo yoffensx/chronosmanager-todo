@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """db-migrate — применение миграций chronos к SQLite-БД (замена одноразовых скриптов).
 
-SSOT миграций: packages/db-schema/migrations (ADR-0008). Регистрация совместима
+SSOT миграций: packages/db-schema (migrations/ + manifest.json — ADR-0008/0012).
+Реестр (описания + чексуммы) читается из manifest.json. Регистрация совместима
 с sqlx (_sqlx_migrations: SHA-384 чексумма SQL-текста), чтобы Tauri не перечитывал
 миграции повторно.
 
@@ -20,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import os
 import sqlite3
 import sys
@@ -30,8 +32,9 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[2]
 DEFAULT_MIGRATIONS = REPO / "packages" / "db-schema" / "migrations"
+MANIFEST = REPO / "packages" / "db-schema" / "manifest.json"
 DEFAULT_DB = os.environ.get("CHRONOS_DB_PATH") or os.path.expandvars(
     r"%APPDATA%\com.kanbantodo.app\todo.db"
 )
@@ -40,6 +43,11 @@ DEFAULT_DB = os.environ.get("CHRONOS_DB_PATH") or os.path.expandvars(
 def sqlx_checksum(sql: str) -> bytes:
     """Чексумма sqlx: SHA-384 UTF-8 SQL-текста (48-байтный digest)."""
     return hashlib.sha384(sql.encode("utf-8")).digest()
+
+
+def load_manifest() -> list[dict]:
+    """SSOT-реестр миграций из packages/db-schema/manifest.json (ADR-0012)."""
+    return json.loads(MANIFEST.read_text(encoding="utf-8"))["migrations"]
 
 
 def list_migration_files(migrations_dir: Path) -> list[tuple[int, str, Path]]:
@@ -110,19 +118,21 @@ def cmd_apply(args: argparse.Namespace) -> int:
             "success INTEGER, checksum BLOB, execution_time INTEGER)"
         )
         applied = applied_versions(con)
+        manifest = {m["version"]: m for m in load_manifest()}
         pending = [(v, f, p) for v, f, p in migrations if v not in applied]
         if not pending:
             print("apply: нечего применять")
             return 0
         for version, fname, path in pending:
             sql = path.read_text(encoding="utf-8")
+            checksum = manifest[version]["sha384"]
             print(f"  [{version:04d}] applying {fname}...")
             con.executescript(sql)
             con.execute(
                 "INSERT INTO _sqlx_migrations "
                 "(version, description, installed_on, success, checksum, execution_time) "
                 "VALUES (?, ?, datetime('now'), 1, ?, 0)",
-                (version, fname, sqlx_checksum(sql)),
+                (version, fname, bytes.fromhex(checksum)),
             )
             con.commit()
             print(f"  [{version:04d}] ok")
