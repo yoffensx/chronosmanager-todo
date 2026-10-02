@@ -16,19 +16,19 @@ ENV UV_COMPILE_BYTECODE=1 \
 
 WORKDIR /app
 
-# 1. Манифесты workspace — слой зависимостей кэшируется
+# ВАЖНО: исходники ВСЕХ членов workspace копируются ДО uv sync. Editable-хуки
+# uv строятся при установке: если на момент sync исходников члена нет, в venv
+# остаётся dist-info без рабочего .pth (ModuleNotFoundError на рантайме).
+# Кэш-слой зависимостей здесь приносится в жертву корректности — образ
+# пересобирается целиком при любом изменении исходников.
 COPY pyproject.toml uv.lock ./
-COPY services/chronos-api/pyproject.toml services/chronos-api/pyproject.toml
-COPY apps/chronos-mcp/pyproject.toml apps/chronos-mcp/pyproject.toml
-COPY packages/chronos-store/pyproject.toml packages/chronos-store/pyproject.toml
-RUN uv sync --frozen --no-install-project
-
-# 2. Исходники домена + SSOT-миграции (chronos-store резолвит их repo-relative)
-COPY services/chronos-api/src services/chronos-api/src
+COPY services/chronos-api/ services/chronos-api/
 COPY apps/chronos-mcp/chronos_mcp apps/chronos-mcp/chronos_mcp
+COPY apps/chronos-mcp/pyproject.toml apps/chronos-mcp/pyproject.toml
 COPY packages/chronos-store/chronos_store packages/chronos-store/chronos_store
+COPY packages/chronos-store/pyproject.toml packages/chronos-store/pyproject.toml
 COPY packages/db-schema/migrations packages/db-schema/migrations
-RUN uv sync --frozen
+RUN uv sync --frozen --package chronos-api
 
 VOLUME ["/data"]
 EXPOSE 8450
