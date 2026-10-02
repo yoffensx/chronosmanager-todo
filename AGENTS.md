@@ -24,7 +24,7 @@
 
 **Chronosmanager** — десктопное приложение для управления задачами (канбан-доски + календарь), спроектированное по принципу Offline-First:
 
-- **Desktop Runtime (default, dev и prod):** **Tauri 2.12** (`src-tauri/`, Rust 2021 + Windows WebView2) — запуск через `pnpm dev`, сборка инсталляторов через `pnpm build:win`. См. [ADR-0001](docs/adr/0001-tauri-runtime.md).
+- **Desktop Runtime (default, dev и prod):** **Tauri 2.12** (`apps/desktop/src-tauri/`, Rust 2021 + Windows WebView2) — запуск через `pnpm dev`, сборка инсталляторов через `pnpm build:win`. См. [ADR-0001](docs/adr/0001-tauri-runtime.md).
 - **Frontend UI:** React 18.3, TypeScript 5.7, Tailwind CSS v4, Motion, @dnd-kit, Zustand 5, Lucide Icons (`gui/`). См. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - **Монорепо-пакеты (ADR-0008):** `packages/db-schema` — SSOT миграций SQLite; `packages/core` (`@chronos/core`) — доменная логика без I/O. Раскладка apps/services/packages/tools — [ADR-0008](docs/adr/0008-monorepo-taxonomy-db-schema-ssot.md).
 - **Storage SSOT:** Локальная SQLite база данных `%APPDATA%\com.kanbantodo.app\todo.db` (определяется `app_config_dir` идентификатора `com.kanbantodo.app`). Путь переопределяется переменной окружения `CHRONOS_DB_PATH`. Браузерный fallback — `web-fallback.ts` (`localStorage`). См. [ADR-0002](docs/adr/0002-sqlite-ssot.md), [docs/STORAGE.md](docs/STORAGE.md).
@@ -40,18 +40,21 @@ chronosmanager/
 ├── .github/                    # CI (ci.yml), Releases (release.yml), шаблоны PR и Issue
 ├── docs/                       # Инженерная документация: ARCHITECTURE, STORAGE, SECURITY, ...
 │   └── adr/                    # Реестр решений ADR 0000–0008 (SSOT архитектуры)
-├── electron/                   # Архивные скрипты Electron (вне сборки, контракт миграций)
-│   ├── main.ts                 # Второй раннер миграций для тестирования контракта схемы
-│   └── preload.ts              # IPC-бридж
-├── gui/                        # React фронтенд-приложение
-│   ├── app/                    # Корневой компонент App, роутинг, глобальные стили
-│   ├── features/               # Доменные модули (kanban, calendar, auth, settings, pomodoro)
-│   └── shared/                 # Переиспользуемые компоненты, хуки, адаптеры (gui/shared/storage/)
-├── packages/                   # Монорепо-пакеты (ADR-0008)
-│   ├── db-schema/              # SSOT миграций SQLite и правил схемы (правила — packages/db-schema/README.md)
-│   └── core/                   # @chronos/core — доменная логика без I/O (types, archive, trash, recurrence, move-guards)
+├── apps/                       # Продукты с собственной точкой входа (ADR-0008)
+│   └── desktop/                # @chronos/desktop — десктопное приложение (Tauri 2)
+│       ├── src-tauri/          # Rust-бэкенд: конфиг, Rust-код (миграции вшиваются из packages/db-schema)
+│       ├── electron/           # Контрактный раннер миграций (второй раннер, вне прод-сборки)
+│       └── src/                # Entrypoint React (App, роутинг, глобальные стили)
+├── packages/                   # Переиспользуемые библиотеки (ADR-0008)
+│   ├── db-schema/              # SSOT миграций SQLite и правил схемы
+│   ├── core/                   # @chronos/core — доменная логика без I/O
+│   ├── i18n/                   # @chronos/i18n — словари переводов (6 локалей)
+│   ├── ui/                     # @chronos/ui — primitives/components/hooks
+│   ├── store/                  # @chronos/store — zustand-стор и срезы
+│   ├── storage/                # @chronos/storage — адаптеры хранилища
+│   └── features/               # @chronos/features — kanban, calendar, auth, pomodoro, settings, stats
+├── gui/                        # (остаток) непакетные lib-утилиты gui/shared/lib, electron.d.ts
 ├── assets/                     # Ассеты приложения: иконки бандлов, скриншоты для README
-├── src-tauri/                  # Tauri 2 бэкенд: конфиг, Rust-код (миграции вшиваются из packages/db-schema)
 ├── tests/                      # Контрактные, доменные и компонентные тесты
 ├── CHANGELOG.md                # История изменений (Keep a Changelog)
 ├── CONTRIBUTING.md             # Регламент контрибуции
@@ -69,8 +72,8 @@ chronosmanager/
 2. **Иммутабельные миграции (`packages/db-schema/migrations/`):**
    - Один домен — один файл `NNNN_<domain>.sql`. Номера строго возрастают.
    - Изменять уже выпущенные миграции запрещено.
-   - Каждая новая миграция регистрируется в двух раннерах (`src-tauri/src/db.rs` и `electron/main.ts`), что контролируется тестом `tests/schema-contract.test.cjs`.
-3. **Хранилище в GUI (`gui/shared/storage/`):**
+   - Каждая новая миграция регистрируется в двух раннерах (`apps/desktop/src-tauri/src/db.rs` и `apps/desktop/electron/main.ts`), что контролируется тестом `tests/schema-contract.test.cjs`.
+3. **Хранилище в GUI (`packages/storage/`):**
    - Выбор адаптера через фабрику: `tauri-sql.ts` → `supabase-sync.ts` / `cloudflare-d1-sync.ts` → `web-fallback.ts`.
    - Серверная часть облачной синхронизации — `supabase/` (Deno Edge Functions, миграции, `config.toml`): вне скоупа сборки приложения (Vite/tsc), линт Biome для каталога отключён (`supabase/biome.json`).
 
@@ -80,15 +83,15 @@ chronosmanager/
 
 - **Веб-превью (быстрый UI-прогон):** `pnpm dev:vite` (порт 3000, localStorage)
 - **Десктопное приложение (разработка):** `pnpm dev` (`tauri dev`, нативное окно + SQLite)
-- **Сборка Windows дистрибутивов:** `pnpm build:win` (NSIS `.exe` + MSI в `src-tauri/target/release/bundle/`)
+- **Сборка Windows дистрибутивов:** `pnpm build:win` (NSIS `.exe` + MSI в `apps/desktop/src-tauri/target/release/bundle/`)
 - **Проверка типов TypeScript:** `pnpm typecheck` (`tsc --noEmit`)
 - **Полный тестовый прогон:** `pnpm test` (контракты схем + доменные тесты + Vitest)
-- **Проверка компиляции Rust:** `cargo check --manifest-path src-tauri/Cargo.toml`
-- **Линтинг Clippy с запретом предупреждений:** `cargo clippy --manifest-path src-tauri/Cargo.toml -- -D warnings`
+- **Проверка компиляции Rust:** `cargo check --manifest-path apps/desktop/src-tauri/Cargo.toml`
+- **Линтинг Clippy с запретом предупреждений:** `cargo clippy --manifest-path apps/desktop/src-tauri/Cargo.toml -- -D warnings`
 
 Все гейты должны быть зелёными перед коммитом:
 ```bash
-pnpm typecheck && pnpm test && cargo clippy --manifest-path src-tauri/Cargo.toml -- -D warnings
+pnpm typecheck && pnpm test && cargo clippy --manifest-path apps/desktop/src-tauri/Cargo.toml -- -D warnings
 ```
 
 ---
@@ -101,5 +104,5 @@ pnpm typecheck && pnpm test && cargo clippy --manifest-path src-tauri/Cargo.toml
 4. **Доска задач Chronosmanager:** Задачи ведутся на доске `chronosmanager-todo` (boardId `be61cf93-9b24-47d2-bbc8-eedfcfba8464`, колонки `To Do` / `In Progress` / `Done`) с реальной отметкой `completed_at` (ISO 8601).
 5. **Каноническая структура инженерных досок:** Три колонки `To Do` / `In Progress` / `Done`. Внутреннее расширение ролей (`ready`, `blocked`) поддерживается движком жизненного цикла ([ADR-0006](docs/adr/0006-kanban-lifecycle.md)).
 6. **Runtime-данные в git запрещены:** Файлы `todo.db`, SQLite дампы и служебные логи никогда не коммитятся в git.
-7. **Tauri-идентификатор:** Идентификатор `com.kanbantodo.app` в `src-tauri/tauri.conf.json` является глобальным якорем пути к БД.
+7. **Tauri-идентификатор:** Идентификатор `com.kanbantodo.app` в `apps/desktop/src-tauri/tauri.conf.json` является глобальным якорем пути к БД.
 8. **Документация как часть DoD (Definition of Done):** Любое изменение функционала или контракта обязано сопровождаться обновлением документации в `docs/`, `README.md` и `CHANGELOG.md`.

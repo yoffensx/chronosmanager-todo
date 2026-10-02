@@ -164,7 +164,7 @@ pnpm dev:vite
 ### 3. Сборка релизных установщиков
 ```bash
 pnpm build:win
-# Результат сборки: src-tauri/target/release/bundle/nsis/ и bundle/msi/
+# Результат сборки: apps/desktop/src-tauri/target/release/bundle/nsis/ и bundle/msi/
 ```
 
 ---
@@ -216,7 +216,7 @@ pnpm build:win
 
 Архитектура Chronosmanager построена на принципах **гексагонального разделения (Ports & Adapters)** и изоляции интерфейса от деталей реализации хранилища:
 
-1. **Storage Interface (`gui/shared/storage/index.ts`):**  
+1. **Storage Interface (`packages/storage/src/index.ts`):**  
    Интерфейс `Storage` декларирует контракты для операций над всеми доменами: доски, колонки, задачи, чеклисты, метки, календари, шаблоны.
 2. **Адаптер по умолчанию — `tauri-sql.ts`:**  
    В десктопном приложении все вызовы направляются в SQLite через плагин `tauri-plugin-sql`. Запросы нормализуются с плейсхолдерами `?`, сложные транзакции исполняются через кастомную команду `sql_batch`.
@@ -257,7 +257,7 @@ pnpm build:win
 - `0010_board_templates.sql` — шаблоны целых досок с предустановленной структурой.
 - `0011_task_recurrence_dependencies.sql` — граф зависимостей между задачами и расширенные параметры повторений.
 
-> 🔒 **Инвариант иммутабельности:** Файлы миграций после релиза строго неизменяемы. Любое расширение схемы оформляется новой миграцией `NNNN_*.sql` и регистрируется в обоих раннерах (`src-tauri/src/db.rs` и `electron/main.ts`), что валидируется тестом `tests/schema-contract.test.cjs`.
+> 🔒 **Инвариант иммутабельности:** Файлы миграций после релиза строго неизменяемы. Любое расширение схемы оформляется новой миграцией `NNNN_*.sql` и регистрируется в обоих раннерах (`apps/desktop/src-tauri/src/db.rs` и `electron/main.ts`), что валидируется тестом `tests/schema-contract.test.cjs`.
 
 ---
 
@@ -309,16 +309,16 @@ VITE_USE_CLOUDFLARE_D1=false
 | `pnpm build:win` | Сборка дистрибутивов Windows (NSIS `.exe` + MSI) через Tauri CLI |
 | `pnpm typecheck` | Статическая проверка типов проекта (`tsc --noEmit`) |
 | `pnpm test` | Запуск полного тестового набора: Node contract tests + tsx domain tests + Vitest |
-| `cargo check --manifest-path src-tauri/Cargo.toml` | Проверка компилируемости Rust-бэкенда |
-| `cargo clippy --manifest-path src-tauri/Cargo.toml -- -D warnings` | Статический анализ Rust с запретом предупреждений |
-| `pnpm tauri icon assets/icons/icon-source.png --output src-tauri/icons` | Автоматическая генерация иконок всех форматов из мастер-файла |
+| `cargo check --manifest-path apps/desktop/src-tauri/Cargo.toml` | Проверка компилируемости Rust-бэкенда |
+| `cargo clippy --manifest-path apps/desktop/src-tauri/Cargo.toml -- -D warnings` | Статический анализ Rust с запретом предупреждений |
+| `pnpm tauri icon assets/icons/icon-source.png --output apps/desktop/src-tauri/icons` | Автоматическая генерация иконок всех форматов из мастер-файла |
 
 ---
 
 ## 🔒 Безопасность
 
-- **Content Security Policy (CSP):** Строгая политика CSP задается синхронно в `src-tauri/tauri.conf.json` и HTML-метатеге сборки (`vite.config.ts`), блокируя внедрение посторонних скриптов.
-- **Минимизация IPC:** В Tauri 2 доступ к системным API ограничен манифестами разрешений (`src-tauri/capabilities/`). Запрещен прямой ввод сырого SQL из недоверенных источников.
+- **Content Security Policy (CSP):** Строгая политика CSP задается синхронно в `apps/desktop/src-tauri/tauri.conf.json` и HTML-метатеге сборки (`vite.config.ts`), блокируя внедрение посторонних скриптов.
+- **Минимизация IPC:** В Tauri 2 доступ к системным API ограничен манифестами разрешений (`apps/desktop/src-tauri/capabilities/`). Запрещен прямой ввод сырого SQL из недоверенных источников.
 - **Хранение токенов:** Токены Google Calendar и сессии Supabase изолированы; учетные данные никогда не отправляются на сторонние серверы телеметрии.
 - Подробнее о модели угроз: [docs/SECURITY.md](docs/SECURITY.md) и [SECURITY.md](SECURITY.md).
 
@@ -366,7 +366,7 @@ VITE_USE_CLOUDFLARE_D1=false
 
 - **Канал распространения:** официальные сборки публикуются на странице [GitHub Releases](https://github.com/yoffensx/chronosmanager-todo/releases).
 - **Схема версионирования:** Семантическое версионирование (SemVer: `MAJOR.MINOR.PATCH`).
-- **Синхронизация версий:** При каждом релизе номер версии обновляется синхронно в `package.json`, `src-tauri/tauri.conf.json` и `src-tauri/Cargo.toml`.
+- **Синхронизация версий:** При каждом релизе номер версии обновляется синхронно в `package.json`, `apps/desktop/src-tauri/tauri.conf.json` и `apps/desktop/src-tauri/Cargo.toml`.
 - npm-публикация пакетов отсутствует (приложение не является библиотекой).
 
 ---
@@ -381,7 +381,7 @@ VITE_USE_CLOUDFLARE_D1=false
    ```bash
    pnpm typecheck
    pnpm test
-   cargo clippy --manifest-path src-tauri/Cargo.toml -- -D warnings
+   cargo clippy --manifest-path apps/desktop/src-tauri/Cargo.toml -- -D warnings
    ```
 4. Зафиксируйте изменения (`git commit -m 'feat: add amazing feature'`).
 5. Отправьте ветку в origin (`git push origin feature/amazing-feature`).

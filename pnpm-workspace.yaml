@@ -4,8 +4,9 @@
 # контракт-тестам схемы, esbuild — vite.
 packages:
   # Монорепо-таксономия (ADR-0008): packages/* — переиспользуемые библиотеки
-  # без собственной точки запуска (db-schema — SSOT миграций, core — домен).
+  # без собственной точки запуска; apps/* — продукты с точкой входа.
   - "packages/*"
+  - "apps/*"
 allowBuilds:
   better-sqlite3: true
   esbuild: true

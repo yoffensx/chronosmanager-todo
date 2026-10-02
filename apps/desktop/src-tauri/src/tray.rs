@@ -9,7 +9,7 @@ use tauri::{
 // трей не принимает, а default_window_icon() на Windows — декодированный
 // .ico, у которого трей берёт мелкий слой и мылит на HiDPI. Крупный растр
 // Windows уменьшает до размера трея чётко.
-const TRAY_ICON_PNG: &[u8] = include_bytes!("../../assets/icons/icon.png");
+const TRAY_ICON_PNG: &[u8] = include_bytes!("../../../../assets/icons/icon.png");
 
 /// Show + focus the main window (restores from tray).
 pub fn show_main_window(app: &AppHandle) {

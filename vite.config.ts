@@ -120,6 +120,10 @@ export default defineConfig({
 				find: "@/features",
 				replacement: path.resolve(__dirname, "./packages/features"),
 			},
+			{
+				find: "@/app",
+				replacement: path.resolve(__dirname, "./apps/desktop/src"),
+			},
 			{ find: "@", replacement: path.resolve(__dirname, "./gui") },
 		],
 	},
@@ -137,7 +141,7 @@ export default defineConfig({
 		watch: {
 			// Rust-артефакты Tauri блокируются на Windows во время линковки —
 			// fs.watch на них умирает с EBUSY и роняет dev-сервер.
-			ignored: ["**/src-tauri/target/**"],
+			ignored: ["**/apps/desktop/src-tauri/target/**"],
 		},
 	},
 	build: {

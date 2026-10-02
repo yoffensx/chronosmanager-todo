@@ -28,8 +28,8 @@
 ### Тройная синхронизация версий:
 При выпуске релиза номер версии обязательно синхронизируется в трех файлах:
 1. `package.json` → поле `version`
-2. `src-tauri/tauri.conf.json` → поле `version`
-3. `src-tauri/Cargo.toml` → поле `[package].version`
+2. `apps/desktop/src-tauri/tauri.conf.json` → поле `version`
+3. `apps/desktop/src-tauri/Cargo.toml` → поле `[package].version`
 
 ---
 
@@ -57,7 +57,7 @@ pnpm typecheck
 pnpm test
 
 # 3. Проверка Rust-бэкенда и линтинг Clippy
-cargo clippy --manifest-path src-tauri/Cargo.toml -- -D warnings
+cargo clippy --manifest-path apps/desktop/src-tauri/Cargo.toml -- -D warnings
 
 # 4. Локальная сборка Windows-бандла
 pnpm build:win
@@ -71,8 +71,8 @@ pnpm build:win
 
 ```bash
 gh release create v0.1.0 \
-  "src-tauri/target/release/bundle/nsis/Chronosmanager_0.1.0_x64-setup.exe#Chronosmanager_0.1.0_x64-setup.exe" \
-  "src-tauri/target/release/bundle/msi/Chronosmanager_0.1.0_x64_en-US.msi#Chronosmanager_0.1.0_x64_en-US.msi" \
+  "apps/desktop/src-tauri/target/release/bundle/nsis/Chronosmanager_0.1.0_x64-setup.exe#Chronosmanager_0.1.0_x64-setup.exe" \
+  "apps/desktop/src-tauri/target/release/bundle/msi/Chronosmanager_0.1.0_x64_en-US.msi#Chronosmanager_0.1.0_x64_en-US.msi" \
   --title "Chronosmanager v0.1.0 — Initial Desktop Release (Tauri 2 + SQLite)" \
   --notes-file RELEASE_NOTES.md
 ```

@@ -8,10 +8,13 @@ const path = require("node:path");
 const root = path.join(__dirname, "..");
 const migrationsDir = path.join(root, "packages", "db-schema", "migrations");
 const dbRs = fs.readFileSync(
-	path.join(root, "src-tauri", "src", "db.rs"),
+	path.join(root, "apps", "desktop", "src-tauri", "src", "db.rs"),
 	"utf-8",
 );
-const mainTs = fs.readFileSync(path.join(root, "electron", "main.ts"), "utf-8");
+const mainTs = fs.readFileSync(
+	path.join(root, "apps", "desktop", "electron", "main.ts"),
+	"utf-8",
+);
 
 const files = fs
 	.readdirSync(migrationsDir)
@@ -37,7 +40,7 @@ test("migrations: naming convention и сквозная нумерация с 1"
 test("contract: db.rs подключает каждый файл, версии = файлам", () => {
 	const wiredPaths = [
 		...dbRs.matchAll(
-			/include_str!\("\.\.\/\.\.\/packages\/db-schema\/migrations\/([^"]+)"\)/g,
+			/include_str!\("\.\.\/\.\.\/\.\.\/packages\/db-schema\/migrations\/([^"]+)"\)/g,
 		),
 	].map((m) => m[1]);
 	assert.deepStrictEqual(

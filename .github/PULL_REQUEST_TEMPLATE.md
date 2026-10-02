@@ -8,7 +8,7 @@
 
 - [ ] `pnpm typecheck`
 - [ ] `pnpm test`
-- [ ] `cargo clippy --manifest-path src-tauri/Cargo.toml -- -D warnings` (если тронут Rust)
+- [ ] `cargo clippy --manifest-path apps/desktop/src-tauri/Cargo.toml -- -D warnings` (если тронут Rust)
 - [ ] Ручная проверка (скриншот/видео для UI):
 
 ## Доки

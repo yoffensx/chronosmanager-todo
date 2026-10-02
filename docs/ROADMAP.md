@@ -49,7 +49,7 @@
 
 - [x] **Единый SSOT схемы:** перенос миграций в `packages/db-schema/` (одна копия для Rust/Node/Python раннеров, [ADR-0008](adr/0008-monorepo-taxonomy-db-schema-ssot.md)).
 - [x] **Доменное ядро:** `packages/core` (`@chronos/core`) — типы, авто-архив, корзина, повторения, move-guards без I/O.
-- [ ] **Расселение GUI:** `packages/i18n`, `ui`, `store`, `storage`, `features/*`, `apps/desktop` (src-tauri + entrypoint).
+- [x] **Расселение GUI:** `packages/i18n`, `ui`, `store`, `storage`, `features/*`; `apps/desktop` (src-tauri + electron + entrypoint).
 - [ ] **Python-контур:** перенос `chronos-store` и `chronos-mcp` из talos (subtree, uv-workspace); `tools/db-migrate` вместо одноразовых ремонтных скриптов.
 - [ ] **Серверный контур Aegis:** схема `16_chronos.sql` в ops-meta (роль `chronos_app`, аудит), сервис `chronos-api` (MCP + NATS-домен `chronos`), `packages/chronos-sdk`.
 - [ ] **CLI/TUI:** `aegis task ls/add/move/done` с `--aggregate`, `link_commit_task` на карточках chronos, канбан-вкладка в TUI.

@@ -71,12 +71,12 @@ chronosmanager/
 | **Доменная логика** | `pnpm exec tsx --test tests/domain.test.ts ...` | Тестирование расчета повторений, WIP-лимитов, зависимостей |
 | **UI-компоненты** | `pnpm exec vitest run` | Тестирование компонентов, стора Zustand, истории отмен (Undo) |
 | **Единый прогон** | `pnpm test` | Последовательный запуск всех тестовых наборов (Node + TSX + Vitest) |
-| **Rust Check** | `cargo check --manifest-path src-tauri/Cargo.toml` | Проверка компиляции Rust бэкенда |
-| **Rust Clippy** | `cargo clippy --manifest-path src-tauri/Cargo.toml -- -D warnings` | Статический анализ кода Rust с запретом предупреждений |
+| **Rust Check** | `cargo check --manifest-path apps/desktop/src-tauri/Cargo.toml` | Проверка компиляции Rust бэкенда |
+| **Rust Clippy** | `cargo clippy --manifest-path apps/desktop/src-tauri/Cargo.toml -- -D warnings` | Статический анализ кода Rust с запретом предупреждений |
 
 Перед отправкой изменений в git обязательно убедитесь, что все гейты пройдены:
 ```bash
-pnpm typecheck && pnpm test && cargo clippy --manifest-path src-tauri/Cargo.toml -- -D warnings
+pnpm typecheck && pnpm test && cargo clippy --manifest-path apps/desktop/src-tauri/Cargo.toml -- -D warnings
 ```
 
 ---

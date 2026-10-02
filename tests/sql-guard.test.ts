@@ -6,7 +6,7 @@ import {
 	assertSafeDbName,
 	isTransactionStatement,
 	SqlNotAllowedError,
-} from "../electron/sql-guard";
+} from "../apps/desktop/electron/sql-guard";
 
 // --- assertAllowedSql: разрешённые формы ------------------------------------
 
