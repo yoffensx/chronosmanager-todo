@@ -69,9 +69,7 @@ class BusE2ETest(unittest.TestCase):
             await nc.connect(servers=[TEST_NATS_URL])
             js = nc.jetstream()
             try:
-                await js.add_stream(
-                    StreamConfig(name="PLATFORM_EVENTS", subjects=["platform.>"])
-                )
+                await js.add_stream(StreamConfig(name="PLATFORM_EVENTS", subjects=["platform.>"]))
             except js_errors.BadRequestError:
                 pass  # стрим уже создан (идемпотентный прогон)
             envelope = {
@@ -83,9 +81,7 @@ class BusE2ETest(unittest.TestCase):
                 "occurredAt": "2026-10-02T09:00:00Z",
                 "envelopeVersion": 1,
             }
-            await js.publish(
-                "platform.recon.infra_drift.v1", json.dumps(envelope).encode()
-            )
+            await js.publish("platform.recon.infra_drift.v1", json.dumps(envelope).encode())
             from chronos_api.bus import Materializer
 
             m = Materializer(TEST_NATS_URL, "", "", self.store)

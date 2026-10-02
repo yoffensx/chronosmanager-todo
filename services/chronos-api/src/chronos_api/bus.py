@@ -37,7 +37,9 @@ FILTER_SUBJECTS = list(MAPPING)
 class Materializer:
     """Durable-подписчик PLATFORM_EVENTS; перезапускается с backoff при сбоях."""
 
-    def __init__(self, nats_url: str, user: str, password: str, store, board: str = "aegis-platform") -> None:
+    def __init__(
+        self, nats_url: str, user: str, password: str, store, board: str = "aegis-platform"
+    ) -> None:
         self._url = nats_url
         self._user = user
         self._password = password
@@ -131,7 +133,9 @@ class Materializer:
         card = self._store.create_task(
             project=self._board, title=title, column="To Do", description=description
         )
-        log.info("materializer: карточка %s создана из %s (aggregate=%s)", card.id, subject, aggregate)
+        log.info(
+            "materializer: карточка %s создана из %s (aggregate=%s)", card.id, subject, aggregate
+        )
 
     def _claim(self, event_id: str) -> bool:
         """Дедуп: первый INSERT по event_id возвращается победителем (consumed_events)."""

@@ -272,9 +272,9 @@ class ChronosPgTaskStore:
             cid = self._column_id(con, board_id, column)
             if deps and self._unfinished_deps_count(con, deps) > 0:
                 cid = self._column_id(con, board_id, "To Do")
-            kind = con.execute(
-                "SELECT kind FROM columns WHERE id = %s", (_uuid(cid),)
-            ).fetchone()["kind"]
+            kind = con.execute("SELECT kind FROM columns WHERE id = %s", (_uuid(cid),)).fetchone()[
+                "kind"
+            ]
             pos = con.execute(
                 "SELECT COALESCE(MAX(position), -1) AS p FROM cards WHERE column_id = %s",
                 (_uuid(cid),),
