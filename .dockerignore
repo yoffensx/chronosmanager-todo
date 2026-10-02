@@ -9,11 +9,8 @@ release/
 .git/
 assets/
 docs/
-gui/
 tests/
-supabase/
-scripts/
-tools/
+ops/
 electron/
 *.md
 !packages/db-schema/README.md

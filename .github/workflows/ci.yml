@@ -66,10 +66,13 @@ jobs:
         run: uv sync --frozen --package chronos-api
 
       - name: Cross-runner schema check
-        run: uv run --package chronos-api python tools/schema-check.py
+        run: uv run --package chronos-api python ops/tools/schema-check.py
+
+      - name: SQL whitelist check
+        run: uv run --package chronos-api python ops/tools/generate-sql-whitelist.py --check
 
       - name: Ruff
-        run: uv run --with ruff ruff check apps/chronos-mcp packages/chronos-store services/chronos-api tools
+        run: uv run --with ruff ruff check apps/chronos-mcp packages/chronos-store services/chronos-api ops/tools
 
       - name: Import smoke (app + MCP tools)
         run: uv run --package chronos-api python -c "from chronos_api.app import app; from chronos_mcp.schemas import TOOLS; assert len(TOOLS) == 15; print('ok:', len(app.routes), 'routes')"

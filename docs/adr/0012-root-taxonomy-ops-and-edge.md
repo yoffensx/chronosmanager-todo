@@ -32,12 +32,17 @@ ADR-0008 зафиксировал таксономию по **форме про�
 5. **Запрос «вижу весь бэкенд» решается индексом** — `docs/BACKEND.md`, а не папкой.
 6. **Единый реестр миграций**: `packages/db-schema/manifest.json` — version/file/
    description/sha384; потребители (electron, chronos_store, `ops/db/migrate.py`)
-   читают его, а не дублируют списки. `tools/` — только DX (`schema-check`).
+   читают его, а не дублируют списки.
+7. **Консолидация `tools/` в `ops/tools/` (Вариант 1):** все непродуктовые
+   артефакты (операционные и DX) объединены под корнем `ops/`. Корень
+   репозитория содержит строго 4 продуктовые/системные категории: `apps/`,
+   `services/`, `packages/`, `ops/`.
 
 ## Последствия
 
-- Корень после применения: `apps/ services/ packages/ tools/ ops/ docs/ tests/
-  assets/ .github/` + конфиги. Каталоги `gui/`, `scripts/`, `supabase/` исчезают.
+- Корень после применения: строго `apps/ services/ packages/ ops/ docs/ tests/
+  assets/ .github/` + проектные конфиги. Каталоги `gui/`, `scripts/`, `supabase/`,
+  `tools/` отсутствуют на корне.
 - Edge Functions вне Vite/tsc-бандла: Biome-исключение `services/edge-*`
   (Deno-рантайм), деплой — Supabase CLI по `ops/db/supabase/config.toml`.
 - Vite-корень переезжает в `apps/desktop/` (index.html + vite.config) — финальная
@@ -56,8 +61,10 @@ ADR-0008 зафиксировал таксономию по **форме про�
 | `scripts/aegis_postgres_deploy.sql` | `ops/db/aegis_postgres.sql` | операционка |
 | `scripts/deploy_postgres.py` | `ops/db/deploy_postgres.py` | операционка |
 | `tools/db-migrate.py` | `ops/db/migrate.py` | операционка (не DX) |
+| `tools/` | `ops/tools/` | консолидация непродуктового кода |
 | `gui/shared/lib/*` | `packages/{core,ui,store}`, `packages/features/settings/lib`, `apps/desktop/src` | потребители определяют уровень |
 | — | `packages/db-schema/manifest.json` | единый реестр миграций |
+| — | `packages/db-schema/sql-whitelist.json` | манифест разрешённых SQL-таблиц |
 | — | `docs/BACKEND.md` | индекс серверного кода |
 
 ## Связи

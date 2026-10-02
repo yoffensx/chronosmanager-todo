@@ -23,7 +23,7 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[2]
 SSOT = REPO / "packages" / "db-schema" / "migrations"
 DB_RS = REPO / "apps" / "desktop" / "src-tauri" / "src" / "db.rs"
 MAIN_TS = REPO / "apps" / "desktop" / "electron" / "main.ts"

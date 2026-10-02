@@ -55,10 +55,16 @@ chronosmanager/
 │   ├── storage/                # @chronos/storage — адаптеры хранилища
 │   ├── features/               # @chronos/features — kanban, calendar, auth, pomodoro, settings, stats
 │   └── chronos-store/          # Python ChronosTaskStore (zero-dep; резолвит SSOT миграций, ex talos)
-├── services/                   # Процессы с портом или фоновым циклом (ADR-0008)
-│   └── chronos-api/            # HTTP-фасад домена: /healthz, /metrics, MCP streamable-HTTP (ADR-0011)
-├── tools/                      # DX-утилиты: schema-check (кросс-раннерный паритет SSOT)
-├── ops/                        # Операционные артефакты (ADR-0012): db/ — aegis_postgres.sql, migrate.py, supabase/
+├── services/                   # Процессы с портом или фоновым циклом (ADR-0008, ADR-0012)
+│   ├── chronos-api/            # HTTP-фасад домена: /healthz, /metrics, MCP streamable-HTTP (ADR-0011)
+│   ├── edge-agent-api/         # Supabase Edge Function (Deno)
+│   ├── edge-ai-breakdown/      # Supabase Edge Function (Deno)
+│   └── edge-cloudflare-d1-proxy/ # Supabase Edge Function (Deno)
+├── ops/                        # Операционные и DX артефакты (ADR-0012)
+│   ├── db/                     # deploy_postgres.py, aegis_postgres.sql, migrate.py, supabase/ (config, migrations)
+│   ├── backup/                 # backup.py (локальные снапшоты)
+│   ├── tools/                  # CLI-утилиты DX: schema-check, generate-sql-whitelist
+│   └── README.md               # Операторский регламент
 ├── pyproject.toml              # uv-workspace: apps/chronos-mcp + packages/chronos-store + services/chronos-api
 ├── assets/                     # Ассеты приложения: иконки бандлов, скриншоты для README
 ├── tests/                      # Контрактные, доменные и компонентные тесты

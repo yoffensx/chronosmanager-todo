@@ -15,7 +15,11 @@
 - `migrate.py` — status / verify / apply против `todo.db` (sqlx-совместимые
   SHA-384-чексуммы); SSOT миграций и реестр — `packages/db-schema/`
   (`migrations/` + `manifest.json`).
-- Паритет раннеров (Rust/Node/Python) — `tools/schema-check.py` (DX, в `pnpm test`).
+
+## DX и сверка схемы (ops/tools)
+
+- `ops/tools/schema-check.py` — кросс-раннерный паритет SSOT (Rust / Node / Python), входит в `pnpm test`.
+- `ops/tools/generate-sql-whitelist.py` — кодогенерация и валидация (`--check`) SQL-whitelist манифеста для D1 / Guard, входит в `pnpm test`.
 
 ## Supabase (managed-вариант)
 
@@ -25,4 +29,4 @@
 
 ## Бэкапы локальной SQLite
 
-- `../backup/backup.py` — JSON-снапшот + копия `todo.db` в `<repo>/backups/`.
+- `backup/backup.py` — JSON-снапшот + копия `todo.db` в `<repo>/backups/`.
