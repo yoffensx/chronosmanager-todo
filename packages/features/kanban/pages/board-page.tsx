@@ -10,13 +10,19 @@ export function BoardPage() {
 	const boards = useStore((s) => s.boards);
 	const { t } = useI18n();
 
-	const sorted = useMemo(
-		() => [...boards].sort((a, b) => a.position - b.position),
+	const activeBoards = useMemo(
+		() =>
+			boards
+				.filter((b) => !b.archivedAt)
+				.sort((a, b) => a.position - b.position),
 		[boards],
 	);
 	const board = useMemo(
-		() => (boardId ? boards.find((b) => b.id === boardId) : sorted[0]),
-		[boardId, boards, sorted],
+		() =>
+			boardId
+				? boards.find((b) => b.id === boardId)
+				: activeBoards[0] ?? boards[0],
+		[boardId, boards, activeBoards],
 	);
 
 	if (!board) {
