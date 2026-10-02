@@ -143,6 +143,8 @@ importers:
 
   packages/db-schema: {}
 
+  packages/i18n: {}
+
 packages:
 
   '@asamuzakjp/css-color@7.1.2':

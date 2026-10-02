@@ -9,9 +9,18 @@ export default defineConfig({
 	resolve: {
 		// Порядок важен: специфичные префиксы до общего "@" (монорепо, ADR-0008)
 		alias: [
-			{ find: "@chronos/core", replacement: path.resolve(__dirname, "./packages/core/src") },
-			{ find: "@/shared/lib/i18n/", replacement: path.resolve(__dirname, "./packages/i18n/src/i18n/") },
-			{ find: "@/shared/lib/i18n", replacement: path.resolve(__dirname, "./packages/i18n/src/i18n.ts") },
+			{
+				find: "@chronos/core",
+				replacement: path.resolve(__dirname, "./packages/core/src"),
+			},
+			{
+				find: "@/shared/lib/i18n/",
+				replacement: path.resolve(__dirname, "./packages/i18n/src/i18n/"),
+			},
+			{
+				find: "@/shared/lib/i18n",
+				replacement: path.resolve(__dirname, "./packages/i18n/src/i18n.ts"),
+			},
 			{ find: "@", replacement: path.resolve(__dirname, "./gui") },
 		],
 	},

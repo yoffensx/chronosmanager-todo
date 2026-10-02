@@ -1,12 +1,5 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ensureLocale, translate } from "../packages/i18n/src/i18n";
-import { dict as dictDe } from "../packages/i18n/src/i18n/de";
-import { dict as dictEn } from "../packages/i18n/src/i18n/en";
-import { dict as dictEs } from "../packages/i18n/src/i18n/es";
-import { dict as dictFr } from "../packages/i18n/src/i18n/fr";
-import { dict as dictPl } from "../packages/i18n/src/i18n/pl";
-import { dict as dictRu } from "../packages/i18n/src/i18n/ru";
 import { snapshotToState } from "../gui/shared/lib/store.tsx";
 import { parseJSON, parseWeekdays } from "../gui/shared/storage/sql-common";
 import type { StorageSnapshot } from "../gui/shared/storage/types";
@@ -20,6 +13,13 @@ import {
 } from "../packages/core/src/recurrence";
 import type { Task } from "../packages/core/src/types";
 import { isActiveTask } from "../packages/core/src/types";
+import { ensureLocale, translate } from "../packages/i18n/src/i18n";
+import { dict as dictDe } from "../packages/i18n/src/i18n/de";
+import { dict as dictEn } from "../packages/i18n/src/i18n/en";
+import { dict as dictEs } from "../packages/i18n/src/i18n/es";
+import { dict as dictFr } from "../packages/i18n/src/i18n/fr";
+import { dict as dictPl } from "../packages/i18n/src/i18n/pl";
+import { dict as dictRu } from "../packages/i18n/src/i18n/ru";
 
 // --- isActiveTask ---------------------------------------------------------
 
