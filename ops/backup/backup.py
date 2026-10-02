@@ -4,14 +4,15 @@
 Перенесён из ветки fix/rls-security-perf при консолидации репозитория
 на единственный main (2026-10-01). Использование:
 
-    python scripts/backup.py
+    python ops/backup/backup.py
 
 Пишет в <repo>/backups/ (каталог в .gitignore — бэкапы в git не коммитить).
 """
-import sqlite3
+
+import datetime
 import json
 import os
-import datetime
+import sqlite3
 
 db_paths = [
     os.path.expanduser("~/.config/chronosmanager/todo.db"),
@@ -20,12 +21,14 @@ db_paths = [
 
 backup_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "backups"))
 os.makedirs(backup_dir, exist_ok=True)
-timestamp = datetime.datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+timestamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d_%H-%M-%S")
+
 
 def default_converter(o):
     if isinstance(o, bytes):
         return o.hex()
     raise TypeError(f"Object of type {o.__class__.__name__} is not JSON serializable")
+
 
 created_files = []
 
@@ -36,10 +39,15 @@ for db_path in db_paths:
             conn.row_factory = sqlite3.Row
             cursor = conn.cursor()
 
-            tables = [row[0] for row in cursor.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()]
+            tables = [
+                row[0]
+                for row in cursor.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                ).fetchall()
+            ]
             snapshot = {
                 "version": 1,
-                "exportedAt": datetime.datetime.now().isoformat(),
+                "exportedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
                 "source": db_path,
             }
 
@@ -52,7 +60,9 @@ for db_path in db_paths:
             db_file = os.path.join(backup_dir, f"backup_{dbname}_{timestamp}.db")
 
             with open(json_file, "w", encoding="utf-8") as f:
-                json.dump(snapshot, f, ensure_ascii=False, indent=2, default=default_converter)
+                json.dump(
+                    snapshot, f, ensure_ascii=False, indent=2, default=default_converter
+                )
 
             with open(db_path, "rb") as f_in, open(db_file, "wb") as f_out:
                 f_out.write(f_in.read())
@@ -62,7 +72,7 @@ for db_path in db_paths:
             print(f"✓ Backup created for {db_path}:")
             print(f"  JSON: {json_file}")
             print(f"  DB:   {db_file}")
-        except Exception as e:
+        except (sqlite3.Error, OSError) as e:
             print(f"✕ Failed to backup {db_path}: {e}")
 
 if not created_files:

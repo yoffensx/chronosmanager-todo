@@ -47,12 +47,12 @@
 
 ### Вариант A. Через Python-раннер (рекомендуется)
 ```bash
-python scripts/deploy_postgres.py --url postgresql://postgres:postgres@127.0.0.1:5432/control_db
+python ops/db/deploy_postgres.py --url postgresql://postgres:postgres@127.0.0.1:5432/control_db
 ```
 
 ### Вариант B. Напрямую через `psql`
 ```bash
-psql "postgresql://postgres:postgres@127.0.0.1:5432/control_db" -f scripts/aegis_postgres_deploy.sql
+psql "postgresql://postgres:postgres@127.0.0.1:5432/control_db" -f ops/db/aegis_postgres.sql
 ```
 
 ---
