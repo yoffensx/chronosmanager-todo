@@ -48,3 +48,28 @@ jobs:
 
       - name: cargo clippy
         run: cargo clippy --manifest-path apps/desktop/src-tauri/Cargo.toml -- -D warnings
+
+  python:
+    name: Python (chronos-mcp/store/api)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        run: pip install uv
+
+      - name: Sync workspace (chronos-api + deps)
+        run: uv sync --frozen --package chronos-api
+
+      - name: Cross-runner schema check
+        run: uv run --package chronos-api python tools/schema-check.py
+
+      - name: Ruff
+        run: uv run --with ruff ruff check apps/chronos-mcp packages/chronos-store services/chronos-api tools
+
+      - name: Import smoke (app + MCP tools)
+        run: uv run --package chronos-api python -c "from chronos_api.app import app; from chronos_mcp.schemas import TOOLS; assert len(TOOLS) == 15; print('ok:', len(app.routes), 'routes')"
