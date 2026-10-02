@@ -13,3 +13,4 @@
 | **0006** | [0006-kanban-lifecycle.md](0006-kanban-lifecycle.md) | Канонические роли колонок (`kind`) и жизненный цикл задач | ✅ accepted | 2026-09-30 |
 | **0007** | [0007-github-releases-and-distribution.md](0007-github-releases-and-distribution.md) | GitHub Releases, дистрибуция инсталляторов и стабилизация репозитория | ✅ accepted | 2026-10-01 |
 | **0008** | [0008-monorepo-taxonomy-db-schema-ssot.md](0008-monorepo-taxonomy-db-schema-ssot.md) | Монорепо-таксономия (apps/services/packages/tools) и единый SSOT схемы в packages/db-schema | ✅ accepted | 2026-10-02 |
+| **0012** | [0012-root-taxonomy-ops-and-edge.md](0012-root-taxonomy-ops-and-edge.md) | Уточнение корня: ops/, edge=services, ликвидация gui//scripts//supabase/ | ✅ accepted | 2026-10-02 |

@@ -25,7 +25,7 @@
 **Chronosmanager** — десктопное приложение для управления задачами (канбан-доски + календарь), спроектированное по принципу Offline-First:
 
 - **Desktop Runtime (default, dev и prod):** **Tauri 2.12** (`apps/desktop/src-tauri/`, Rust 2021 + Windows WebView2) — запуск через `pnpm dev`, сборка инсталляторов через `pnpm build:win`. См. [ADR-0001](docs/adr/0001-tauri-runtime.md).
-- **Frontend UI:** React 18.3, TypeScript 5.7, Tailwind CSS v4, Motion, @dnd-kit, Zustand 5, Lucide Icons (`gui/`). См. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+- **Frontend UI:** React 18.3, TypeScript 5.7, Tailwind CSS v4, Motion, @dnd-kit, Zustand 5, Lucide Icons (`packages/ui`, `packages/features`, `apps/desktop/src`). См. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - **Монорепо-пакеты (ADR-0008):** `packages/db-schema` — SSOT миграций SQLite; `packages/core` (`@chronos/core`) — доменная логика без I/O. Раскладка apps/services/packages/tools — [ADR-0008](docs/adr/0008-monorepo-taxonomy-db-schema-ssot.md).
 - **Storage SSOT:** Локальная SQLite база данных `%APPDATA%\com.kanbantodo.app\todo.db` (определяется `app_config_dir` идентификатора `com.kanbantodo.app`). Путь переопределяется переменной окружения `CHRONOS_DB_PATH`. Браузерный fallback — `web-fallback.ts` (`localStorage`). См. [ADR-0002](docs/adr/0002-sqlite-ssot.md), [docs/STORAGE.md](docs/STORAGE.md).
 - **Внешний контур управления (MCP):** Python Chronos MCP (`talos`: `apps/chronos-mcp`, инструменты `chronos__*`) читает и модифицирует ту же базу `todo.db`; план переноса в этот репозиторий — [ADR-0008](docs/adr/0008-monorepo-taxonomy-db-schema-ssot.md) и веха 2.5 [docs/ROADMAP.md](docs/ROADMAP.md).
@@ -39,7 +39,7 @@
 chronosmanager/
 ├── .github/                    # CI (ci.yml), Releases (release.yml), шаблоны PR и Issue
 ├── docs/                       # Инженерная документация: ARCHITECTURE, STORAGE, SECURITY, ...
-│   └── adr/                    # Реестр решений ADR 0000–0008 (SSOT архитектуры)
+│   └── adr/                    # Реестр решений ADR 0000–0012 (SSOT архитектуры)
 ├── apps/                       # Продукты с собственной точкой входа (ADR-0008)
 │   ├── desktop/                # @chronos/desktop — десктопное приложение (Tauri 2)
 │   │   ├── src-tauri/          # Rust-бэкенд: конфиг, Rust-код (миграции вшиваются из packages/db-schema)
@@ -57,9 +57,9 @@ chronosmanager/
 │   └── chronos-store/          # Python ChronosTaskStore (zero-dep; резолвит SSOT миграций, ex talos)
 ├── services/                   # Процессы с портом или фоновым циклом (ADR-0008)
 │   └── chronos-api/            # HTTP-фасад домена: /healthz, /metrics, MCP streamable-HTTP (ADR-0011)
-├── tools/                      # CLI-утилиты: db-migrate (миграции + sqlx-чексуммы), schema-check (паритет раннеров)
+├── tools/                      # DX-утилиты: schema-check (кросс-раннерный паритет SSOT)
+├── ops/                        # Операционные артефакты (ADR-0012): db/ — aegis_postgres.sql, migrate.py, supabase/
 ├── pyproject.toml              # uv-workspace: apps/chronos-mcp + packages/chronos-store + services/chronos-api
-├── gui/                        # (остаток) непакетные lib-утилиты gui/shared/lib, electron.d.ts
 ├── assets/                     # Ассеты приложения: иконки бандлов, скриншоты для README
 ├── tests/                      # Контрактные, доменные и компонентные тесты
 ├── CHANGELOG.md                # История изменений (Keep a Changelog)
