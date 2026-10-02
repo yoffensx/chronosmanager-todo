@@ -22,6 +22,9 @@
 			"@chronos/core/*": ["./packages/core/src/*"],
 			"@/shared/lib/i18n/*": ["./packages/i18n/src/i18n/*"],
 			"@/shared/lib/i18n": ["./packages/i18n/src/i18n.ts"],
+			"@/shared/ui/*": ["./packages/ui/src/primitives/*"],
+			"@/shared/components/*": ["./packages/ui/src/components/*"],
+			"@/shared/hooks/*": ["./packages/ui/src/hooks/*"],
 			"@/*": ["./gui/*"]
 		}
 	},

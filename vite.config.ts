@@ -73,19 +73,29 @@ export default defineConfig({
 	// Supabase credentials are read from .env (VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY)
 	// via Vite's built-in import.meta.env support — no explicit define needed.
 	resolve: {
-		// Порядок важен: специфичные префиксы до общего "@" (монорепо, ADR-0008)
+		// Порядок важен: специфичные префиксы до общего "@" (монорепо, ADR-0008).
+		// Все find — строки: строковая семантика (=== или startsWith(find + "/"))
+		// даёт консистентную сортировку алиасов в Vite; регэкспы — нет.
 		alias: [
 			{
 				find: "@chronos/core",
 				replacement: path.resolve(__dirname, "./packages/core/src"),
 			},
 			{
-				find: "@/shared/lib/i18n/",
-				replacement: path.resolve(__dirname, "./packages/i18n/src/i18n/"),
-			},
-			{
 				find: "@/shared/lib/i18n",
 				replacement: path.resolve(__dirname, "./packages/i18n/src/i18n.ts"),
+			},
+			{
+				find: "@/shared/ui",
+				replacement: path.resolve(__dirname, "./packages/ui/src/primitives"),
+			},
+			{
+				find: "@/shared/components",
+				replacement: path.resolve(__dirname, "./packages/ui/src/components"),
+			},
+			{
+				find: "@/shared/hooks",
+				replacement: path.resolve(__dirname, "./packages/ui/src/hooks"),
 			},
 			{ find: "@", replacement: path.resolve(__dirname, "./gui") },
 		],
