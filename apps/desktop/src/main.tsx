@@ -73,7 +73,10 @@ function lazyRoute(Page: ComponentType) {
 // BrowserRouter requires a real HTTP server and doesn't work with local file paths.
 // file:// detection is the most reliable: Tauri custom protocol also uses file-like loading.
 const isTauri =
-	typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+	typeof window !== "undefined" &&
+	("__TAURI_INTERNALS__" in window ||
+		"__TAURI__" in window ||
+		Boolean((window as unknown as { isTauri?: boolean }).isTauri));
 const isElectron = typeof window !== "undefined" && "electronAPI" in window;
 const isFileProtocol =
 	typeof window !== "undefined" && window.location.protocol === "file:";

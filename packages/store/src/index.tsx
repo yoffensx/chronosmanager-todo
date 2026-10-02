@@ -145,10 +145,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 				})
 				.catch(async (err) => {
 					if (!mounted) return;
-					console.error(
-						"Failed to load preferred storage, falling back to local database:",
-						err,
-					);
+					try {
+						if (typeof localStorage !== "undefined") {
+							localStorage.setItem(
+								"__CHRONOS_LAST_STORAGE_ERROR__",
+								JSON.stringify({
+									time: new Date().toISOString(),
+									message: err instanceof Error ? err.message : String(err),
+									stack: err instanceof Error ? err.stack : undefined,
+								}),
+							);
+						}
+					} catch {}
 
 					// Повторно нативный адаптер (Electron/Tauri) не создаём: его сбой
 					// детерминирован (ABI native-модуля, IPC, миграции), и прежний

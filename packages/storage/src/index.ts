@@ -5,7 +5,12 @@ export type { Storage, StorageSnapshot } from "./types";
 
 /** True when running inside the native Tauri runtime. */
 export function isTauri(): boolean {
-	return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+	return (
+		typeof window !== "undefined" &&
+		("__TAURI_INTERNALS__" in window ||
+			"__TAURI__" in window ||
+			Boolean((window as unknown as { isTauri?: boolean }).isTauri))
+	);
 }
 
 /** True when running inside the native Electron runtime. */

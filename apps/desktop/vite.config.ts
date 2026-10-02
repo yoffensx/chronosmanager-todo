@@ -40,7 +40,7 @@ const DESKTOP_CSP = [
 	"style-src 'self' 'unsafe-inline'",
 	"font-src 'self' data:",
 	"img-src 'self' data: blob:",
-	"connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.googleapis.com https://accounts.google.com",
+	"connect-src 'self' ipc: http://ipc.localhost tauri: http://tauri.localhost https://*.supabase.co wss://*.supabase.co https://*.googleapis.com https://accounts.google.com",
 	"frame-src https://accounts.google.com",
 	"object-src 'none'",
 	"base-uri 'self'",
