@@ -1,4 +1,8 @@
 @import "tailwindcss";
+@source "../../../packages/ui/src";
+@source "../../../packages/features";
+@source "../../../packages/core/src";
+@source ".";
 
 @custom-variant dark (&:is(.dark *));
 
