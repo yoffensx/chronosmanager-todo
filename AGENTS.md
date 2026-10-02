@@ -26,8 +26,9 @@
 
 - **Desktop Runtime (default, dev и prod):** **Tauri 2.12** (`src-tauri/`, Rust 2021 + Windows WebView2) — запуск через `pnpm dev`, сборка инсталляторов через `pnpm build:win`. См. [ADR-0001](docs/adr/0001-tauri-runtime.md).
 - **Frontend UI:** React 18.3, TypeScript 5.7, Tailwind CSS v4, Motion, @dnd-kit, Zustand 5, Lucide Icons (`gui/`). См. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+- **Монорепо-пакеты (ADR-0008):** `packages/db-schema` — SSOT миграций SQLite; `packages/core` (`@chronos/core`) — доменная логика без I/O. Раскладка apps/services/packages/tools — [ADR-0008](docs/adr/0008-monorepo-taxonomy-db-schema-ssot.md).
 - **Storage SSOT:** Локальная SQLite база данных `%APPDATA%\com.kanbantodo.app\todo.db` (определяется `app_config_dir` идентификатора `com.kanbantodo.app`). Путь переопределяется переменной окружения `CHRONOS_DB_PATH`. Браузерный fallback — `web-fallback.ts` (`localStorage`). См. [ADR-0002](docs/adr/0002-sqlite-ssot.md), [docs/STORAGE.md](docs/STORAGE.md).
-- **Внешний контур управления (MCP):** Внешний Python Chronos MCP (`talos`: `mcp/chronos` + `apps/talos-orchestrator`, инструменты `chronos__*`) читает и модифицирует ту же базу `todo.db`.
+- **Внешний контур управления (MCP):** Python Chronos MCP (`talos`: `apps/chronos-mcp`, инструменты `chronos__*`) читает и модифицирует ту же базу `todo.db`; план переноса в этот репозиторий — [ADR-0008](docs/adr/0008-monorepo-taxonomy-db-schema-ssot.md) и веха 2.5 [docs/ROADMAP.md](docs/ROADMAP.md).
 - **Дистрибуция:** Релизы публикуются в [GitHub Releases](https://github.com/yoffensx/chronosmanager-todo/releases) в форматах NSIS `.exe` и MSI. См. [ADR-0007](docs/adr/0007-github-releases-and-distribution.md).
 
 ---
@@ -38,7 +39,7 @@
 chronosmanager/
 ├── .github/                    # CI (ci.yml), Releases (release.yml), шаблоны PR и Issue
 ├── docs/                       # Инженерная документация: ARCHITECTURE, STORAGE, SECURITY, ...
-│   └── adr/                    # Реестр решений ADR 0000–0007 (SSOT архитектуры)
+│   └── adr/                    # Реестр решений ADR 0000–0008 (SSOT архитектуры)
 ├── electron/                   # Архивные скрипты Electron (вне сборки, контракт миграций)
 │   ├── main.ts                 # Второй раннер миграций для тестирования контракта схемы
 │   └── preload.ts              # IPC-бридж
@@ -46,7 +47,9 @@ chronosmanager/
 │   ├── app/                    # Корневой компонент App, роутинг, глобальные стили
 │   ├── features/               # Доменные модули (kanban, calendar, auth, settings, pomodoro)
 │   └── shared/                 # Переиспользуемые компоненты, хуки, адаптеры (gui/shared/storage/)
-├── packages/                   # Монорепо-пакеты (ADR-0008): db-schema/ — SSOT миграций и правил схемы
+├── packages/                   # Монорепо-пакеты (ADR-0008)
+│   ├── db-schema/              # SSOT миграций SQLite и правил схемы (правила — packages/db-schema/README.md)
+│   └── core/                   # @chronos/core — доменная логика без I/O (types, archive, trash, recurrence, move-guards)
 ├── assets/                     # Ассеты приложения: иконки бандлов, скриншоты для README
 ├── src-tauri/                  # Tauri 2 бэкенд: конфиг, Rust-код (миграции вшиваются из packages/db-schema)
 ├── tests/                      # Контрактные, доменные и компонентные тесты

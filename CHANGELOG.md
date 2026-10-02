@@ -12,6 +12,8 @@
 - Миграция Supabase `20261001000000_postgres_parity.sql` — доведение облачной схемы до паритета с SQLite-каноном: `kind`/`wip_limit` колонок, `dependency_ids` задач, таблицы `calendars`/`calendar_events`, триггер `sync_subtask_completed` (двусторонний `done` ↔ `completed`), пополнение publication `supabase_realtime`.
 - Документ `docs/POSTGRESQL.md` — архитектура PostgreSQL SSOT для Aegis Platform (RLS, канал `chronos_events` через LISTEN/NOTIFY, деплой `scripts/deploy_postgres.py`).
 - Скрипты обслуживания PostgreSQL и миграционного реестра: `scripts/aegis_postgres_deploy.sql` (идемпотентная PG-схема: auth-шим, RLS, NOTIFY-триггеры, publication), `scripts/deploy_postgres.py` (CLI-раннер накатки), а также одноразовые ремонтные утилиты `_sqlx_migrations` (`apply_tauri_migrations` / `check_migrations` / `fix_checksums` / `fix_migration_registry`) — до появления `tools/db-migrate`.
+- Монорепо-база ([ADR-0008](docs/adr/0008-monorepo-taxonomy-db-schema-ssot.md)): `packages/db-schema` — единый SSOT миграций (перенос из `src-tauri/database/`, потребители `db.rs` / `electron/main.ts` / контракт-тест / Python-скрипты переведены на новый путь) и `packages/core` (`@chronos/core`) — доменное ядро без I/O (типы, авто-архив `DONE_KEEP_VISIBLE`, корзина, повторения, move-guards).
+- Triage Biome-гейта Aegis (pre-commit): правила `a11y`, `style/noNonNullAssertion`, `suspicious/noExplicitAny` переведены в `warn` переходно (~350 мест pre-existing долга, a11y-ремедиация — отдельная задача); устранён мёртвый код (неиспользуемые импорты/переменные в 12 файлах), `$schema` обновлён до 2.5.15.
 
 ### Планируется
 - Автоматическое создание локальных резервных копий БД перед применением новых миграций.
