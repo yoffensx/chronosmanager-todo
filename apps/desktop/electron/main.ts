@@ -227,7 +227,7 @@ const MIGRATIONS: { version: number; file: string; description: string }[] = [
 function migrationsDir(): string {
 	const candidates = [
 		path.join(__dirname, "../../packages/db-schema/migrations"), // dev: рабочее дерево репозитория
-		path.join(__dirname, "../database/migrations"), // packaged: dist/database (копирует vite-плагин)
+		path.join(__dirname, "../dist/database/migrations"), // packaged: dist/database (копирует vite-плагин)
 	];
 	const dir = candidates.find((c) =>
 		fs.existsSync(path.join(c, MIGRATIONS[0].file)),

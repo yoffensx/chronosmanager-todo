@@ -16,7 +16,10 @@ function copyDatabaseMigrations(): Plugin {
 	return {
 		name: "chronos-copy-database-migrations",
 		closeBundle() {
-			const src = path.resolve(__dirname, "packages/db-schema/migrations");
+			const src = path.resolve(
+				__dirname,
+				"../../packages/db-schema/migrations",
+			);
 			const out = path.resolve(__dirname, "dist/database");
 			fs.mkdirSync(out, { recursive: true });
 			for (const file of fs.readdirSync(src)) {
@@ -68,7 +71,7 @@ function cspMeta(): Plugin {
 export default defineConfig({
 	// Shared app assets: only web-facing files (favicon/window icons) go into dist;
 	// bundle icons for Tauri live in assets/icons (исходник) и src-tauri/icons (бандл).
-	publicDir: "assets/public",
+	publicDir: "../../assets/public",
 	plugins: [copyDatabaseMigrations(), cspMeta(), react(), tailwindcss()],
 	// Supabase credentials are read from .env (VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY)
 	// via Vite's built-in import.meta.env support — no explicit define needed.
@@ -81,35 +84,35 @@ export default defineConfig({
 			// Все find — строки (консистентная сортировка алиасов в Vite).
 			{
 				find: "@chronos/core",
-				replacement: path.resolve(__dirname, "./packages/core/src"),
+				replacement: path.resolve(__dirname, "../../packages/core/src"),
 			},
 			{
 				find: "@chronos/i18n",
-				replacement: path.resolve(__dirname, "./packages/i18n/src/i18n.ts"),
+				replacement: path.resolve(__dirname, "../../packages/i18n/src/i18n.ts"),
 			},
 			{
 				find: "@chronos/ui",
-				replacement: path.resolve(__dirname, "./packages/ui/src"),
+				replacement: path.resolve(__dirname, "../../packages/ui/src"),
 			},
 			{
 				find: "@chronos/store/src",
-				replacement: path.resolve(__dirname, "./packages/store/src"),
+				replacement: path.resolve(__dirname, "../../packages/store/src"),
 			},
 			{
 				find: "@chronos/store",
-				replacement: path.resolve(__dirname, "./packages/store/src"),
+				replacement: path.resolve(__dirname, "../../packages/store/src"),
 			},
 			{
 				find: "@chronos/storage/src",
-				replacement: path.resolve(__dirname, "./packages/storage/src"),
+				replacement: path.resolve(__dirname, "../../packages/storage/src"),
 			},
 			{
 				find: "@chronos/storage",
-				replacement: path.resolve(__dirname, "./packages/storage/src"),
+				replacement: path.resolve(__dirname, "../../packages/storage/src"),
 			},
 			{
 				find: "@chronos/features",
-				replacement: path.resolve(__dirname, "./packages/features"),
+				replacement: path.resolve(__dirname, "../../packages/features"),
 			},
 		],
 	},
