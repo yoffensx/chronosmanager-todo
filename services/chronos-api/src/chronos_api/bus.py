@@ -60,8 +60,16 @@ class Materializer:
 
     async def _run_forever(self) -> None:
         import nats
+        from nats.errors import TimeoutError as NatsTimeoutError
         from nats.js import errors as js_errors
-        from nats.js.api import AckPolicy, ConsumerConfig
+        from nats.js.api import AckPolicy, ConsumerConfig, StreamConfig
+
+        # Бюджеты стрима ДОЛЖНЫ совпадать с outbox-publisher.ts платформы
+        # (контракт: ops-meta packages/contracts/event-bus/subjects.py) —
+        # конфликт конфигураций недопустим, стрим создаёт подключившийся первым.
+        STREAM_MAX_BYTES = 2 * 1024**3
+        STREAM_MAX_MSGS_PER_SUBJECT = 100_000
+        MAX_PAYLOAD_BYTES = 256 * 1024
 
         backoff = 2
         while True:
@@ -75,6 +83,21 @@ class Materializer:
                     max_reconnect_attempts=-1,
                 )
                 js = nc.jetstream()
+                # Стрим PLATFORM_EVENTS создаём, если платформа ещё не подняла
+                # его (chronos-api может стартовать раньше outbox-publisher'а).
+                try:
+                    await js.stream_info("PLATFORM_EVENTS")
+                except js_errors.NotFoundError:
+                    await js.add_stream(
+                        StreamConfig(
+                            name="PLATFORM_EVENTS",
+                            subjects=["platform.>"],
+                            max_bytes=STREAM_MAX_BYTES,
+                            max_msgs_per_subject=STREAM_MAX_MSGS_PER_SUBJECT,
+                            max_msg_size=MAX_PAYLOAD_BYTES,
+                        )
+                    )
+                    log.info("materializer: создан стрим PLATFORM_EVENTS")
                 # Дедуп-фильтр по 4 событиям одним durable-консьюмером
                 cfg = ConsumerConfig(
                     durable_name="chronos-materializer",
@@ -94,7 +117,10 @@ class Materializer:
                 log.info("materializer: подписан %s (board=%s)", FILTER_SUBJECTS, self._board)
                 backoff = 2
                 while True:
-                    msgs = await sub.fetch(batch=25, timeout=5)
+                    try:
+                        msgs = await sub.fetch(batch=25, timeout=5)
+                    except NatsTimeoutError:
+                        continue  # пустая очередь — норма, ждём дальше
                     for msg in msgs:
                         try:
                             await self._handle(msg.data)
@@ -104,8 +130,13 @@ class Materializer:
                             await msg.nak()
             except asyncio.CancelledError:
                 raise
-            except Exception:  # noqa: BLE001 — NATS/стрим может отсутствовать; ретраим
-                log.warning("materializer: NATS недоступен, повтор через %ss", backoff)
+            except Exception as exc:  # noqa: BLE001 — NATS/стрим может отсутствовать; ретраим
+                log.warning(
+                    "materializer: сбой (%s: %s), повтор через %ss",
+                    type(exc).__name__,
+                    exc,
+                    backoff,
+                )
                 await asyncio.sleep(backoff)
                 backoff = min(backoff * 2, 60)
 

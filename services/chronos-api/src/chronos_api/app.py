@@ -68,6 +68,8 @@ app = FastAPI(
     docs_url=None,
     redoc_url=None,
     openapi_url=None,
+    # OTel-экспорт настраивается платформенным контуром (Tempo) — без auto-конфига
+    telemetry={"auto_configure": False},
 )
 app.include_router(rest_router)
 
@@ -79,9 +81,14 @@ async def _count_requests(request: Request, call_next):
 
 
 def _db_state() -> dict[str, object]:
+    """Честный отчёт хранилища: PG (CHRONOS_PG_DSN) или SQLite (CHRONOS_DB_PATH)."""
+    dsn = os.environ.get("CHRONOS_PG_DSN", "")
+    if dsn:
+        return {"kind": "postgres", "schema": "chronos", "host": dsn.split("@")[-1].split("/")[0]}
     db = DB_PATH or os.environ.get("CHRONOS_DB_PATH", "")
     path = Path(db) if db else None
     return {
+        "kind": "sqlite",
         "path": str(path) if path else "",
         "exists": bool(path and path.exists()),
     }
@@ -89,12 +96,17 @@ def _db_state() -> dict[str, object]:
 
 @app.get("/healthz")
 def healthz() -> JSONResponse:
-    """Живость сервиса. 503, если путь к SSOT не сконфигурирован."""
+    """Живость сервиса. 503, если хранилище не сконфигурировано."""
     db = _db_state()
-    if not db["path"]:
+    configured = bool(db.get("kind") == "postgres" or db.get("path"))
+    if not configured:
         return JSONResponse(
             status_code=503,
-            content={"status": "degraded", "reason": "CHRONOS_DB_PATH не задан", "db": db},
+            content={
+                "status": "degraded",
+                "reason": "не задан CHRONOS_PG_DSN или CHRONOS_DB_PATH",
+                "db": db,
+            },
         )
     return JSONResponse(
         content={"status": "ok", "service": "chronos-api", "tools": len(TOOLS), "db": db}
