@@ -52,7 +52,8 @@
 - [x] **Расселение GUI:** `packages/i18n`, `ui`, `store`, `storage`, `features/*`; `apps/desktop` (src-tauri + electron + entrypoint).
 - [x] **Python-контур (эта сторона):** `apps/chronos-mcp` + `packages/chronos-store` перенесены из talos (uv-workspace); chronos-store читает SSOT миграций, вшитая копия удалена; `tools/db-migrate` + `tools/schema-check` заменили одноразовые скрипты; gate-инструменты деградируют без talos-пакетов.
 - [ ] **Зачистка talos:** удаление копий в `integrity/talos` + перевод потребителей (cli.py, CI editable-installs, mcp-registry/chronos.json) на chronosmanager — отдельный PR в talos (требует пуша chronosmanager для git-инсталла).
-- [ ] **Серверный контур Aegis:** схема `16_chronos.sql` в ops-meta (роль `chronos_app`, аудит), сервис `chronos-api` (MCP + NATS-домен `chronos`), `packages/chronos-sdk`.
+- [x] **Серверный контур Aegis (ops-meta, [ADR-0011] aegis-platform):** схема `16_chronos.sql` (роль `chronos_app`, аудит, seeds `aegis-platform`), домен `chronos` в `aegis_event_bus`, NATS-пользователь, compose-профиль `chronos`, Caddy `/chronos/*`, реестры и наблюдаемость — закоммичено в aegis-platform (bc15cac). Скелет `services/chronos-api` (/healthz, /metrics, MCP streamable-HTTP — E2E проверен) — здесь.
+- [ ] **chronos-api v0.2:** PG-адаптер `ChronosPgTaskStore` + издатель/потребитель шины (outbox), сборка и публикация образа.
 - [ ] **CLI/TUI:** `aegis task ls/add/move/done` с `--aggregate`, `link_commit_task` на карточках chronos, канбан-вкладка в TUI.
 - [ ] **Миграция второго писателя:** `athena-brain/chronos-client.ts` (прямой `node:sqlite` в `todo.db`) → `chronos-sdk`.
 

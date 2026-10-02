@@ -3,4 +3,4 @@
 # chronos-mcp зависит только от mcp>=1.0.0; talos-core/talos-gates в окружение
 # добавляет ПОТРЕБИТЕЛЬ (talos), включая gate-инструменты (см. handlers.py).
 [tool.uv.workspace]
-members = ["apps/chronos-mcp", "packages/chronos-store"]
+members = ["apps/chronos-mcp", "packages/chronos-store", "services/chronos-api"]

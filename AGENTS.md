@@ -55,8 +55,10 @@ chronosmanager/
 │   ├── storage/                # @chronos/storage — адаптеры хранилища
 │   ├── features/               # @chronos/features — kanban, calendar, auth, pomodoro, settings, stats
 │   └── chronos-store/          # Python ChronosTaskStore (zero-dep; резолвит SSOT миграций, ex talos)
+├── services/                   # Процессы с портом или фоновым циклом (ADR-0008)
+│   └── chronos-api/            # HTTP-фасад домена: /healthz, /metrics, MCP streamable-HTTP (ADR-0011)
 ├── tools/                      # CLI-утилиты: db-migrate (миграции + sqlx-чексуммы), schema-check (паритет раннеров)
-├── pyproject.toml              # uv-workspace: apps/chronos-mcp + packages/chronos-store
+├── pyproject.toml              # uv-workspace: apps/chronos-mcp + packages/chronos-store + services/chronos-api
 ├── gui/                        # (остаток) непакетные lib-утилиты gui/shared/lib, electron.d.ts
 ├── assets/                     # Ассеты приложения: иконки бандлов, скриншоты для README
 ├── tests/                      # Контрактные, доменные и компонентные тесты

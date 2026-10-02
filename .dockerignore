@@ -1,0 +1,20 @@
+# Корневые артефакты, не нужные в контексте сборки образов (services/*/Containerfile)
+node_modules/
+.venv/
+venv/
+target/
+dist/
+release/
+.zcode/
+.git/
+assets/
+docs/
+gui/
+tests/
+supabase/
+scripts/
+tools/
+electron/
+*.md
+!packages/db-schema/README.md
+.github/

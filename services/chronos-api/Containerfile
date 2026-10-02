@@ -1,0 +1,39 @@
+# ┌────────────────────────────────────────────────────────────────────────────┐
+# │  Containerfile — образ chronos-api (репо chronosmanager, ADR-0011)         │
+# │                                                                            │
+# │  Сборка из КОРНЯ репозитория (workspace-контекст):                         │
+# │    docker build -f services/chronos-api/Containerfile \                    │
+# │            -t ghcr.io/yoffensx/chronosmanager:<tag> .                      │
+# │  Внутри: uv-workspace (chronos-mcp + chronos-store + chronos-api) и        │
+# │  SSOT-миграции packages/db-schema/migrations (резолвер chronos-store).     │
+# └────────────────────────────────────────────────────────────────────────────┘
+FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim
+
+ENV UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    CHRONOS_DB_PATH=/data/todo.db \
+    CHRONOS_PORT=8450
+
+WORKDIR /app
+
+# 1. Манифесты workspace — слой зависимостей кэшируется
+COPY pyproject.toml uv.lock ./
+COPY services/chronos-api/pyproject.toml services/chronos-api/pyproject.toml
+COPY apps/chronos-mcp/pyproject.toml apps/chronos-mcp/pyproject.toml
+COPY packages/chronos-store/pyproject.toml packages/chronos-store/pyproject.toml
+RUN uv sync --frozen --no-install-project
+
+# 2. Исходники домена + SSOT-миграции (chronos-store резолвит их repo-relative)
+COPY services/chronos-api/src services/chronos-api/src
+COPY apps/chronos-mcp/chronos_mcp apps/chronos-mcp/chronos_mcp
+COPY packages/chronos-store/chronos_store packages/chronos-store/chronos_store
+COPY packages/db-schema/migrations packages/db-schema/migrations
+RUN uv sync --frozen
+
+VOLUME ["/data"]
+EXPOSE 8450
+
+HEALTHCHECK --interval=15s --timeout=3s --retries=10 --start-period=20s \
+    CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8450/healthz', timeout=2).status == 200 else 1)"
+
+ENTRYPOINT [".venv/bin/python", "-m", "chronos_api"]
