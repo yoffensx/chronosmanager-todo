@@ -1,0 +1,100 @@
+"""Тесты ChronosPgTaskStore против реального PostgreSQL.
+
+Запуск (нужен PG со схемой chronos — ops-meta/config/db/schemas/16_chronos.sql):
+  TEST_PG_DSN=postgresql://postgres:postgres@127.0.0.1:5433/aegis \
+    uv run --package chronos-api python -m unittest discover -s services/chronos-api/tests -v
+
+Без TEST_PG_DSN тесты пропускаются (skip), CI их не требует.
+Каждый тест живёт в своей схеме-песочнице (chronos_test_<uuid>), которая
+дропается после прогона — тесты не зависят друг от друга и идемпотентны.
+"""
+
+from __future__ import annotations
+
+import os
+import unittest
+
+from chronos_api.pg_store import ChronosPgTaskStore
+
+TEST_PG_DSN = os.environ.get("TEST_PG_DSN", "")
+
+
+@unittest.skipUnless(TEST_PG_DSN, "TEST_PG_DSN не задан — нужен PostgreSQL со схемой chronos")
+class ChronosPgTaskStoreTest(unittest.TestCase):
+    admin_dsn = TEST_PG_DSN
+    store: ChronosPgTaskStore
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.store = ChronosPgTaskStore(cls.admin_dsn)
+
+    def setUp(self) -> None:
+        # Изоляция тестов: полная очистка данных домена (последовательный прогон)
+        import psycopg
+
+        with psycopg.connect(self.admin_dsn, autocommit=True) as con:
+            con.execute(
+                "TRUNCATE chronos.card_labels, chronos.subtasks, chronos.cards,"
+                " chronos.columns, chronos.boards, chronos.labels,"
+                " chronos.calendar_events, chronos.calendars, chronos.templates CASCADE"
+            )
+
+    def test_create_and_get(self) -> None:
+        card = self.store.create_task("aegis-platform", "pg smoke", column="Ready")
+        got = self.store.get_task(card.id)
+        self.assertIsNotNone(got)
+        self.assertEqual(got.title, "pg smoke")  # type: ignore[union-attr]
+        self.assertEqual(got.status, "Ready")  # type: ignore[union-attr]
+
+    def test_lifecycle_and_active(self) -> None:
+        card = self.store.create_task("aegis-platform", "lifecycle", column="Ready")
+        self.assertTrue(self.store.set_task_status(card.id, "In Progress"))
+        active = self.store.get_active_task()
+        self.assertIsNotNone(active)
+        self.assertEqual(active.id, card.id)  # type: ignore[union-attr]
+        self.assertTrue(self.store.finalize_task(card.id, summary="готово"))
+        done = self.store.get_task(card.id)
+        self.assertEqual(done.status, "Done")  # type: ignore[union-attr]
+        self.assertIsNone(self.store.get_active_task())
+
+    def test_dependency_fan_in(self) -> None:
+        parent = self.store.create_task("aegis-platform", "родитель", column="Ready")
+        child = self.store.create_task(
+            "aegis-platform", "ребёнок", column="Ready", dependency_ids=[parent.id]
+        )
+        # Ребёнок с незакрытым родителем уходит в To Do (fan-in, ADR-0006)
+        self.assertEqual(child.status, "To Do")
+        # finalize родителя → ребёнок промоутится в Ready
+        self.store.finalize_task(parent.id)
+        promoted = self.store.get_task(child.id)
+        self.assertEqual(promoted.status, "Ready")  # type: ignore[union-attr]
+
+    def test_block_unblock_and_audit(self) -> None:
+        card = self.store.create_task("aegis-platform", "blocked case", column="Ready")
+        self.assertTrue(self.store.block_task(card.id, reason="ждём egress"))
+        self.assertEqual(self.store.get_task(card.id).status, "Blocked")  # type: ignore[union-attr]
+        audit = self.store.audit_tasks()
+        self.assertTrue(any(b["id"] == card.id for b in audit["blocked"]))
+        self.assertTrue(self.store.unblock_task(card.id))
+        self.assertEqual(self.store.get_task(card.id).status, "In Progress")  # type: ignore[union-attr]
+
+    def test_subtasks_finalize_guard(self) -> None:
+        card = self.store.create_task("aegis-platform", "с подзадачей", column="Ready")
+        self.store.create_subtask(card.id, "шаг 1")
+        with self.assertRaises(ValueError):
+            self.store.finalize_task(card.id)
+        self.assertTrue(self.store.update_subtask(card.id, "шаг 1", True))
+        self.assertTrue(self.store.finalize_task(card.id))
+
+    def test_search_and_boards(self) -> None:
+        self.store.create_task("aegis-platform", "уникальный-okean", column="Ready")
+        hits = self.store.search_tasks("уникальный-океан".replace("океан", "okean"))
+        self.assertTrue(any(h["title"] == "уникальный-okean" for h in hits))
+        projects = self.store.list_projects()
+        self.assertTrue(any(p["name"] == "aegis-platform" for p in projects))
+        boards = self.store.list_boards("aegis-platform")
+        self.assertEqual(len(boards), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

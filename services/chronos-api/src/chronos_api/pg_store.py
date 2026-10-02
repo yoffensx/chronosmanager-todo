@@ -1,0 +1,553 @@
+"""ChronosPgTaskStore — PostgreSQL-адаптер контракта ChronosTaskStore (ADR-0011).
+
+Та же поверхность методов, что у SQLite-стора (packages/chronos-store), спроецированная
+на платформенную схему `chronos` (ops-meta, 16_chronos.sql): UUID-ключи, timestamptz,
+JSONB dependency_ids, бамп updated_at триггером chronos.fn_touch_row. Константы
+kind-модели и DONE_KEEP_VISIBLE — один SSOT из chronos_store.chronos_sqlite.
+
+Назначение: серверный контур (chronos-api / MCP-remote для серверных агентов);
+десктопный контур продолжает работать на SQLite. Outbox/шина — выше по стеку.
+"""
+
+from __future__ import annotations
+
+import json
+import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from typing import Any
+
+import psycopg
+from chronos_store.chronos_sqlite import (
+    CHRONOS_KINDS,
+    DONE_KEEP_VISIBLE,
+    KIND_TO_NAME,
+    NAME_TO_KIND,
+    TALOS_TO_KIND,
+)
+from chronos_store.entities import Subtask, TaskCard
+from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
+
+
+def _iso(value: Any) -> str | None:
+    """datetime/строка → ISO 8601 UTC-строка (JSON-дружелюбная проекция)."""
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return value.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return str(value)
+
+
+def _uuid(value: Any) -> Any:
+    """Строка → UUID (для uuid-колонок psycopg); None/прочее — как есть."""
+    if isinstance(value, str) and len(value) == 36:
+        try:
+            return uuid.UUID(value)
+        except ValueError:
+            return value
+    return value
+
+
+class ChronosPgTaskStore:
+    """PG-стор с поверхностью методов, идентичной ChronosTaskStore (SQLite)."""
+
+    def __init__(self, dsn: str) -> None:
+        # search_path=chronos по умолчанию; если DSN уже задаёт options (песочницы
+        # тестов ставят свою схему), не перебиваем — _conn() ничего не форсирует.
+        if "options=" not in dsn:
+            sep = "&" if "?" in dsn else "?"
+            dsn = f"{dsn}{sep}options=-csearch_path%3Dchronos"
+        self.dsn = dsn
+        self._conn_kwargs = {"conninfo": dsn, "row_factory": dict_row}
+
+    @contextmanager
+    def _conn(self) -> Iterator[psycopg.Connection]:
+        with psycopg.connect(**self._conn_kwargs) as con:
+            yield con
+
+    # -- bootstrap -----------------------------------------------------------
+    def _ensure_board(self, con: psycopg.Connection, project: str) -> str:
+        row = con.execute("SELECT id FROM boards WHERE name = %s", (project,)).fetchone()
+        if row:
+            board_id = str(row["id"])
+        else:
+            board_id = str(uuid.uuid4())
+            pos = con.execute("SELECT COALESCE(MAX(position), -1) AS p FROM boards").fetchone()["p"]
+            con.execute(
+                "INSERT INTO boards (id, name, color, position) VALUES (%s, %s, %s, %s)",
+                (_uuid(board_id), project, "#4f46e5", int(pos) + 1),
+            )
+        for kind in CHRONOS_KINDS:
+            exists = con.execute(
+                "SELECT 1 FROM columns WHERE board_id = %s AND kind = %s", (_uuid(board_id), kind)
+            ).fetchone()
+            if exists:
+                continue
+            pos = con.execute(
+                "SELECT COALESCE(MAX(position), -1) AS p FROM columns WHERE board_id = %s",
+                (_uuid(board_id),),
+            ).fetchone()["p"]
+            con.execute(
+                "INSERT INTO columns (id, board_id, name, position, kind) VALUES (%s, %s, %s, %s, %s)",
+                (_uuid(str(uuid.uuid4())), _uuid(board_id), KIND_TO_NAME[kind], int(pos) + 1, kind),
+            )
+        return board_id
+
+    def _column_id(self, con: psycopg.Connection, board_id: str, column: str) -> str:
+        """Резолв колонки: kind-роль (ADR-0006), затем имя (custom-колонки)."""
+        kind = TALOS_TO_KIND.get(column, NAME_TO_KIND.get(column))
+        if kind is not None:
+            row = con.execute(
+                "SELECT id FROM columns WHERE board_id = %s AND kind = %s ORDER BY position LIMIT 1",
+                (_uuid(board_id), kind),
+            ).fetchone()
+            if row:
+                return str(row["id"])
+        row = con.execute(
+            "SELECT id FROM columns WHERE board_id = %s AND name = %s", (_uuid(board_id), column)
+        ).fetchone()
+        if not row:
+            raise ValueError(f"Unknown column: {column}")
+        return str(row["id"])
+
+    # -- зависимости и fan-in (ADR-0006, модель Hermes) -----------------------
+    @staticmethod
+    def _parse_dep_ids(raw: Any) -> list[str]:
+        """PG JSONB приходит списком; строка (JSON/legacy) — толерантный разбор."""
+        if not raw:
+            return []
+        if isinstance(raw, list):
+            return [str(d) for d in raw if isinstance(d, str)]
+        try:
+            data = json.loads(raw)
+        except (json.JSONDecodeError, TypeError):
+            return []
+        return [str(d) for d in data if isinstance(d, str)] if isinstance(data, list) else []
+
+    def _validate_dependencies(
+        self, con: psycopg.Connection, refs: list[str], self_id: str
+    ) -> list[str]:
+        """Резолв ссылок (id или заголовок) + проверка существования/само-ссылки/циклов."""
+        resolved: list[str] = []
+        for ref in refs:
+            if ref == self_id:
+                raise ValueError("Задача не может зависеть от самой себя")
+            row = con.execute(
+                "SELECT id FROM cards WHERE (id = %s OR title = %s) AND deleted_at IS NULL",
+                (_uuid(ref), ref),
+            ).fetchone()
+            if not row:
+                raise ValueError(f"Неизвестная зависимость: '{ref}' (задача не создана)")
+            dep_id = str(row["id"])
+            if dep_id == self_id:
+                raise ValueError("Задача не может зависеть от самой себя")
+            if dep_id not in resolved:
+                resolved.append(dep_id)
+        seen: set[str] = set()
+        stack = list(resolved)
+        while stack:
+            cur = stack.pop()
+            if cur == self_id:
+                raise ValueError("Циклическая зависимость (задача не создана)")
+            if cur in seen:
+                continue
+            seen.add(cur)
+            row = con.execute(
+                "SELECT dependency_ids FROM cards WHERE id = %s", (_uuid(cur),)
+            ).fetchone()
+            stack.extend(self._parse_dep_ids(row["dependency_ids"] if row else None))
+        return resolved
+
+    def _unfinished_deps_count(self, con: psycopg.Connection, dep_ids: list[str]) -> int:
+        """Незакрытые родители: живые и не в done-колонке (архив/удаление = удовлетворён)."""
+        if not dep_ids:
+            return 0
+        row = con.execute(
+            "SELECT COUNT(*) AS n FROM cards t JOIN columns c ON c.id = t.column_id"
+            " WHERE t.id = ANY(%s) AND t.deleted_at IS NULL AND t.archived_at IS NULL"
+            " AND (c.kind IS NULL OR c.kind != 'done')",
+            ([_uuid(d) for d in dep_ids],),
+        ).fetchone()
+        return int(row["n"])
+
+    def _promote_unblocked_children(self, con: psycopg.Connection) -> int:
+        """Fan-in: задачи с закрытыми родителями из To Do/Blocked → Ready."""
+        rows = con.execute(
+            "SELECT t.id, t.board_id, t.dependency_ids, t.description FROM cards t"
+            " JOIN columns c ON c.id = t.column_id"
+            " WHERE c.kind IN ('todo', 'blocked') AND t.deleted_at IS NULL AND t.archived_at IS NULL"
+            " AND t.dependency_ids != '[]'::jsonb"
+        ).fetchall()
+        moved = 0
+        for r in rows:
+            deps = self._parse_dep_ids(r["dependency_ids"])
+            if not deps or self._unfinished_deps_count(con, deps) > 0:
+                continue
+            if "## Blocked" in str(r["description"] or ""):
+                continue
+            cid = self._column_id(con, str(r["board_id"]), "Ready")
+            con.execute(
+                "UPDATE cards SET column_id = %s WHERE id = %s", (_uuid(cid), _uuid(str(r["id"])))
+            )
+            moved += 1
+        return moved
+
+    def _archive_stale_done(self, con: psycopg.Connection) -> None:
+        """Свернуть Done до окна DONE_KEEP_VISIBLE на доску (по completed_at)."""
+        con.execute(
+            """
+            WITH done_ranked AS (
+                SELECT t.id, ROW_NUMBER() OVER (
+                    PARTITION BY t.board_id
+                    ORDER BY t.completed_at DESC, t.created_at DESC
+                ) AS rn
+                FROM cards t JOIN columns c ON c.id = t.column_id
+                WHERE c.kind = 'done' AND t.deleted_at IS NULL
+                  AND t.archived_at IS NULL AND t.completed_at IS NOT NULL
+            )
+            UPDATE cards SET archived_at = now()
+            WHERE id IN (SELECT id FROM done_ranked WHERE rn > %s)
+            """,
+            (DONE_KEEP_VISIBLE,),
+        )
+
+    # -- BaseTaskStore / MCP-поверхность -------------------------------------
+    def create_task(
+        self,
+        project: str,
+        title: str,
+        column: str = "Ready",
+        description: str = "",
+        priority: str = "medium",
+        task_id: str | None = None,
+        dependency_ids: list[str] | None = None,
+    ) -> TaskCard:
+        """Создание карточки; с незакрытыми родителями → To Do (fan-in, ADR-0006)."""
+        tid = task_id or str(uuid.uuid4())
+        deps = list(dict.fromkeys(str(d) for d in dependency_ids)) if dependency_ids else []
+        with self._conn() as con:
+            board_id = self._ensure_board(con, project)
+            if deps:
+                deps = self._validate_dependencies(con, deps, tid)
+            cid = self._column_id(con, board_id, column)
+            if deps and self._unfinished_deps_count(con, deps) > 0:
+                cid = self._column_id(con, board_id, "To Do")
+            pos = con.execute(
+                "SELECT COALESCE(MAX(position), -1) AS p FROM cards WHERE column_id = %s",
+                (_uuid(cid),),
+            ).fetchone()["p"]
+            con.execute(
+                "INSERT INTO cards (id, board_id, column_id, title, description, priority,"
+                " position, dependency_ids, created_by) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                (
+                    _uuid(tid),
+                    _uuid(board_id),
+                    _uuid(cid),
+                    title,
+                    description,
+                    priority,
+                    int(pos) + 1,
+                    Jsonb(deps),
+                    "chronos-api",
+                ),
+            )
+        card = self.get_task(tid)
+        assert card is not None
+        return card
+
+    def list_tasks(self, status: str | None = None) -> list[TaskCard]:
+        with self._conn() as con:
+            where = "WHERE t.deleted_at IS NULL AND t.archived_at IS NULL"
+            params: list[Any] = []
+            if status:
+                kind = (
+                    status
+                    if status in CHRONOS_KINDS
+                    else TALOS_TO_KIND.get(status, NAME_TO_KIND.get(status))
+                )
+                if kind is not None:
+                    where += " AND c.kind = %s"
+                    params.append(kind)
+                else:
+                    where += " AND c.name = %s"
+                    params.append(status)
+            rows = con.execute(
+                "SELECT t.*, c.name AS col_name FROM cards t JOIN columns c ON c.id = t.column_id"
+                f" {where} ORDER BY t.created_at DESC",
+                params,
+            ).fetchall()
+            return [self._to_card(con, r) for r in rows]
+
+    def get_task(self, task_id: str) -> TaskCard | None:
+        with self._conn() as con:
+            r = con.execute(
+                "SELECT t.*, c.name AS col_name FROM cards t JOIN columns c ON c.id = t.column_id"
+                " WHERE (t.id = %s OR t.title = %s) AND t.deleted_at IS NULL AND t.archived_at IS NULL",
+                (_uuid(task_id), task_id),
+            ).fetchone()
+            return self._to_card(con, r) if r else None
+
+    def get_active_task(self) -> TaskCard | None:
+        """Активная задача: новейшая In Progress, иначе Blocked (ADR-0006)."""
+        tasks = self.list_tasks(status="In Progress")
+        if tasks:
+            return tasks[0]
+        blocked = self.list_tasks(status="Blocked")
+        return blocked[0] if blocked else None
+
+    def get_ready_candidates(self) -> list[TaskCard]:
+        """Кандидаты диспетчера: Ready + To Do + In Progress без незакрытых родителей."""
+        cards = (
+            self.list_tasks(status="Ready")
+            + self.list_tasks(status="To Do")
+            + self.list_tasks(status="In Progress")
+        )
+        if not cards:
+            return []
+        with self._conn() as con:
+            ready: list[TaskCard] = []
+            for card in cards:
+                row = con.execute(
+                    "SELECT dependency_ids FROM cards WHERE id = %s", (_uuid(card.id),)
+                ).fetchone()
+                deps = self._parse_dep_ids(row["dependency_ids"] if row else None)
+                if deps and self._unfinished_deps_count(con, deps) > 0:
+                    continue
+                ready.append(card)
+        return ready
+
+    def get_kanban_summary(self) -> dict[str, int]:
+        return {KIND_TO_NAME[k]: len(self.list_tasks(status=k)) for k in CHRONOS_KINDS}
+
+    def set_task_status(self, task_id: str, new_status: str) -> bool:
+        with self._conn() as con:
+            row = con.execute(
+                "SELECT board_id FROM cards WHERE id = %s AND deleted_at IS NULL", (_uuid(task_id),)
+            ).fetchone()
+            if not row:
+                return False
+            cid = self._column_id(con, str(row["board_id"]), new_status)
+            kind = TALOS_TO_KIND.get(new_status, NAME_TO_KIND.get(new_status))
+            con.execute(
+                "UPDATE cards SET column_id = %s, completed_at = %s WHERE id = %s",
+                (
+                    _uuid(cid),
+                    datetime.now(timezone.utc) if kind == "done" else None,
+                    _uuid(task_id),
+                ),
+            )
+            if kind == "done":
+                self._promote_unblocked_children(con)
+                self._archive_stale_done(con)
+            return True
+
+    def block_task(self, task_id: str, reason: str | None = None) -> bool:
+        """Перевод в Blocked с фиксацией причины в description (ADR-0006)."""
+        with self._conn() as con:
+            row = con.execute(
+                "SELECT board_id, description FROM cards WHERE id = %s AND deleted_at IS NULL",
+                (_uuid(task_id),),
+            ).fetchone()
+            if not row:
+                return False
+            cid = self._column_id(con, str(row["board_id"]), "Blocked")
+            desc = str(row["description"] or "")
+            if reason and f"## Blocked\n{reason}" not in desc:
+                desc = (desc + f"\n\n## Blocked\n{reason}\n").strip()
+            con.execute(
+                "UPDATE cards SET column_id = %s, description = %s WHERE id = %s",
+                (_uuid(cid), desc, _uuid(task_id)),
+            )
+            return True
+
+    def unblock_task(self, task_id: str) -> bool:
+        return self.set_task_status(task_id, "In Progress")
+
+    def audit_tasks(self, stale_days: int = 7, project: str | None = None) -> dict[str, Any]:
+        """Застрявшие: stale In Progress + Blocked + ожидающие родители (ADR-0006)."""
+        board_filter = " AND b.name = %s" if project else ""
+        with self._conn() as con:
+            stale_params: list[Any] = [stale_days]
+            stale = [
+                {
+                    **{
+                        k: (_iso(v) if k == "updated_at" else str(v) if k == "id" else v)
+                        for k, v in r.items()
+                    },
+                }
+                for r in con.execute(
+                    "SELECT t.id, t.title, t.updated_at,"
+                    " (SELECT COUNT(*) FROM subtasks s WHERE s.card_id = t.id AND s.done = FALSE) AS open_subtasks"
+                    " FROM cards t JOIN columns c ON c.id = t.column_id JOIN boards b ON b.id = t.board_id"
+                    " WHERE c.kind = 'in_progress' AND t.deleted_at IS NULL AND t.archived_at IS NULL"
+                    " AND t.updated_at IS NOT NULL AND t.updated_at < now() - make_interval(days => %s)"
+                    + board_filter
+                    + " ORDER BY t.updated_at",
+                    stale_params + ([project] if project else []),
+                ).fetchall()
+            ]
+            blocked_params: list[Any] = [project] if project else []
+            blocked = []
+            for r in con.execute(
+                "SELECT t.id, t.title, t.updated_at, t.dependency_ids FROM cards t"
+                " JOIN columns c ON c.id = t.column_id JOIN boards b ON b.id = t.board_id"
+                " WHERE c.kind = 'blocked' AND t.deleted_at IS NULL AND t.archived_at IS NULL"
+                + board_filter
+                + " ORDER BY t.updated_at",
+                blocked_params,
+            ).fetchall():
+                item = {
+                    k: (_iso(v) if k == "updated_at" else str(v) if k == "id" else v)
+                    for k, v in r.items()
+                }
+                deps = self._parse_dep_ids(item.pop("dependency_ids", None))
+                item["open_dependencies"] = self._unfinished_deps_count(con, deps)
+                blocked.append(item)
+            waiting = []
+            for r in con.execute(
+                "SELECT t.id, t.title, t.updated_at, t.dependency_ids, c.name AS col_name FROM cards t"
+                " JOIN columns c ON c.id = t.column_id JOIN boards b ON b.id = t.board_id"
+                " WHERE t.dependency_ids != '[]'::jsonb AND t.deleted_at IS NULL AND t.archived_at IS NULL"
+                " AND (c.kind IS NULL OR c.kind != 'done')"
+                + board_filter
+                + " ORDER BY t.updated_at",
+                blocked_params,
+            ).fetchall():
+                item = {
+                    k: (_iso(v) if k == "updated_at" else str(v) if k == "id" else v)
+                    for k, v in r.items()
+                }
+                deps = self._parse_dep_ids(item.pop("dependency_ids", None))
+                open_deps = self._unfinished_deps_count(con, deps)
+                if open_deps > 0:
+                    item["open_dependencies"] = open_deps
+                    waiting.append(item)
+        return {
+            "stale_in_progress": stale,
+            "blocked": blocked,
+            "waiting": waiting,
+            "stale_days": stale_days,
+        }
+
+    def update_subtask(self, task_id: str, subtask_title_or_id: str, done: bool) -> bool:
+        with self._conn() as con:
+            rows = con.execute(
+                "SELECT id, title FROM subtasks WHERE card_id = %s", (_uuid(task_id),)
+            ).fetchall()
+            target = None
+            for r in rows:
+                if subtask_title_or_id in (str(r["id"]), str(r["title"])):
+                    target = str(r["id"])
+                    break
+            if not target:
+                return False
+            con.execute("UPDATE subtasks SET done = %s WHERE id = %s", (done, _uuid(target)))
+            return True
+
+    def create_subtask(
+        self, task_id: str, title: str, subtask_id: str | None = None, legacy_id: str | None = None
+    ) -> Subtask:
+        sid = subtask_id or str(uuid.uuid4())
+        with self._conn() as con:
+            pos = con.execute(
+                "SELECT COALESCE(MAX(position), -1) AS p FROM subtasks WHERE card_id = %s",
+                (_uuid(task_id),),
+            ).fetchone()["p"]
+            con.execute(
+                "INSERT INTO subtasks (id, card_id, title, done, position) VALUES (%s, %s, %s, FALSE, %s)",
+                (_uuid(sid), _uuid(task_id), title, int(pos) + 1),
+            )
+        return Subtask(id=sid, title=title, done=False)
+
+    def list_projects(self) -> list[dict[str, Any]]:
+        """Проект в схеме приложения — имя доски; projects-таблицы не существует."""
+        with self._conn() as con:
+            return [
+                {"id": str(r["name"]), "name": str(r["name"])}
+                for r in con.execute("SELECT DISTINCT name FROM boards ORDER BY name").fetchall()
+            ]
+
+    def list_boards(self, project: str | None = None) -> list[dict[str, Any]]:
+        with self._conn() as con:
+            if project:
+                rows = con.execute(
+                    "SELECT id, name, color, position, created_at FROM boards WHERE name = %s",
+                    (project,),
+                ).fetchall()
+            else:
+                rows = con.execute(
+                    "SELECT id, name, color, position, created_at FROM boards ORDER BY name"
+                ).fetchall()
+            return [{**r, "id": str(r["id"]), "created_at": _iso(r["created_at"])} for r in rows]
+
+    def update_task_fields(self, task_id: str, patch: dict[str, Any]) -> dict[str, Any]:
+        allowed = ("title", "description", "priority")
+        clean = {k: str(v) for k, v in patch.items() if k in allowed and v is not None}
+        if not clean:
+            raise ValueError("Нет полей для обновления (completed_at запрещён напрямую)")
+        with self._conn() as con:
+            row = con.execute(
+                "SELECT id FROM cards WHERE id = %s AND deleted_at IS NULL", (_uuid(task_id),)
+            ).fetchone()
+            if not row:
+                raise ValueError(f"Task {task_id} not found")
+            for k, v in clean.items():
+                con.execute(f"UPDATE cards SET {k} = %s WHERE id = %s", (v, _uuid(task_id)))
+            return {"id": task_id, **clean}
+
+    def search_tasks(self, query: str, limit: int = 10) -> list[dict[str, Any]]:
+        with self._conn() as con:
+            rows = con.execute(
+                "SELECT id, title, description FROM cards"
+                " WHERE (title ILIKE %s OR description ILIKE %s)"
+                " AND deleted_at IS NULL AND archived_at IS NULL LIMIT %s",
+                (f"%{query}%", f"%{query}%", limit),
+            ).fetchall()
+            return [{**r, "id": str(r["id"])} for r in rows]
+
+    def finalize_task(self, task_id: str, summary: str | None = None, force: bool = False) -> dict:
+        with self._conn() as con:
+            task = con.execute(
+                "SELECT * FROM cards WHERE id = %s AND deleted_at IS NULL", (_uuid(task_id),)
+            ).fetchone()
+            if not task:
+                raise ValueError(f"Task {task_id} not found")
+            subs = con.execute(
+                "SELECT * FROM subtasks WHERE card_id = %s", (_uuid(task_id),)
+            ).fetchall()
+            open_subs = [s for s in subs if not s["done"]]
+            if open_subs and not force:
+                raise ValueError(
+                    f"finalize запрещён: {len(open_subs)} незавершённых подзадач (force=false)"
+                )
+            cid = self._column_id(con, str(task["board_id"]), "Done")
+            now = datetime.now(timezone.utc)
+            desc = str(task["description"] or "") + (
+                f"\n\n## Отчёт\n{summary}\n" if summary else ""
+            )
+            con.execute(
+                "UPDATE cards SET column_id = %s, completed_at = %s, description = %s WHERE id = %s",
+                (_uuid(cid), now, desc, _uuid(task_id)),
+            )
+            self._promote_unblocked_children(con)
+            self._archive_stale_done(con)
+            return {"id": task_id, "status": "Done", "completed_at": _iso(now), "force": force}
+
+    # -- проекция ------------------------------------------------------------
+    def _to_card(self, con: psycopg.Connection, r: dict[str, Any]) -> TaskCard:
+        subs = [
+            Subtask(id=str(s["id"]), title=str(s["title"]), done=bool(s["done"]))
+            for s in con.execute(
+                "SELECT * FROM subtasks WHERE card_id = %s ORDER BY position", (r["id"],)
+            ).fetchall()
+        ]
+        return TaskCard(
+            id=str(r["id"]),
+            title=str(r["title"]),
+            status=str(r["col_name"]),
+            description=str(r["description"] or ""),
+            subtasks=subs,
+            priority=str(r["priority"] or "medium"),
+        )
