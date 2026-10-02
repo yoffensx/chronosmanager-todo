@@ -97,6 +97,14 @@ export default defineConfig({
 				find: "@/shared/hooks",
 				replacement: path.resolve(__dirname, "./packages/ui/src/hooks"),
 			},
+			{
+				find: "@/shared/store",
+				replacement: path.resolve(__dirname, "./packages/store/src/store"),
+			},
+			{
+				find: "@/shared/lib/store",
+				replacement: path.resolve(__dirname, "./packages/store/src/index.tsx"),
+			},
 			{ find: "@", replacement: path.resolve(__dirname, "./gui") },
 		],
 	},

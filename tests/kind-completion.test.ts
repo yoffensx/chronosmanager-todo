@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createBoardsSlice } from "../gui/shared/lib/store/boards-slice";
-import type { PersistFn } from "../gui/shared/lib/store/persist";
-import { createTasksSlice } from "../gui/shared/lib/store/tasks-slice";
+import type { Column, Task } from "../packages/core/src/types";
+import { createBoardsSlice } from "../packages/store/src/store/boards-slice";
+import type { PersistFn } from "../packages/store/src/store/persist";
+import { createTasksSlice } from "../packages/store/src/store/tasks-slice";
 import type {
 	MoveSourceState,
 	StoreGet,
 	StoreSet,
-} from "../gui/shared/lib/store/types";
-import type { Column, Task } from "../packages/core/src/types";
+} from "../packages/store/src/store/types";
 
 // --- харнес: минимальный стор вокруг слайса, фейковое хранилище ------------
 

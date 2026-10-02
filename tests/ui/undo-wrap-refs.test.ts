@@ -1,10 +1,10 @@
 import type { Board as BoardType, Column, Task } from "@chronos/core/types";
 import { beforeEach, expect, test, vi } from "vitest";
 import { useStore } from "@/shared/lib/store";
-import { commitIfChanged, snapshotOf } from "@/shared/lib/store/undo-wrap";
 import { undoLatest } from "@/shared/lib/undo-actions";
 import { clearUndoHistory, undoDepth } from "@/shared/lib/undo-history";
 import type { Storage } from "@/shared/storage";
+import { commitIfChanged, snapshotOf } from "@/shared/store/undo-wrap";
 
 // Снапшоты undo держат живые ссылки на массивы стора (без копий) и
 // сравниваются по ссылкам/элементам — здесь фиксируем этот контракт.

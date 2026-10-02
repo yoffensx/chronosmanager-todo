@@ -25,6 +25,8 @@
 			"@/shared/ui/*": ["./packages/ui/src/primitives/*"],
 			"@/shared/components/*": ["./packages/ui/src/components/*"],
 			"@/shared/hooks/*": ["./packages/ui/src/hooks/*"],
+			"@/shared/store/*": ["./packages/store/src/store/*"],
+			"@/shared/lib/store": ["./packages/store/src/index.tsx"],
 			"@/*": ["./gui/*"]
 		}
 	},

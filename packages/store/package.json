@@ -1,0 +1,7 @@
+{
+	"name": "@chronos/store",
+	"version": "0.0.0",
+	"private": true,
+	"description": "Zustand-стор Chronos: срезы boards/tasks/calendars/templates, persist, undo-обёртки. Потребление через алиас @/shared/lib/store (корень) и @/shared/store/* (внутренности, маппинг — tsconfig/vite/vitest).",
+	"license": "MIT"
+}

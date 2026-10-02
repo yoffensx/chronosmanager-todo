@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { snapshotToState } from "../gui/shared/lib/store.tsx";
 import { parseJSON, parseWeekdays } from "../gui/shared/storage/sql-common";
 import type { StorageSnapshot } from "../gui/shared/storage/types";
 import {
@@ -20,6 +19,7 @@ import { dict as dictEs } from "../packages/i18n/src/i18n/es";
 import { dict as dictFr } from "../packages/i18n/src/i18n/fr";
 import { dict as dictPl } from "../packages/i18n/src/i18n/pl";
 import { dict as dictRu } from "../packages/i18n/src/i18n/ru";
+import { snapshotToState } from "../packages/store/src/index.tsx";
 
 // --- isActiveTask ---------------------------------------------------------
 

@@ -145,6 +145,10 @@ importers:
 
   packages/i18n: {}
 
+  packages/store: {}
+
+  packages/ui: {}
+
 packages:
 
   '@asamuzakjp/css-color@7.1.2':
