@@ -16,7 +16,7 @@
 | **Релизы** | [RELEASE.md](RELEASE.md) | Подготовка релизов, сборка Windows NSIS/MSI, SemVer, GitHub Releases | Мейнтейнеры, релиз-инженеры |
 | **Планы** | [ROADMAP.md](ROADMAP.md) | Выполненные вехи, краткосрочные и долгосрочные цели развития продукта | Все участники сообщества |
 | **GitHub** | [GITHUB-ABOUT.md](GITHUB-ABOUT.md) | Канонический регламент заполнения About, Topics, Website в GitHub Settings | Мейнтейнеры |
-| **Решения** | [adr/README.md](adr/README.md) | Реестр Architecture Decision Records (ADR 0000–0007) | Архитекторы, AI-агенты |
+| **Решения** | [adr/README.md](adr/README.md) | Реестр Architecture Decision Records (ADR 0000–0008) | Архитекторы, AI-агенты |
 | **Схема БД** | [packages/db-schema/README.md](../packages/db-schema/README.md) | Правила версионирования SQL-миграций, гарантия иммутабельности | Разработчики бэкенда |
 | **История** | [CHANGELOG.md](../CHANGELOG.md) | Хронологический журнал изменений по стандарту Keep a Changelog | Пользователи, разработчики |
 

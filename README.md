@@ -338,7 +338,7 @@ VITE_USE_CLOUDFLARE_D1=false
 | [docs/RELEASE.md](docs/RELEASE.md) | Процесс подготовки релизов, версионирование SemVer, подпись артефактов |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Дорожная карта развития проекта, приоритеты и следующие майлстоуны |
 | [docs/GITHUB-ABOUT.md](docs/GITHUB-ABOUT.md) | Канонический регламент заполнения About, тегов и метаданных в GitHub |
-| [docs/adr/](docs/adr/) | Архитектурные решения (ADR 0000–0007): SSOT, миграции, Tauri, релизы |
+| [docs/adr/](docs/adr/) | Архитектурные решения (ADR 0000–0008): SSOT, миграции, Tauri, релизы |
 | [AGENTS.md](AGENTS.md) | Единый регламент для AI-агентов (Antigravity, OpenCode, Claude Code) |
 | [CHANGELOG.md](CHANGELOG.md) | История изменений проекта по стандарту Keep a Changelog |
 
