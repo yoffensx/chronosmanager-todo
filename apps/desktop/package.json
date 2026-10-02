@@ -6,6 +6,7 @@
 	"license": "MIT",
 	"scripts": {
 		"dev": "tauri dev",
+		"build": "pnpm -w build",
 		"tauri": "tauri"
 	},
 	"devDependencies": {

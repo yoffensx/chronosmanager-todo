@@ -38,8 +38,8 @@
 		"preview": "vite preview apps/desktop",
 		"tauri": "pnpm -C apps/desktop exec tauri",
 		"app:dev": "pnpm -C apps/desktop dev",
-		"app:build": "pnpm -C apps/desktop exec tauri build",
-		"build:win": "pnpm -C apps/desktop exec tauri build"
+		"app:build": "pnpm -C apps/desktop exec tauri build --ignore-version-mismatches",
+		"build:win": "pnpm -C apps/desktop exec tauri build --ignore-version-mismatches"
 	},
 	"dependencies": {
 		"@dnd-kit/core": "^6.3.1",
@@ -53,7 +53,7 @@
 		"@tanstack/react-virtual": "^3.14.8",
 		"@tauri-apps/api": "^2.2.0",
 		"@tauri-apps/plugin-autostart": "^2.5.1",
-		"@tauri-apps/plugin-http": "^2.5.9",
+		"@tauri-apps/plugin-http": "^2.8.0",
 		"@tauri-apps/plugin-notification": "^2.3.3",
 		"@tauri-apps/plugin-sql": "^2.2.0",
 		"class-variance-authority": "^0.7.1",
