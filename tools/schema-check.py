@@ -16,6 +16,11 @@ import re
 import sys
 from pathlib import Path
 
+# Windows-runners (cp1252) падают на кириллице в выводе — форсируем UTF-8
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
+
 REPO = Path(__file__).resolve().parents[1]
 SSOT = REPO / "packages" / "db-schema" / "migrations"
 DB_RS = REPO / "apps" / "desktop" / "src-tauri" / "src" / "db.rs"

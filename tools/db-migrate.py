@@ -25,6 +25,11 @@ import sqlite3
 import sys
 from pathlib import Path
 
+# Windows-runners (cp1252) падают на кириллице в выводе — форсируем UTF-8
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
+
 REPO = Path(__file__).resolve().parents[1]
 DEFAULT_MIGRATIONS = REPO / "packages" / "db-schema" / "migrations"
 DEFAULT_DB = os.environ.get("CHRONOS_DB_PATH") or os.path.expandvars(
