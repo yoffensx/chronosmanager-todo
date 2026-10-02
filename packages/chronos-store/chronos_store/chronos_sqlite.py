@@ -23,25 +23,23 @@ from typing import Any
 
 from chronos_store.entities import BaseTaskStore, Subtask, TaskCard
 
-# Синхронно с electron/main.ts MIGRATIONS и src-tauri/src/db.rs (правило 3 README).
-MIGRATIONS: tuple[tuple[int, str, str], ...] = (
-    (1, "0001_core_kanban.sql", "core kanban: boards, columns, tasks"),
-    (2, "0002_labels.sql", "labels and task_labels"),
-    (3, "0003_subtasks.sql", "subtasks"),
-    (4, "0004_calendar.sql", "calendars and calendar_events"),
-    (5, "0005_templates.sql", "templates"),
-    (
-        6,
-        "0006_columns_kind_blocked.sql",
-        "column kinds (todo/in_progress/blocked/done) + seed Blocked",
-    ),
-    (7, "0007_columns_kind_ready.sql", "column kind ready + seed Ready (модель Hermes, ADR-0006)"),
-    (
-        8,
-        "0008_canonical_column_names.sql",
-        "canonical English names for default kind columns (ADR-0006)",
-    ),
-)
+
+def _manifest_migrations() -> tuple[tuple[int, str, str], ...]:
+    """SSOT-реестр миграций: packages/db-schema/manifest.json (ADR-0008/0012).
+
+    Реестр (version/file/description/sha384) — единый для всех раннеров;
+    дублирующие кортежи в раннерах запрещены (ADR-0012 §6).
+    """
+    env = os.environ.get("CHRONOS_MIGRATIONS_DIR")
+    base = Path(env) if env else Path(__file__).resolve().parents[2] / "db-schema"
+    mf = base / "manifest.json"
+    if not mf.is_file():
+        raise RuntimeError(f"manifest.json не найден: {mf} (SSOT миграций, ADR-0012)")
+    data = json.loads(mf.read_text(encoding="utf-8"))
+    return tuple((int(m["version"]), m["file"], m["description"]) for m in data["migrations"])
+
+
+MIGRATIONS: tuple[tuple[int, str, str], ...] = _manifest_migrations()
 
 SCHEMA_MIGRATIONS_DDL = (
     "CREATE TABLE IF NOT EXISTS schema_migrations ("

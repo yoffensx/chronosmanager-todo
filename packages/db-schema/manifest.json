@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "migrations": [
+    {
+      "version": 1,
+      "file": "0001_core_kanban.sql",
+      "description": "core kanban: boards, columns, tasks",
+      "sha384": "2a01d56b69967404fe25cd6c391c3aaed2be38b9a4dfde5e24deb5046f223e0fb05b74bf358a0fa7d0cdd1a6479253e5"
+    },
+    {
+      "version": 2,
+      "file": "0002_labels.sql",
+      "description": "labels and task_labels",
+      "sha384": "ab44b41609d28eede21bfbe705cfd662fb707eb5544be5ef6aa271a020c4847941731be55ca9ab795fd30537c4ce5c48"
+    },
+    {
+      "version": 3,
+      "file": "0003_subtasks.sql",
+      "description": "subtasks",
+      "sha384": "a8eead21bcb3cc756f619fafbfcf3bff19781f10256e132e538bdf122b5e317134d7105e301b5e15f41728a64f6f3ce3"
+    },
+    {
+      "version": 4,
+      "file": "0004_calendar.sql",
+      "description": "calendars and calendar_events",
+      "sha384": "253204dc02874577a620f3c45b10e081e069490985571eb581325dbc2737e62b6d3570e0cc15350a3f7e427e3b3796a3"
+    },
+    {
+      "version": 5,
+      "file": "0005_templates.sql",
+      "description": "templates",
+      "sha384": "c71862242359db3eea17f003025480efec6356c8da04f422e88b7d787a3a2fec06eac090b2000b94d4bfe15b664b76e1"
+    },
+    {
+      "version": 6,
+      "file": "0006_columns_kind_blocked.sql",
+      "description": "column kinds (todo/in_progress/blocked/done) + seed Blocked",
+      "sha384": "00f2257b65782c9bdafdae8951de7a3bb1355cbfd4762cdbf7f7dd18d0191e2df0a04afc9fdb197c3c201f9388e4f0a7"
+    },
+    {
+      "version": 7,
+      "file": "0007_columns_kind_ready.sql",
+      "description": "column kind ready + seed Ready (модель Hermes, ADR-0006)",
+      "sha384": "7414487e8c5c66f68666b5df375484cef8dedd1b7ca18b62e8b6449ce1a9ad6424a14c86c41bd61f6f051366efa9f868"
+    },
+    {
+      "version": 8,
+      "file": "0008_canonical_column_names.sql",
+      "description": "canonical English names for default kind columns (ADR-0006)",
+      "sha384": "ea58f3722f0e241b127e7be9d1d7c139cf69c15dc6ccd6360d0981c16937242475971a2484181167891d627764d51a9c"
+    },
+    {
+      "version": 9,
+      "file": "0009_boards_archive_group.sql",
+      "description": "board archive + board groups (sidebar АКТИВ/АРХИВ, кластеризация)",
+      "sha384": "fb6c4b8c3bb866e1a9dc65cec7831fb60ef3ef92f3fba9ffa18971a0dc76dd5274fc924d9d57dc61bdccd19cfc2bf867"
+    },
+    {
+      "version": 10,
+      "file": "0010_performance_indexes.sql",
+      "description": "performance indexes for snapshot queries (deleted_at+position и др.)",
+      "sha384": "62c4bd243a4dd3cec8986d144470060009c6981acf93caa7580450629c882761586bcf4581a56eea55edecf070961470"
+    },
+    {
+      "version": 11,
+      "file": "0011_drop_updated_at_triggers.sql",
+      "description": "drop tasks/boards updated_at triggers (bump перенесён в UPDATE)",
+      "sha384": "83d5b38942684df95edd032fe203fc99d234ef496cc49fca46432e0761521eaf615213090182ebc1ba7627aeed53f982"
+    }
+  ]
+}

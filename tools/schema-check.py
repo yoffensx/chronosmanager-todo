@@ -12,6 +12,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 import sys
 from pathlib import Path
@@ -97,6 +99,30 @@ def main() -> int:
         fail(f"chronos_store: байты не совпадают для {mismatch}")
     else:
         ok("chronos_store: _migration_sql байт-идентична SSOT для всех файлов")
+
+    # manifest.json — единый реестр (описания + sqlx-чексуммы, ADR-0012)
+    manifest_path = SSOT.parent / "manifest.json"
+    if not manifest_path.is_file():
+        fail(f"manifest.json отсутствует: {manifest_path}")
+        return 1
+    manifest = {
+        m["version"]: m
+        for m in json.loads(manifest_path.read_text(encoding="utf-8"))["migrations"]
+    }
+    bad = []
+    for i, fname in enumerate(files, start=1):
+        m = manifest.get(i)
+        # Канонический хеш — от LF-нормализованного текста (как sqlx и
+        # ops/db/migrate.py: universal newlines + encode); EOL не участвует.
+        sha = hashlib.sha384(
+            (SSOT / fname).read_text(encoding="utf-8").encode("utf-8")
+        ).hexdigest()
+        if not m or m["file"] != fname or m["sha384"] != sha:
+            bad.append(fname)
+    if bad:
+        fail(f"manifest.json разошёлся с SSOT: {bad}")
+    else:
+        ok(f"manifest.json: {len(manifest)} записей синхронны с SSOT (файлы+sha384)")
 
     if failures:
         print("schema-check: FAIL")
