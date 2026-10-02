@@ -97,7 +97,7 @@ Chronosmanager поддерживает несколько бэкендов хр
 
 ## 4. Жизненный цикл миграций
 
-Миграции располагаются в `src-tauri/database/migrations/` (`0001_initial_schema.sql` .. `0011_task_recurrence_dependencies.sql`).
+Миграции располагаются в `packages/db-schema/migrations/` (SSOT схемы, ADR-0008; `0001_core_kanban.sql` .. `0011_drop_updated_at_triggers.sql`), правила ведения — [packages/db-schema/README.md](../packages/db-schema/README.md).
 
 ### Правила добавления миграций:
 1. **Строго последовательная нумерация:** Новые миграции именуются как `NNNN_<домен>.sql`.

@@ -46,8 +46,9 @@ chronosmanager/
 │   ├── app/                    # Корневой компонент App, роутинг, глобальные стили
 │   ├── features/               # Доменные модули (kanban, calendar, auth, settings, pomodoro)
 │   └── shared/                 # Переиспользуемые компоненты, хуки, адаптеры (gui/shared/storage/)
+├── packages/                   # Монорепо-пакеты (ADR-0008): db-schema/ — SSOT миграций и правил схемы
 ├── assets/                     # Ассеты приложения: иконки бандлов, скриншоты для README
-├── src-tauri/                  # Tauri 2 бэкенд: конфиг, Rust-код, database/migrations/ (SQL-миграции)
+├── src-tauri/                  # Tauri 2 бэкенд: конфиг, Rust-код (миграции вшиваются из packages/db-schema)
 ├── tests/                      # Контрактные, доменные и компонентные тесты
 ├── CHANGELOG.md                # История изменений (Keep a Changelog)
 ├── CONTRIBUTING.md             # Регламент контрибуции
@@ -62,7 +63,7 @@ chronosmanager/
 1. **Расположение активной базы данных:**
    - Дефолт Windows: `%APPDATA%\com.kanbantodo.app\todo.db`.
    - Переопределение: переменная `CHRONOS_DB_PATH`.
-2. **Иммутабельные миграции (`src-tauri/database/migrations/`):**
+2. **Иммутабельные миграции (`packages/db-schema/migrations/`):**
    - Один домен — один файл `NNNN_<domain>.sql`. Номера строго возрастают.
    - Изменять уже выпущенные миграции запрещено.
    - Каждая новая миграция регистрируется в двух раннерах (`src-tauri/src/db.rs` и `electron/main.ts`), что контролируется тестом `tests/schema-contract.test.cjs`.

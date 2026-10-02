@@ -9,13 +9,14 @@ import fs from "node:fs"
 // (контракт миграций tests/schema-contract.test.cjs читает electron/main.ts),
 // но main/preload больше не бандлятся vite-плагином.
 
-// Копия миграций в dist/database: Tauri их читает напрямую из
-// src-tauri/database/migrations, копия оставлена для полной портативности dist.
+// Копия миграций в dist/database: Tauri вшивает их компиляцией из
+// packages/db-schema/migrations (ADR-0008), копия оставлена для полной
+// портативности dist (packaged electron-раннер).
 function copyDatabaseMigrations(): Plugin {
   return {
     name: "chronos-copy-database-migrations",
     closeBundle() {
-      const src = path.resolve(__dirname, "src-tauri/database/migrations")
+      const src = path.resolve(__dirname, "packages/db-schema/migrations")
       const out = path.resolve(__dirname, "dist/database")
       fs.mkdirSync(out, { recursive: true })
       for (const file of fs.readdirSync(src)) {

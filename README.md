@@ -244,7 +244,7 @@ pnpm build:win
 - `calendars` и `calendar_events` — локальные и синхронизированные календарные события.
 - `templates` и `board_templates` — шаблоны повторяющихся задач и структуры досок.
 
-### Реестр миграций (`src-tauri/database/migrations/`):
+### Реестр миграций (`packages/db-schema/migrations/`):
 - `0001_initial_schema.sql` — базовые таблицы досок, колонок, задач, меток и подзадач.
 - `0002_calendars.sql` — календарные события и интеграция с дедлайнами.
 - `0003_focus_seconds.sql` — счетчики затраченного времени Pomodoro.

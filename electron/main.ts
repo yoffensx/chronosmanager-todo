@@ -151,7 +151,7 @@ function getDbPath(filename: string): string {
 }
 
 // Миграции применяются один раз и фиксируются в schema_migrations (правила —
-// src-tauri/database/README.md). Список синхронен db.rs; контракт — tests/schema-contract.test.cjs.
+// packages/db-schema/README.md). Список синхронен db.rs; контракт — tests/schema-contract.test.cjs.
 const MIGRATIONS: { version: number; file: string; description: string }[] = [
   { version: 1, file: "0001_core_kanban.sql", description: "core kanban: boards, columns, tasks" },
   { version: 2, file: "0002_labels.sql", description: "labels and task_labels" },
@@ -192,7 +192,7 @@ const MIGRATIONS: { version: number; file: string; description: string }[] = [
 
 function migrationsDir(): string {
   const candidates = [
-    path.join(__dirname, "../src-tauri/database/migrations"), // dev: рабочее дерево репозитория
+    path.join(__dirname, "../packages/db-schema/migrations"), // dev: рабочее дерево репозитория
     path.join(__dirname, "../database/migrations"), // packaged: dist/database (копирует vite-плагин)
   ]
   const dir = candidates.find((c) => fs.existsSync(path.join(c, MIGRATIONS[0].file)))

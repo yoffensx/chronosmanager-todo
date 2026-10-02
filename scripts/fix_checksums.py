@@ -12,7 +12,7 @@ from pathlib import Path
 sys.stdout.reconfigure(encoding="utf-8")
 
 migrations_dir = str(
-    Path(__file__).resolve().parents[1] / "src-tauri" / "database" / "migrations"
+    Path(__file__).resolve().parents[1] / "packages" / "db-schema" / "migrations"
 )
 db = os.environ.get("CHRONOS_DB_PATH") or os.path.expandvars(
     r"%APPDATA%\com.kanbantodo.app\todo.db"

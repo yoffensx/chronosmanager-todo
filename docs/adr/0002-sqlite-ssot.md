@@ -13,7 +13,7 @@
 
 - Дефолт Windows: `%APPDATA%\com.kanbantodo.app\todo.db` (`app_config_dir` идентификатора `com.kanbantodo.app`).
 - Переопределение: `CHRONOS_DB_PATH` (читают и Rust, и внешний Chronos MCP — путь общий).
-- Схема — только версионированными миграциями (`src-tauri/database/migrations/`).
+- Схема — только версионированными миграциями (`packages/db-schema/migrations/`, перенос из `src-tauri/database/` — ADR-0008).
 
 ## Последствия
 

@@ -46,8 +46,9 @@ chronosmanager/
 ├── src-tauri/                  # Бэкенд Tauri 2 (Rust)
 │   ├── src/                    # Модули Rust: main.rs, db.rs, commands/
 │   ├── capabilities/           # Манифесты разрешений и безопасности Tauri
-│   ├── database/migrations/    # SSOT версионированных SQL-миграций
 │   └── Cargo.toml              # Зависимости и конфигурация крейта
+├── packages/                   # Монорепо-пакеты (ADR-0008)
+│   └── db-schema/              # SSOT версионированных SQL-миграций и правил схемы
 ├── tests/                      # Интеграционные и доменные тесты
 │   ├── domain.test.ts          # Чистая доменная логика (WIP-лимиты, даты, recurrence)
 │   ├── schema-contract.test.cjs# Контракт паритета миграций SQLite
@@ -82,7 +83,7 @@ pnpm typecheck && pnpm test && cargo clippy --manifest-path src-tauri/Cargo.toml
 
 ## 5. Правила работы со схемой базы данных
 
-1. Любые изменения таблиц производятся **только** через создание нового файла миграции в `src-tauri/database/migrations/NNNN_<name>.sql`.
+1. Любые изменения таблиц производятся **только** через создание нового файла миграции в `packages/db-schema/migrations/NNNN_<name>.sql`.
 2. Изменять существующие миграции после коммита строго запрещено (инвариант иммутабельности).
 3. Новая миграция регистрируется в массивах миграций:
    - `src-tauri/src/db.rs`

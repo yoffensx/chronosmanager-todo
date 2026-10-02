@@ -14,9 +14,9 @@ db = os.environ.get("CHRONOS_DB_PATH") or os.path.expandvars(
     r"%APPDATA%\com.kanbantodo.app\todo.db"
 )
 
-# Read migration SQL files from chronosmanager src-tauri
+# Read migration SQL files from chronosmanager packages/db-schema (ADR-0008)
 migrations_dir = str(
-    Path(__file__).resolve().parents[1] / "src-tauri" / "database" / "migrations"
+    Path(__file__).resolve().parents[1] / "packages" / "db-schema" / "migrations"
 )
 migration_files = {
     6: "0006_columns_kind_blocked.sql",

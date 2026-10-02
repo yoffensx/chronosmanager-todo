@@ -6,7 +6,7 @@ const path = require('node:path');
 // Characterization: chronos-schema v0 (legacy todo.db) обязана иметь доменные таблицы,
 // а оба раннера (src-tauri/src/db.rs и electron/main.ts) — одинаковый список миграций.
 const root = path.join(__dirname, '..');
-const migrationsDir = path.join(root, 'src-tauri', 'database', 'migrations');
+const migrationsDir = path.join(root, 'packages', 'db-schema', 'migrations');
 const dbRs = fs.readFileSync(path.join(root, 'src-tauri', 'src', 'db.rs'), 'utf-8');
 const mainTs = fs.readFileSync(path.join(root, 'electron', 'main.ts'), 'utf-8');
 
@@ -24,7 +24,7 @@ test('migrations: naming convention и сквозная нумерация с 1'
 });
 
 test('contract: db.rs подключает каждый файл, версии = файлам', () => {
-  const wiredPaths = [...dbRs.matchAll(/include_str!\("\.\.\/database\/migrations\/([^"]+)"\)/g)].map((m) => m[1]);
+  const wiredPaths = [...dbRs.matchAll(/include_str!\("\.\.\/\.\.\/packages\/db-schema\/migrations\/([^"]+)"\)/g)].map((m) => m[1]);
   assert.deepStrictEqual(wiredPaths, files, 'include_str! в db.rs не совпадает со списком файлов миграций');
   const versions = [...dbRs.matchAll(/version:\s*(\d+)/g)].map((m) => Number(m[1]));
   assert.deepStrictEqual(versions, files.map((_, i) => i + 1), 'версии в db.rs не совпадают с нумерацией файлов');
