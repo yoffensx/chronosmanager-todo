@@ -8,6 +8,8 @@
 
 ### Добавлено
 - Supabase-бэкенд облачной синхронизации перенесён из монорепозитория talos в канонический каталог `supabase/` (Edge Functions `agent-api` / `ai-breakdown` / `cloudflare-d1-proxy`, миграции схемы, `config.toml`); для Deno-функций отключён линт Biome (`supabase/biome.json`).
+- Синхронизация календарей и шаблонов через Supabase: `calendars`, `calendar_events` и `templates` в адаптере `supabase-sync.ts` переведены с localStorage-aux на полноценные таблицы Supabase (чтение/запись с non-blocking fallback на aux); поддзадачи передают `done` и `due_date` с двусторонним паритетом `done` ↔ `completed`.
+- Миграция Supabase `20261001000000_postgres_parity.sql` — доведение облачной схемы до паритета с SQLite-каноном: `kind`/`wip_limit` колонок, `dependency_ids` задач, таблицы `calendars`/`calendar_events`, триггер `sync_subtask_completed` (двусторонний `done` ↔ `completed`), пополнение publication `supabase_realtime`.
 
 ### Планируется
 - Автоматическое создание локальных резервных копий БД перед применением новых миграций.

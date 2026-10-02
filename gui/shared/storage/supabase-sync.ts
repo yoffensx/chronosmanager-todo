@@ -7,6 +7,7 @@ import { getSupabase, getCurrentUserId, requireUserId } from "@/features/auth/li
 import type { SupabaseClient } from "@supabase/supabase-js"
 import type {
   Board,
+  CalendarSource,
   Column,
   ExternalCalendar,
   CalendarEvent,
@@ -123,9 +124,44 @@ function rowToSubtask(r: Record<string, unknown>): Subtask {
     id: r.id as string,
     taskId: r.task_id as string,
     title: r.title as string,
-    done: r.completed as boolean,
-    position: r.position as number,
-    dueDate: null, // subtask due date stored locally only for now
+    done: Boolean(r.completed ?? r.done),
+    position: (r.position as number) ?? 0,
+    dueDate: (r.due_date as string | null) ?? null,
+  }
+}
+
+function rowToCalendar(r: Record<string, unknown>): ExternalCalendar {
+  return {
+    id: r.id as string,
+    name: r.name as string,
+    color: (r.color as string) ?? "#6366f1",
+    source: (r.source as CalendarSource) ?? "ics-url",
+    url: (r.url as string | null) ?? null,
+    googleCalendarId: (r.google_calendar_id as string | null) ?? null,
+    lastSyncedAt: (r.last_synced_at as string | null) ?? null,
+  }
+}
+
+function rowToCalendarEvent(r: Record<string, unknown>): CalendarEvent {
+  return {
+    id: r.id as string,
+    calendarId: r.calendar_id as string,
+    uid: (r.uid as string) ?? (r.id as string),
+    title: r.title as string,
+    description: (r.description as string | null) ?? "",
+    start: (r.start as string) ?? (r.start_time as string),
+    end: (r.end as string | null) ?? (r.end_time as string | null) ?? null,
+    allDay: Boolean(r.all_day),
+  }
+}
+
+function rowToTemplate(r: Record<string, unknown>): Template {
+  return {
+    id: r.id as string,
+    name: r.name as string,
+    kind: (r.kind as "task" | "board") ?? "task",
+    payload: r.payload as any,
+    createdAt: (r.created_at as string | null) ?? new Date().toISOString(),
   }
 }
 
@@ -190,15 +226,27 @@ export class SupabaseSyncStorage implements Storage {
     }
     const aux = loadAux(uid_val)
 
-    const [boards, columns, labels, tasks, taskLabels, subtasks] =
-      await Promise.all([
-        supabase.from("boards").select("*").order("position"),
-        supabase.from("columns").select("*").order("position"),
-        supabase.from("labels").select("*"),
-        supabase.from("tasks").select("*").is("deleted_at", null).order("position"),
-        supabase.from("task_labels").select("task_id, label_id"),
-        supabase.from("subtasks").select("*").order("position"),
-      ])
+    const [
+      boards,
+      columns,
+      labels,
+      tasks,
+      taskLabels,
+      subtasks,
+      dbCalendars,
+      dbEvents,
+      dbTemplates,
+    ] = await Promise.all([
+      supabase.from("boards").select("*").order("position"),
+      supabase.from("columns").select("*").order("position"),
+      supabase.from("labels").select("*"),
+      supabase.from("tasks").select("*").is("deleted_at", null).order("position"),
+      supabase.from("task_labels").select("task_id, label_id"),
+      supabase.from("subtasks").select("*").order("position"),
+      supabase.from("calendars").select("*"),
+      supabase.from("calendar_events").select("*"),
+      supabase.from("templates").select("*"),
+    ])
 
     assert(boards.data, boards.error, "load:boards")
     assert(columns.data, columns.error, "load:columns")
@@ -222,6 +270,21 @@ export class SupabaseSyncStorage implements Storage {
       subtasksByTask.get(taskId)!.push(rowToSubtask(r))
     }
 
+    const calendars =
+      !dbCalendars.error && dbCalendars.data && dbCalendars.data.length > 0
+        ? (dbCalendars.data as Record<string, unknown>[]).map(rowToCalendar)
+        : aux.calendars
+
+    const events =
+      !dbEvents.error && dbEvents.data && dbEvents.data.length > 0
+        ? (dbEvents.data as Record<string, unknown>[]).map(rowToCalendarEvent)
+        : aux.events
+
+    const templates =
+      !dbTemplates.error && dbTemplates.data && dbTemplates.data.length > 0
+        ? (dbTemplates.data as Record<string, unknown>[]).map(rowToTemplate)
+        : aux.templates
+
     return {
       boards: (boards.data! as Record<string, unknown>[]).map(rowToBoard),
       columns: (columns.data! as Record<string, unknown>[]).map(rowToColumn),
@@ -233,9 +296,9 @@ export class SupabaseSyncStorage implements Storage {
           subtasksByTask.get(r.id as string) ?? [],
         ),
       ),
-      calendars: aux.calendars,
-      events: aux.events,
-      templates: aux.templates,
+      calendars,
+      events,
+      templates,
     }
   }
 
@@ -486,7 +549,9 @@ export class SupabaseSyncStorage implements Storage {
       user_id: userId(),
       title: subtask.title,
       completed: subtask.done,
+      done: subtask.done,
       position: subtask.position,
+      due_date: subtask.dueDate ?? null,
     })
     check(error, "createSubtask")
   }
@@ -499,7 +564,9 @@ export class SupabaseSyncStorage implements Storage {
         user_id: userId(),
         title: st.title,
         completed: st.done,
+        done: st.done,
         position: st.position,
+        due_date: st.dueDate ?? null,
       }))
     )
     check(error, "createSubtasks")
@@ -511,7 +578,11 @@ export class SupabaseSyncStorage implements Storage {
   ): Promise<void> {
     const row: Record<string, unknown> = {}
     if (patch.title !== undefined) row.title = patch.title
-    if (patch.done !== undefined) row.completed = patch.done
+    if (patch.done !== undefined) {
+      row.completed = patch.done
+      row.done = patch.done
+    }
+    if (patch.dueDate !== undefined) row.due_date = patch.dueDate
     if (patch.position !== undefined) row.position = patch.position
     if (Object.keys(row).length === 0) return
     const { error } = await supabase.from("subtasks").update(row).eq("id", id)
@@ -523,9 +594,7 @@ export class SupabaseSyncStorage implements Storage {
     check(error, "deleteSubtask")
   }
 
-  // ── calendars / events / templates — device-local ─────────────────────────
-  // Not yet backed by Supabase tables, so we persist them per-user in
-  // localStorage (see loadAux/saveAux) instead of dropping them on reload.
+  // ── calendars / events / templates ─────────────────────────────────────────
 
   async saveCalendar(cal: ExternalCalendar): Promise<void> {
     const uid = userId()
@@ -535,6 +604,21 @@ export class SupabaseSyncStorage implements Storage {
     if (idx >= 0) aux.calendars[idx] = cal
     else aux.calendars.push(cal)
     saveAux(uid, aux)
+
+    try {
+      await supabase.from("calendars").upsert({
+        id: cal.id,
+        user_id: uid,
+        name: cal.name,
+        color: cal.color,
+        source: cal.source,
+        url: cal.url ?? null,
+        google_calendar_id: cal.googleCalendarId ?? null,
+        last_synced_at: cal.lastSyncedAt ?? null,
+      })
+    } catch {
+      // Non-blocking fallback to aux
+    }
   }
 
   async deleteCalendar(id: string): Promise<void> {
@@ -544,6 +628,12 @@ export class SupabaseSyncStorage implements Storage {
     aux.calendars = aux.calendars.filter((c) => c.id !== id)
     aux.events = aux.events.filter((e) => e.calendarId !== id)
     saveAux(uid, aux)
+
+    try {
+      await supabase.from("calendars").delete().eq("id", id)
+    } catch {
+      // Non-blocking fallback to aux
+    }
   }
 
   async replaceCalendarEvents(
@@ -558,6 +648,27 @@ export class SupabaseSyncStorage implements Storage {
       ...events,
     ]
     saveAux(uid, aux)
+
+    try {
+      await supabase.from("calendar_events").delete().eq("calendar_id", calendarId)
+      if (events.length > 0) {
+        await supabase.from("calendar_events").insert(
+          events.map((e) => ({
+            id: e.id,
+            user_id: uid,
+            calendar_id: calendarId,
+            uid: e.uid,
+            title: e.title,
+            description: e.description ?? "",
+            start: e.start,
+            end: e.end ?? null,
+            all_day: e.allDay ?? false,
+          })),
+        )
+      }
+    } catch {
+      // Non-blocking fallback to aux
+    }
   }
 
   async createTemplate(template: Template): Promise<void> {
@@ -566,6 +677,18 @@ export class SupabaseSyncStorage implements Storage {
     const aux = loadAux(uid)
     aux.templates.push(template)
     saveAux(uid, aux)
+
+    try {
+      await supabase.from("templates").insert({
+        id: template.id,
+        user_id: uid,
+        name: template.name,
+        kind: template.kind,
+        payload: template.payload,
+      })
+    } catch {
+      // Non-blocking fallback to aux
+    }
   }
 
   async deleteTemplate(id: string): Promise<void> {
@@ -574,6 +697,12 @@ export class SupabaseSyncStorage implements Storage {
     const aux = loadAux(uid)
     aux.templates = aux.templates.filter((t) => t.id !== id)
     saveAux(uid, aux)
+
+    try {
+      await supabase.from("templates").delete().eq("id", id)
+    } catch {
+      // Non-blocking fallback to aux
+    }
   }
 
   // ── backup ─────────────────────────────────────────────────────────────────
