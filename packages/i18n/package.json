@@ -1,0 +1,7 @@
+{
+	"name": "@chronos/i18n",
+	"version": "0.0.0",
+	"private": true,
+	"description": "Словари UI-переводов Chronos (ru/en/es/de/fr/pl): en — статическая база, остальные — динамические чанки. Потребление через алиас @/shared/lib/i18n (маппинг — tsconfig/vite/vitest).",
+	"license": "MIT"
+}

@@ -18,8 +18,11 @@
 		"noFallthroughCasesInSwitch": true,
 		"baseUrl": ".",
 		"paths": {
-			"@/*": ["./gui/*"],
-			"@chronos/core/*": ["./packages/core/src/*"]
+			// Монорепо-пакеты (ADR-0008): специфичные маппинги до общего "@/"
+			"@chronos/core/*": ["./packages/core/src/*"],
+			"@/shared/lib/i18n/*": ["./packages/i18n/src/i18n/*"],
+			"@/shared/lib/i18n": ["./packages/i18n/src/i18n.ts"],
+			"@/*": ["./gui/*"]
 		}
 	},
 	"include": ["gui", "packages", "tests", "vite-env.d.ts"]
