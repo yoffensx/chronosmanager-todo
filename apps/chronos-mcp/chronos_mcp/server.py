@@ -65,11 +65,21 @@ class ToolContext:
         )
 
 
-def _store() -> ChronosTaskStore:
+def get_store() -> ChronosTaskStore:
+    """Фабрика стора: PG (CHRONOS_PG_DSN, схема chronos — ADR-0011) или SQLite."""
+    dsn = os.environ.get("CHRONOS_PG_DSN")
+    if dsn:
+        from chronos_store.chronos_pg import ChronosPgTaskStore
+
+        return ChronosPgTaskStore(dsn)  # type: ignore[return-value]
     db = DB_PATH or os.environ.get("CHRONOS_DB_PATH") or (str(_DEFAULT_DB) if _DEFAULT_DB else "")
     if not db:
         raise ValueError("CHRONOS_DB_PATH не задан (Chronos — единственный SSOT)")
     return ChronosTaskStore(db)
+
+
+# Историческое имя (внутренние вызовы); публичный вход — get_store()
+_store = get_store
 
 
 def _truncate(text: str) -> str:

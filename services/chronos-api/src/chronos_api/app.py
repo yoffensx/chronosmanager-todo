@@ -1,9 +1,13 @@
 """chronos-api — HTTP-фасад домена Chronos (ADR-0011).
 
-Единая точка входа платформенного контура: /healthz, /metrics и MCP
-streamable-HTTP на /mcp (инструменты chronos__* поверх ChronosTaskStore).
-Стор — тот же, что у MCP stdio (CHRONOS_DB_PATH); PG-адаптер ChronosPgTaskStore
-и издатель шины aegis_event_bus — следующая итерация (ADR-0011, чек-лист).
+Единая точка входа платформенного контура:
+  /mcp    — MCP streamable-HTTP (инструменты chronos__*);
+  /api/*  — REST для потребителей без MCP (aegis task, link_commit_task);
+  /healthz, /metrics — живость и метрики;
+  Materializer — потребитель шины (recon./attack./bot. → карточки) и издатель
+  chronos.card_* через transactional outbox (стор пишет public.outbox_events).
+
+Стор — один на все каналы: ChronosPgTaskStore при CHRONOS_PG_DSN, иначе SQLite.
 """
 
 from __future__ import annotations
@@ -20,28 +24,52 @@ from fastapi.responses import JSONResponse, PlainTextResponse
 from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
 from starlette.routing import Mount
 
+from chronos_api.rest import router as rest_router
+
 # stateless + json: контейнер без sticky-сессий, JSON-RPC ответами без SSE
 session_manager = StreamableHTTPSessionManager(
     app=mcp_server, event_store=None, json_response=True, stateless=True
 )
 
 _REQ_COUNTS: Counter[str] = Counter()
+_materializer = None
 
 
 @asynccontextmanager
 async def _lifespan(_: FastAPI):
     async with session_manager.run():
+        nats_url = os.environ.get("NATS_URL")
+        if nats_url:
+            from chronos_api.bus import Materializer
+
+            global _materializer
+            _materializer = Materializer(
+                nats_url=nats_url,
+                user=os.environ.get("NATS_USER", ""),
+                password=os.environ.get("NATS_PASSWORD", ""),
+                store=_get_store(),
+            )
+            await _materializer.start()
         yield
+        if _materializer:
+            await _materializer.stop()
+
+
+def _get_store():
+    from chronos_mcp.server import get_store
+
+    return get_store()
 
 
 app = FastAPI(
     title="chronos-api",
-    version="0.1.0",
+    version="0.3.0",
     lifespan=_lifespan,
     docs_url=None,
     redoc_url=None,
     openapi_url=None,
 )
+app.include_router(rest_router)
 
 
 @app.middleware("http")

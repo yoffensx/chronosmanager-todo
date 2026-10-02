@@ -4,15 +4,19 @@ build-backend = "hatchling.build"
 
 [project]
 name = "chronos-store"
-version = "0.1.0"
-description = "Chronos Store — единственный SSOT-доступ к Chronos SQLite: доменные типы, ChronosTaskStore, вшитые миграции"
+version = "0.2.0"
+description = "Chronos Store — SSOT-доступ к хранилищу задач: доменные типы, ChronosTaskStore (SQLite) и ChronosPgTaskStore (optional extra [pg], схема chronos — ADR-0011)"
 requires-python = ">=3.10"
 license = "MIT"
 authors = [
     { name = "Aegis Core Architecture", email = "core@aegis.internal" },
 ]
 # Чистый адаптер хранилища: только стандартная библиотека (sqlite3, json, pathlib).
+# PG-адаптер — optional extra: pip install chronos-store[pg]
 dependencies = []
+
+[project.optional-dependencies]
+pg = ["psycopg[binary]>=3.2"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["chronos_store"]

@@ -179,13 +179,14 @@ wheels = [
 
 [[package]]
 name = "chronos-api"
-version = "0.1.0"
+version = "0.3.0"
 source = { editable = "services/chronos-api" }
 dependencies = [
     { name = "chronos-mcp" },
-    { name = "chronos-store" },
+    { name = "chronos-store", extra = ["pg"] },
     { name = "fastapi" },
     { name = "mcp" },
+    { name = "nats-py" },
     { name = "psycopg", extra = ["binary"] },
     { name = "uvicorn" },
 ]
@@ -193,9 +194,10 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "chronos-mcp", editable = "apps/chronos-mcp" },
-    { name = "chronos-store", editable = "packages/chronos-store" },
+    { name = "chronos-store", extras = ["pg"], editable = "packages/chronos-store" },
     { name = "fastapi", specifier = ">=0.115" },
     { name = "mcp", specifier = ">=1.0.0,<2.0.0" },
+    { name = "nats-py", specifier = ">=2.9" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
     { name = "uvicorn", specifier = ">=0.30" },
 ]
@@ -213,8 +215,17 @@ requires-dist = [{ name = "mcp", specifier = ">=1.0.0,<2.0.0" }]
 
 [[package]]
 name = "chronos-store"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "packages/chronos-store" }
+
+[package.optional-dependencies]
+pg = [
+    { name = "psycopg", extra = ["binary"] },
+]
+
+[package.metadata]
+requires-dist = [{ name = "psycopg", extras = ["binary"], marker = "extra == 'pg'", specifier = ">=3.2" }]
+provides-extras = ["pg"]
 
 [[package]]
 name = "click"
@@ -430,6 +441,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/ba/93/0142dc84a666daf8ad51a34268f34c12fd6fda4f3810c4be2504eecc8212/mcp-1.30.0.tar.gz", hash = "sha256:445414625fce5c295faa505bb11bacece661ab6f4028d57c935db57820b7a3e4", size = 680511, upload-time = "2026-09-07T14:34:15.845Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/f5/f4/e58bc33317c92a0203664daaf00bf6f41166cc0149e5d6870a03f7cd004a/mcp-1.30.0-py3-none-any.whl", hash = "sha256:666edb5009503e1047c9d60346a756f94b261f05cc2625f23d41c728ffc484d0", size = 234581, upload-time = "2026-09-07T14:34:14.266Z" },
+]
+
+[[package]]
+name = "nats-py"
+version = "2.16.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/2c/c8/739b72c9201081e48000884d476231873ac82f7247c43b33823eaf3c0bfb/nats_py-2.16.0.tar.gz", hash = "sha256:1d137ed7afc9b59033b3199324c6237df2016a5091935871344a787eba6b72fc", size = 79731, upload-time = "2026-09-16T07:47:21.843Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/48/a3/16cec37172144d3362d7551bb823a098b2b2903281fc095dfe4480b8c2fd/nats_py-2.16.0-py3-none-any.whl", hash = "sha256:aeb1ff123966c05833d26c7df7e1d54c1c6d32b612428b21677a2e921f1fecae", size = 93578, upload-time = "2026-09-16T07:47:20.799Z" },
 ]
 
 [[package]]

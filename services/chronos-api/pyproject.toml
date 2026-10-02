@@ -4,17 +4,18 @@ build-backend = "hatchling.build"
 
 [project]
 name = "chronos-api"
-version = "0.1.0"
+version = "0.3.0"
 description = "Chronos API — HTTP-фасад домена задач платформы: /healthz, /metrics, MCP streamable-HTTP (ADR-0011)"
 requires-python = ">=3.10"
 license = "MIT"
 dependencies = [
     "chronos-mcp",
-    "chronos-store",
+    "chronos-store[pg]",
     "fastapi>=0.115",
     "uvicorn>=0.30",
     "mcp>=1.0.0,<2.0.0",
     "psycopg[binary]>=3.2",
+    "nats-py>=2.9",
 ]
 
 [tool.uv.sources]

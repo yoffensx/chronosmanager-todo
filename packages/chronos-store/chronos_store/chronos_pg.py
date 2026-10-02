@@ -1,12 +1,17 @@
 """ChronosPgTaskStore — PostgreSQL-адаптер контракта ChronosTaskStore (ADR-0011).
 
-Та же поверхность методов, что у SQLite-стора (packages/chronos-store), спроецированная
+Та же поверхность методов, что у SQLite-стора (chronos_sqlite.py), спроецированная
 на платформенную схему `chronos` (ops-meta, 16_chronos.sql): UUID-ключи, timestamptz,
 JSONB dependency_ids, бамп updated_at триггером chronos.fn_touch_row. Константы
 kind-модели и DONE_KEEP_VISIBLE — один SSOT из chronos_store.chronos_sqlite.
 
-Назначение: серверный контур (chronos-api / MCP-remote для серверных агентов);
-десктопный контур продолжает работать на SQLite. Outbox/шина — выше по стеку.
+Назначение: серверный контур (chronos-api: MCP + REST + материализация событий
+шины); десктопный контур продолжает работать на SQLite. Мутации публикуют
+chronos.card_* события через transactional outbox (public.outbox_events,
+13_outbox.sql) — мост в JetStream делает outbox-publisher платформы.
+
+Драйвер: `pip install chronos-store[pg]` (psycopg[binary]); сам импорт модуля
+не требует psycopg до инстанцирования — zero-dep окружения остаются рабочими.
 """
 
 from __future__ import annotations
@@ -18,7 +23,6 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import Any
 
-import psycopg
 from chronos_store.chronos_sqlite import (
     CHRONOS_KINDS,
     DONE_KEEP_VISIBLE,
@@ -27,8 +31,24 @@ from chronos_store.chronos_sqlite import (
     TALOS_TO_KIND,
 )
 from chronos_store.entities import Subtask, TaskCard
-from psycopg.rows import dict_row
-from psycopg.types.json import Jsonb
+
+try:  # psycopg — optional extra ([pg]); живой импорт нужен только при подключении
+    import psycopg
+    from psycopg.rows import dict_row
+    from psycopg.types.json import Jsonb
+except ImportError as _exc:  # pragma: no cover
+    psycopg = None  # type: ignore[assignment]
+    dict_row = None  # type: ignore[assignment]
+    Jsonb = None  # type: ignore[assignment]
+    _PSYCOPG_ERR = _exc
+
+
+def _require_psycopg() -> None:
+    if psycopg is None:
+        raise RuntimeError(
+            "psycopg не установлен: pip install 'chronos-store[pg]' "
+            "(PostgreSQL-адаптер — optional extra, ADR-0011)"
+        ) from _PSYCOPG_ERR
 
 
 def _iso(value: Any) -> str | None:
@@ -53,19 +73,36 @@ def _uuid(value: Any) -> Any:
 class ChronosPgTaskStore:
     """PG-стор с поверхностью методов, идентичной ChronosTaskStore (SQLite)."""
 
-    def __init__(self, dsn: str) -> None:
+    def __init__(self, dsn: str, board: str = "aegis-platform") -> None:
+        _require_psycopg()
         # search_path=chronos по умолчанию; если DSN уже задаёт options (песочницы
         # тестов ставят свою схему), не перебиваем — _conn() ничего не форсирует.
         if "options=" not in dsn:
             sep = "&" if "?" in dsn else "?"
             dsn = f"{dsn}{sep}options=-csearch_path%3Dchronos"
         self.dsn = dsn
+        self.board_name = board
         self._conn_kwargs = {"conninfo": dsn, "row_factory": dict_row}
 
     @contextmanager
     def _conn(self) -> Iterator[psycopg.Connection]:
         with psycopg.connect(**self._conn_kwargs) as con:
             yield con
+
+    # -- transactional outbox (13_outbox.sql; мост в JetStream — outbox-publisher)
+    def _emit(
+        self,
+        con: psycopg.Connection,
+        event_type: str,
+        aggregate_id: str,
+        payload: dict[str, Any],
+    ) -> None:
+        """Пишет chronos.card_* событие в public.outbox_events (та же транзакция)."""
+        con.execute(
+            "INSERT INTO public.outbox_events (event_id, event_type, aggregate_id, payload)"
+            " VALUES (%s, %s, %s, %s)",
+            (_uuid(str(uuid.uuid4())), event_type, aggregate_id, Jsonb(payload)),
+        )
 
     # -- bootstrap -----------------------------------------------------------
     def _ensure_board(self, con: psycopg.Connection, project: str) -> str:
@@ -223,6 +260,7 @@ class ChronosPgTaskStore:
         priority: str = "medium",
         task_id: str | None = None,
         dependency_ids: list[str] | None = None,
+        aggregate_ref: str | None = None,
     ) -> TaskCard:
         """Создание карточки; с незакрытыми родителями → To Do (fan-in, ADR-0006)."""
         tid = task_id or str(uuid.uuid4())
@@ -234,13 +272,17 @@ class ChronosPgTaskStore:
             cid = self._column_id(con, board_id, column)
             if deps and self._unfinished_deps_count(con, deps) > 0:
                 cid = self._column_id(con, board_id, "To Do")
+            kind = con.execute(
+                "SELECT kind FROM columns WHERE id = %s", (_uuid(cid),)
+            ).fetchone()["kind"]
             pos = con.execute(
                 "SELECT COALESCE(MAX(position), -1) AS p FROM cards WHERE column_id = %s",
                 (_uuid(cid),),
             ).fetchone()["p"]
             con.execute(
                 "INSERT INTO cards (id, board_id, column_id, title, description, priority,"
-                " position, dependency_ids, created_by) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                " position, dependency_ids, aggregate_ref, created_by)"
+                " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
                 (
                     _uuid(tid),
                     _uuid(board_id),
@@ -249,9 +291,24 @@ class ChronosPgTaskStore:
                     description,
                     priority,
                     int(pos) + 1,
-                    Jsonb(deps),
+                    Jsonb(deps) if deps else Jsonb([]),
+                    aggregate_ref,
                     "chronos-api",
                 ),
+            )
+            self._emit(
+                con,
+                "chronos.card_created.v1",
+                tid,
+                {
+                    "cardId": tid,
+                    "boardId": board_id,
+                    "title": title,
+                    "aggregateRef": aggregate_ref,
+                    "fromKind": None,
+                    "toKind": kind,
+                    "actor": "chronos-api",
+                },
             )
         card = self.get_task(tid)
         assert card is not None
@@ -324,7 +381,10 @@ class ChronosPgTaskStore:
     def set_task_status(self, task_id: str, new_status: str) -> bool:
         with self._conn() as con:
             row = con.execute(
-                "SELECT board_id FROM cards WHERE id = %s AND deleted_at IS NULL", (_uuid(task_id),)
+                "SELECT t.board_id, c.kind AS cur_kind FROM cards t"
+                " JOIN columns c ON c.id = t.column_id"
+                " WHERE t.id = %s AND t.deleted_at IS NULL",
+                (_uuid(task_id),),
             ).fetchone()
             if not row:
                 return False
@@ -341,6 +401,20 @@ class ChronosPgTaskStore:
             if kind == "done":
                 self._promote_unblocked_children(con)
                 self._archive_stale_done(con)
+            self._emit(
+                con,
+                "chronos.card_completed.v1" if kind == "done" else "chronos.card_moved.v1",
+                task_id,
+                {
+                    "cardId": task_id,
+                    "boardId": str(row["board_id"]),
+                    "title": "",
+                    "aggregateRef": None,
+                    "fromKind": row["cur_kind"],
+                    "toKind": kind,
+                    "actor": "chronos-api",
+                },
+            )
             return True
 
     def block_task(self, task_id: str, reason: str | None = None) -> bool:
@@ -359,6 +433,20 @@ class ChronosPgTaskStore:
             con.execute(
                 "UPDATE cards SET column_id = %s, description = %s WHERE id = %s",
                 (_uuid(cid), desc, _uuid(task_id)),
+            )
+            self._emit(
+                con,
+                "chronos.card_moved.v1",
+                task_id,
+                {
+                    "cardId": task_id,
+                    "boardId": str(row["board_id"]),
+                    "title": "",
+                    "aggregateRef": None,
+                    "fromKind": None,
+                    "toKind": "blocked",
+                    "actor": "chronos-api",
+                },
             )
             return True
 
@@ -533,6 +621,20 @@ class ChronosPgTaskStore:
             )
             self._promote_unblocked_children(con)
             self._archive_stale_done(con)
+            self._emit(
+                con,
+                "chronos.card_completed.v1",
+                task_id,
+                {
+                    "cardId": task_id,
+                    "boardId": str(task["board_id"]),
+                    "title": str(task["title"]),
+                    "aggregateRef": task.get("aggregate_ref"),
+                    "fromKind": None,
+                    "toKind": "done",
+                    "actor": "chronos-api",
+                },
+            )
             return {"id": task_id, "status": "Done", "completed_at": _iso(now), "force": force}
 
     # -- проекция ------------------------------------------------------------
