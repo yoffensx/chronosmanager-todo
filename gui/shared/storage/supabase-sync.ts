@@ -4,12 +4,6 @@
  * scoped to the logged-in user via RLS policies (auth.uid() = user_id).
  */
 
-import type { SupabaseClient } from "@supabase/supabase-js";
-import {
-	getCurrentUserId,
-	getSupabase,
-	requireUserId,
-} from "@/features/auth/lib/supabase";
 import type {
 	Board,
 	CalendarEvent,
@@ -21,7 +15,13 @@ import type {
 	Subtask,
 	Task,
 	Template,
-} from "@/shared/lib/types";
+} from "@chronos/core/types";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+	getCurrentUserId,
+	getSupabase,
+	requireUserId,
+} from "@/features/auth/lib/supabase";
 import { uid } from "@/shared/lib/utils";
 import type {
 	CreateTaskInput,

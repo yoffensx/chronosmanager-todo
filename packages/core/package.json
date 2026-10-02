@@ -1,0 +1,7 @@
+{
+	"name": "@chronos/core",
+	"version": "0.0.0",
+	"private": true,
+	"description": "Чистая доменная логика Chronos без I/O: типы (Board/Column/Task/Subtask), авто-архив (DONE_KEEP_VISIBLE), корзина, повторения, move-guards. Потребители: gui/* через алиас @chronos/core/*, доменные тесты tests/*.test.ts.",
+	"license": "MIT"
+}

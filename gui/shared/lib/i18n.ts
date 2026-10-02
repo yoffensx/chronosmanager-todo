@@ -1,8 +1,12 @@
-import { useSyncExternalStore } from "react"
-import { ru, enUS, es, de, fr, pl, type Locale } from "date-fns/locale"
-import { useSettings, getStoredLocale, type LocaleKey } from "@/shared/lib/theme"
-import type { Priority, Recurrence, ColumnKind } from "@/shared/lib/types"
-import { dict as dictEn } from "./i18n/en"
+import type { ColumnKind, Priority, Recurrence } from "@chronos/core/types";
+import { de, enUS, es, fr, type Locale, pl, ru } from "date-fns/locale";
+import { useSyncExternalStore } from "react";
+import {
+	getStoredLocale,
+	type LocaleKey,
+	useSettings,
+} from "@/shared/lib/theme";
+import { dict as dictEn } from "./i18n/en";
 
 /**
  * Словари UI-переводов разбиты по локалям (gui/shared/lib/i18n/<локаль>.ts):
@@ -15,78 +19,96 @@ import { dict as dictEn } from "./i18n/en"
  * только в окне загрузки). Когда словарь готов, потребители useI18n
  * перерисовываются через useSyncExternalStore.
  */
-export type TranslationKey = keyof typeof dictEn
+export type TranslationKey = keyof typeof dictEn;
 
 /** Тип функции перевода, возвращаемой useI18n(). */
-export type TranslationFn = (key: TranslationKey) => string
+export type TranslationFn = (key: TranslationKey) => string;
 
-const DICTS: Partial<Record<LocaleKey, Record<TranslationKey, string>>> = { en: dictEn }
-const pending = new Map<LocaleKey, Promise<void>>()
-let version = 0
-const listeners = new Set<() => void>()
+const DICTS: Partial<Record<LocaleKey, Record<TranslationKey, string>>> = {
+	en: dictEn,
+};
+const pending = new Map<LocaleKey, Promise<void>>();
+let version = 0;
+const listeners = new Set<() => void>();
 
-const LOADERS: Record<LocaleKey, () => Promise<{ dict: Record<TranslationKey, string> }>> = {
-  ru: () => import("./i18n/ru"),
-  en: () => import("./i18n/en"),
-  es: () => import("./i18n/es"),
-  de: () => import("./i18n/de"),
-  fr: () => import("./i18n/fr"),
-  pl: () => import("./i18n/pl"),
-}
+const LOADERS: Record<
+	LocaleKey,
+	() => Promise<{ dict: Record<TranslationKey, string> }>
+> = {
+	ru: () => import("./i18n/ru"),
+	en: () => import("./i18n/en"),
+	es: () => import("./i18n/es"),
+	de: () => import("./i18n/de"),
+	fr: () => import("./i18n/fr"),
+	pl: () => import("./i18n/pl"),
+};
 
 function subscribeI18n(cb: () => void): () => void {
-  listeners.add(cb)
-  return () => {
-    listeners.delete(cb)
-  }
+	listeners.add(cb);
+	return () => {
+		listeners.delete(cb);
+	};
 }
 
 function getI18nVersion(): number {
-  return version
+	return version;
 }
 
 /** Догрузить словарь локали (идемпотентно, результат кэшируется). */
 export function ensureLocale(locale: LocaleKey): Promise<void> {
-  if (DICTS[locale]) return Promise.resolve()
-  let p = pending.get(locale)
-  if (!p) {
-    p = LOADERS[locale]()
-      .then((m) => {
-        DICTS[locale] = m.dict
-        version++
-        listeners.forEach((l) => l())
-      })
-      .catch((err) => {
-        console.error("[i18n] Failed to load dictionary for locale:", locale, err)
-      })
-    pending.set(locale, p)
-  }
-  return p
+	if (DICTS[locale]) return Promise.resolve();
+	let p = pending.get(locale);
+	if (!p) {
+		p = LOADERS[locale]()
+			.then((m) => {
+				DICTS[locale] = m.dict;
+				version++;
+				listeners.forEach((l) => {
+					l();
+				});
+			})
+			.catch((err) => {
+				console.error(
+					"[i18n] Failed to load dictionary for locale:",
+					locale,
+					err,
+				);
+			});
+		pending.set(locale, p);
+	}
+	return p;
 }
 
 // Словарь сохранённой локали начинает грузиться сразу при импорте модуля —
 // раньше первого рендера; окно до загрузки показывает английскую базу.
-void ensureLocale(getStoredLocale())
+void ensureLocale(getStoredLocale());
 
-const DATE_LOCALES: Record<LocaleKey, Locale> = { ru, en: enUS, es, de, fr, pl }
+const DATE_LOCALES: Record<LocaleKey, Locale> = {
+	ru,
+	en: enUS,
+	es,
+	de,
+	fr,
+	pl,
+};
 
 const PRIORITY_KEY: Record<Priority, TranslationKey> = {
-  high: "priorityHigh",
-  medium: "priorityMedium",
-  low: "priorityLow",
-}
+	high: "priorityHigh",
+	medium: "priorityMedium",
+	low: "priorityLow",
+};
 
 const RECURRENCE_KEY: Record<Recurrence, TranslationKey> = {
-  none: "recNone",
-  daily: "recDaily",
-  weekly: "recWeekly",
-  monthly: "recMonthly",
-}
+	none: "recNone",
+	daily: "recDaily",
+	weekly: "recWeekly",
+	monthly: "recMonthly",
+};
 
 /** Перевести ключ в конкретной локали (фолбэк — английская база). */
 export function translate(key: TranslationKey, locale: LocaleKey): string {
-  const dict = DICTS[locale]
-  return dict?.[key] ?? dictEn[key]
+	const dict = DICTS[locale];
+	return dict?.[key] ?? dictEn[key];
 }
 
 /**
@@ -96,27 +118,34 @@ export function translate(key: TranslationKey, locale: LocaleKey): string {
  * доски — не хук, работает вне React.
  */
 export function getDefaultColumns(): { name: string; kind: ColumnKind }[] {
-  return [
-    { name: "To Do", kind: "todo" },
-    { name: "Ready", kind: "ready" },
-    { name: "In Progress", kind: "in_progress" },
-    { name: "Blocked", kind: "blocked" },
-    { name: "Done", kind: "done" },
-  ]
+	return [
+		{ name: "To Do", kind: "todo" },
+		{ name: "Ready", kind: "ready" },
+		{ name: "In Progress", kind: "in_progress" },
+		{ name: "Blocked", kind: "blocked" },
+		{ name: "Done", kind: "done" },
+	];
 }
 
 export function useI18n() {
-  const { locale } = useSettings()
-  // Перерисовать потребителей, когда словарь активной локали догрузится.
-  useSyncExternalStore(subscribeI18n, getI18nVersion)
-  const t = (key: TranslationKey) => translate(key, locale)
-  const priorityLabel = (p: Priority) => translate(PRIORITY_KEY[p], locale)
-  const recurrenceLabel = (r: Recurrence) => translate(RECURRENCE_KEY[r], locale)
-  return { t, locale, dateLocale: DATE_LOCALES[locale], priorityLabel, recurrenceLabel }
+	const { locale } = useSettings();
+	// Перерисовать потребителей, когда словарь активной локали догрузится.
+	useSyncExternalStore(subscribeI18n, getI18nVersion);
+	const t = (key: TranslationKey) => translate(key, locale);
+	const priorityLabel = (p: Priority) => translate(PRIORITY_KEY[p], locale);
+	const recurrenceLabel = (r: Recurrence) =>
+		translate(RECURRENCE_KEY[r], locale);
+	return {
+		t,
+		locale,
+		dateLocale: DATE_LOCALES[locale],
+		priorityLabel,
+		recurrenceLabel,
+	};
 }
 
 /** Только датовая локаль (без реактивного словаря). */
 export function useDateLocale(): Locale {
-  const { locale } = useSettings()
-  return DATE_LOCALES[locale]
+	const { locale } = useSettings();
+	return DATE_LOCALES[locale];
 }

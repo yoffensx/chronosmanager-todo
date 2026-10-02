@@ -75,6 +75,8 @@ export default defineConfig({
 	resolve: {
 		alias: {
 			"@": path.resolve(__dirname, "./gui"),
+			// Доменное ядро без I/O (монорепо-пакет, ADR-0008)
+			"@chronos/core": path.resolve(__dirname, "./packages/core/src"),
 		},
 	},
 	// Tauri expects a fixed port and clear error output

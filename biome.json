@@ -1,3 +1,14 @@
 {
-  "$schema": "https://biomejs.dev/schemas/2.2.0/schema.json"
+	"$schema": "https://biomejs.dev/schemas/2.5.15/schema.json",
+	"linter": {
+		"rules": {
+			"a11y": "warn",
+			"style": {
+				"noNonNullAssertion": "warn"
+			},
+			"suspicious": {
+				"noExplicitAny": "warn"
+			}
+		}
+	}
 }

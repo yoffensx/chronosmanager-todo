@@ -18,8 +18,9 @@
     "noFallthroughCasesInSwitch": true,
     "baseUrl": ".",
     "paths": {
-      "@/*": ["./gui/*"]
+      "@/*": ["./gui/*"],
+      "@chronos/core/*": ["./packages/core/src/*"]
     }
   },
-  "include": ["gui", "tests", "vite-env.d.ts"]
+  "include": ["gui", "packages", "tests", "vite-env.d.ts"]
 }
