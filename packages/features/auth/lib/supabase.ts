@@ -1,6 +1,6 @@
+import { getStoredLocale } from "@chronos/core/theme-prefs";
+import { translate } from "@chronos/i18n";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { translate } from "@/shared/lib/i18n";
-import { getStoredLocale } from "@/shared/lib/theme";
 
 // Vite exposes vars with VITE_ prefix; the integration sets NEXT_PUBLIC_ vars.
 // We accept both, so the app works in preview and in production.

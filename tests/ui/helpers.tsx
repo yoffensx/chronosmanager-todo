@@ -1,7 +1,7 @@
+import { UndoProvider } from "@chronos/ui/components/undo";
+import { ThemeProvider } from "@chronos/ui/theme";
 import { type RenderOptions, render } from "@testing-library/react";
 import type { ReactElement } from "react";
-import { ThemeProvider } from "@/shared/lib/theme";
-import { UndoProvider } from "@/shared/lib/undo";
 
 /** Обёртка с провайдерами, которые требуют компоненты (настройки, undo). */
 export function renderWithProviders(

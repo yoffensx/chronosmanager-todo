@@ -18,24 +18,16 @@
 		"noFallthroughCasesInSwitch": true,
 		"baseUrl": ".",
 		"paths": {
-			// Монорепо-пакеты (ADR-0008): специфичные маппинги до общего "@/"
+			// Монорепо-пакеты (ADR-0008/0012); алиас "@" упразднён
 			"@chronos/core/*": ["./packages/core/src/*"],
-			"@/shared/lib/i18n/*": ["./packages/i18n/src/i18n/*"],
-			"@/shared/lib/i18n": ["./packages/i18n/src/i18n.ts"],
-			"@/shared/ui/*": ["./packages/ui/src/primitives/*"],
-			"@/shared/components/*": ["./packages/ui/src/components/*"],
-			"@/shared/hooks/*": ["./packages/ui/src/hooks/*"],
-			"@/shared/store/*": ["./packages/store/src/store/*"],
-			"@/shared/lib/store": ["./packages/store/src/index.tsx"],
-			"@/shared/storage/web-fallback": [
-				"./packages/storage/src/web-fallback.ts"
-			],
-			"@/shared/storage": ["./packages/storage/src/index.ts"],
-			"@/shared/storage/*": ["./packages/storage/src/*"],
-			"@/features/*": ["./packages/features/*"],
-			"@/app/*": ["./apps/desktop/src/*"],
-			"@/*": ["./gui/*"]
+			"@chronos/i18n": ["./packages/i18n/src/i18n.ts"],
+			"@chronos/ui/*": ["./packages/ui/src/*"],
+			"@chronos/store/*": ["./packages/store/src/*"],
+			"@chronos/store": ["./packages/store/src/index.tsx"],
+			"@chronos/storage/*": ["./packages/storage/src/*"],
+			"@chronos/storage": ["./packages/storage/src/index.ts"],
+			"@chronos/features/*": ["./packages/features/*"]
 		}
 	},
-	"include": ["gui", "packages", "tests", "vite-env.d.ts"]
+	"include": ["apps/desktop/src", "packages", "tests", "vite-env.d.ts"]
 }

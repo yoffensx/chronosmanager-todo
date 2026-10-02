@@ -1,3 +1,7 @@
+import {
+	getSupabase,
+	supabaseConfigured,
+} from "@chronos/features/auth/lib/supabase";
 import type { Session, User } from "@supabase/supabase-js";
 import {
 	createContext,
@@ -6,7 +10,6 @@ import {
 	useEffect,
 	useState,
 } from "react";
-import { getSupabase, supabaseConfigured } from "@/features/auth/lib/supabase";
 
 interface AuthState {
 	user: User | null;

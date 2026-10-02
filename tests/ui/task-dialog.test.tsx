@@ -1,10 +1,10 @@
 import type { Task } from "@chronos/core/types";
+import { TaskDialog } from "@chronos/features/kanban/components/task-dialog";
+import { ensureLocale, translate } from "@chronos/i18n";
+import type { Storage } from "@chronos/storage/index.ts";
+import { useStore } from "@chronos/store/index.tsx";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, test } from "vitest";
-import { TaskDialog } from "@/features/kanban/components/task-dialog";
-import { ensureLocale, translate } from "@/shared/lib/i18n";
-import { useStore } from "@/shared/lib/store";
-import type { Storage } from "@/shared/storage";
 import { renderWithProviders } from "./helpers";
 
 // Stub-хранилище: компонентные тесты проверяют поведение стора/диалога,

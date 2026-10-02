@@ -1,4 +1,16 @@
 import type { CalendarEvent, Task } from "@chronos/core/types";
+import { DayDialog } from "@chronos/features/calendar/components/day-dialog";
+import { MonthGrid } from "@chronos/features/calendar/components/month-grid";
+import { MonthYearPicker } from "@chronos/features/calendar/components/month-year-picker";
+import { SyncDialog } from "@chronos/features/calendar/components/sync-dialog";
+import { TimelineView } from "@chronos/features/calendar/components/timeline-view";
+import { WeekView } from "@chronos/features/calendar/components/week-view";
+import { YearView } from "@chronos/features/calendar/components/year-view";
+import { TaskDialog } from "@chronos/features/kanban/components/task-dialog";
+import { useI18n } from "@chronos/i18n";
+import { useStore } from "@chronos/store/index.tsx";
+import { cn } from "@chronos/ui/lib/utils";
+import { Button } from "@chronos/ui/primitives/button";
 import {
 	addDays,
 	addMonths,
@@ -15,18 +27,6 @@ import {
 import { ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { DayDialog } from "@/features/calendar/components/day-dialog";
-import { MonthGrid } from "@/features/calendar/components/month-grid";
-import { MonthYearPicker } from "@/features/calendar/components/month-year-picker";
-import { SyncDialog } from "@/features/calendar/components/sync-dialog";
-import { TimelineView } from "@/features/calendar/components/timeline-view";
-import { WeekView } from "@/features/calendar/components/week-view";
-import { YearView } from "@/features/calendar/components/year-view";
-import { TaskDialog } from "@/features/kanban/components/task-dialog";
-import { useI18n } from "@/shared/lib/i18n";
-import { useStore } from "@/shared/lib/store";
-import { cn } from "@/shared/lib/utils";
-import { Button } from "@/shared/ui/button";
 
 type ViewMode = "day" | "week" | "month" | "year";
 

@@ -1,11 +1,11 @@
+import { useI18n } from "@chronos/i18n";
+import { cn } from "@chronos/ui/lib/utils";
+import { Button } from "@chronos/ui/primitives/button";
+import { Textarea } from "@chronos/ui/primitives/input";
 import { Pencil } from "lucide-react";
 import { useEffect, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { useI18n } from "@/shared/lib/i18n";
-import { cn } from "@/shared/lib/utils";
-import { Button } from "@/shared/ui/button";
-import { Textarea } from "@/shared/ui/input";
 
 /**
  * Task description with Markdown rendering.

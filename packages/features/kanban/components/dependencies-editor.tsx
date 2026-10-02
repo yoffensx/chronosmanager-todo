@@ -1,11 +1,15 @@
 import type { Task } from "@chronos/core/types";
 import { isActiveTask } from "@chronos/core/types";
+import { useI18n } from "@chronos/i18n";
+import { useStore } from "@chronos/store/index.tsx";
+import { cn } from "@chronos/ui/lib/utils";
+import {
+	Popover,
+	PopoverContent,
+	PopoverTrigger,
+} from "@chronos/ui/primitives/popover";
 import { Plus, X } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
-import { useI18n } from "@/shared/lib/i18n";
-import { useStore } from "@/shared/lib/store";
-import { cn } from "@/shared/lib/utils";
-import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 
 export function DependenciesEditor({ task }: { task: Task }) {
 	const { t } = useI18n();

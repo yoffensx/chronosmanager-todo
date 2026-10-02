@@ -1,4 +1,4 @@
-import { guard } from "@/shared/lib/errors";
+import { guard } from "../lib/errors";
 import type { StoreGet, StoreSet } from "./types";
 
 export type PersistFn = (

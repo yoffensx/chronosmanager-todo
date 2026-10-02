@@ -8,13 +8,13 @@
  * историю не попадают — см. SKIP_ACTIONS.
  */
 import { isActiveTask } from "@chronos/core/types";
-import type { TranslationKey } from "@/shared/lib/i18n";
+import type { TranslationKey } from "@chronos/i18n";
 import {
 	commitUndoEntry,
 	isUndoBatched,
 	type UndoDataSnapshot,
 	type UndoEntry,
-} from "@/shared/lib/undo-history";
+} from "@chronos/store/lib/undo-history";
 
 /** Подписи действий для тостов undo/redo (семейства, а не конкретные действия). */
 const LABEL_BY_ACTION: Partial<Record<string, TranslationKey>> = {

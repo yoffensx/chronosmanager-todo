@@ -1,17 +1,17 @@
 import type { Board as BoardType, Column, Task } from "@chronos/core/types";
-import { beforeEach, expect, test, vi } from "vitest";
-import { useStore } from "@/shared/lib/store";
+import type { Storage } from "@chronos/storage/index.ts";
+import { useStore } from "@chronos/store/index.tsx";
 import {
 	redoLatest,
 	undoLatest,
 	withUndoBatch,
-} from "@/shared/lib/undo-actions";
+} from "@chronos/store/lib/undo-actions";
 import {
 	clearUndoHistory,
 	peekUndo,
 	undoDepth,
-} from "@/shared/lib/undo-history";
-import type { Storage } from "@/shared/storage";
+} from "@chronos/store/lib/undo-history";
+import { beforeEach, expect, test, vi } from "vitest";
 
 // Stub-хранилище: undo восстанавливает состояние через replaceAll — фиксируем
 // вызовы, SQL не проверяем.

@@ -1,5 +1,17 @@
 "use client";
 
+import { formatDue } from "@chronos/core/dates";
+import { priorityColor } from "@chronos/features/kanban/components/priority-badge";
+import { TaskDialog } from "@chronos/features/kanban/components/task-dialog";
+import { type TranslationKey, useI18n } from "@chronos/i18n";
+import { useStore } from "@chronos/store/index.tsx";
+import { redoLatest, undoLatest } from "@chronos/store/lib/undo-actions";
+import { cn } from "@chronos/ui/lib/utils";
+import {
+	Dialog,
+	DialogContent,
+	DialogTitle,
+} from "@chronos/ui/primitives/dialog";
 import {
 	Archive,
 	BarChart3,
@@ -18,14 +30,6 @@ import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
-import { priorityColor } from "@/features/kanban/components/priority-badge";
-import { TaskDialog } from "@/features/kanban/components/task-dialog";
-import { formatDue } from "@/shared/lib/dates";
-import { type TranslationKey, useI18n } from "@/shared/lib/i18n";
-import { useStore } from "@/shared/lib/store";
-import { redoLatest, undoLatest } from "@/shared/lib/undo-actions";
-import { cn } from "@/shared/lib/utils";
-import { Dialog, DialogContent, DialogTitle } from "@/shared/ui/dialog";
 
 // ─── Quick-action definitions ────────────────────────────────────────────────
 

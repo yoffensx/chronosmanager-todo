@@ -1,16 +1,16 @@
+import { tablesDiffer } from "@chronos/core/snapshot-diff";
+import { getStoredLocale } from "@chronos/core/theme-prefs";
 import { isActiveTask } from "@chronos/core/types";
-import { type ReactNode, useEffect } from "react";
-import { create } from "zustand";
-import { reportError } from "@/shared/lib/errors";
-import { translate } from "@/shared/lib/i18n";
-import { tablesDiffer } from "@/shared/lib/snapshot-diff";
-import { getStoredLocale } from "@/shared/lib/theme";
-import { clearUndoHistory } from "@/shared/lib/undo-history";
+import { translate } from "@chronos/i18n";
 import {
 	getStorage,
 	type Storage,
 	type StorageSnapshot,
-} from "@/shared/storage";
+} from "@chronos/storage/index.ts";
+import { reportError } from "@chronos/store/lib/errors";
+import { clearUndoHistory } from "@chronos/store/lib/undo-history";
+import { type ReactNode, useEffect } from "react";
+import { create } from "zustand";
 import { createBoardsSlice } from "./store/boards-slice";
 import { createCalendarsSlice } from "./store/calendars-slice";
 import { makePersist } from "./store/persist";
@@ -157,7 +157,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 					// тост показываем только если не работает и он.
 					try {
 						const { WebFallbackStorage } = await import(
-							"@/shared/storage/web-fallback"
+							"@chronos/storage/web-fallback"
 						);
 						const fallbackStore: Storage = new WebFallbackStorage();
 
@@ -186,7 +186,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
 		loadStorage(false);
 
-		import("@/features/auth/lib/supabase")
+		import("@chronos/features/auth/lib/supabase")
 			.then(async ({ getSupabase, getCurrentUserId }) => {
 				if (!mounted) return;
 

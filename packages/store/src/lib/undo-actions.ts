@@ -4,10 +4,10 @@
  * командной палитрой. Без React: работает через useStore.getState().
  */
 
-import { guard } from "@/shared/lib/errors";
-import { type TranslationKey, translate } from "@/shared/lib/i18n";
-import { useStore } from "@/shared/lib/store";
-import { getStoredLocale } from "@/shared/lib/theme";
+import { getStoredLocale } from "@chronos/core/theme-prefs";
+import { type TranslationKey, translate } from "@chronos/i18n";
+import { useStore } from "@chronos/store/index.tsx";
+import { guard } from "@chronos/store/lib/errors";
 import {
 	beginUndoBatch,
 	endUndoBatch,
@@ -15,12 +15,12 @@ import {
 	popRedo,
 	popUndo,
 	type UndoDataSnapshot,
-} from "@/shared/lib/undo-history";
+} from "@chronos/store/lib/undo-history";
 import {
 	commitIfChanged,
 	snapshotOf,
 	snapshotWithActiveTasks,
-} from "@/shared/store/undo-wrap";
+} from "@chronos/store/store/undo-wrap";
 
 function currentSnapshot(): UndoDataSnapshot {
 	return snapshotOf(useStore.getState());

@@ -1,5 +1,5 @@
-import { translate } from "@/shared/lib/i18n";
-import { getStoredLocale } from "@/shared/lib/theme";
+import { getStoredLocale } from "@chronos/core/theme-prefs";
+import { translate } from "@chronos/i18n";
 
 export type PomodoroPhase = "focus" | "break";
 

@@ -4,6 +4,18 @@ import type {
 	Column as ColumnType,
 	Task,
 } from "@chronos/core/types";
+import type { TranslationKey } from "@chronos/i18n";
+import { useI18n } from "@chronos/i18n";
+import { useStore } from "@chronos/store/index.tsx";
+import { reportError } from "@chronos/store/lib/errors";
+import { useUndo } from "@chronos/ui/components/undo";
+import { cn } from "@chronos/ui/lib/utils";
+import { Input } from "@chronos/ui/primitives/input";
+import {
+	Popover,
+	PopoverContent,
+	PopoverTrigger,
+} from "@chronos/ui/primitives/popover";
 import { useDroppable } from "@dnd-kit/core";
 import {
 	SortableContext,
@@ -21,14 +33,6 @@ import {
 import { motion } from "motion/react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { reportError } from "@/shared/lib/errors";
-import type { TranslationKey } from "@/shared/lib/i18n";
-import { useI18n } from "@/shared/lib/i18n";
-import { useStore } from "@/shared/lib/store";
-import { useUndo } from "@/shared/lib/undo";
-import { cn } from "@/shared/lib/utils";
-import { Input } from "@/shared/ui/input";
-import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 import { SwipeableCard } from "./swipeable-card";
 import { TaskCard } from "./task-card";
 

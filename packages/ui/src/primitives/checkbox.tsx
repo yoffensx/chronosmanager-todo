@@ -1,3 +1,4 @@
+import { cn } from "@chronos/ui/lib/utils";
 import * as CheckboxPrimitive from "@radix-ui/react-checkbox";
 import { Check } from "lucide-react";
 import {
@@ -5,7 +6,6 @@ import {
 	type ElementRef,
 	forwardRef,
 } from "react";
-import { cn } from "@/shared/lib/utils";
 
 export const Checkbox = forwardRef<
 	ElementRef<typeof CheckboxPrimitive.Root>,

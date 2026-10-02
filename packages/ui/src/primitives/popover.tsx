@@ -1,10 +1,10 @@
+import { cn } from "@chronos/ui/lib/utils";
 import * as PopoverPrimitive from "@radix-ui/react-popover";
 import {
 	type ComponentPropsWithoutRef,
 	type ElementRef,
 	forwardRef,
 } from "react";
-import { cn } from "@/shared/lib/utils";
 
 export const Popover = PopoverPrimitive.Root;
 export const PopoverTrigger = PopoverPrimitive.Trigger;

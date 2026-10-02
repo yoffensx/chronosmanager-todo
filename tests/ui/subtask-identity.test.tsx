@@ -4,10 +4,10 @@ import type {
 	Subtask,
 	Task,
 } from "@chronos/core/types";
+import type { Storage } from "@chronos/storage/index.ts";
+import { useStore } from "@chronos/store/index.tsx";
+import { clearUndoHistory } from "@chronos/store/lib/undo-history";
 import { beforeEach, expect, test, vi } from "vitest";
-import { useStore } from "@/shared/lib/store";
-import { clearUndoHistory } from "@/shared/lib/undo-history";
-import type { Storage } from "@/shared/storage";
 
 // Сабтаск-мутации должны клонировать только задачу-владельца: раньше
 // безусловный map по всем задачам пересоздавал объекты каждой задачи и

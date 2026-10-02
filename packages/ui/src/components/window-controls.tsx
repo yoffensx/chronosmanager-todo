@@ -6,10 +6,10 @@
 // перетаскивания окна; под кнопки в шапках резервируется место классом
 // tauri-windows-shell на <html> (см. index.css).
 
+import { isTauri } from "@chronos/storage/index.ts";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Copy, Minus, Square, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { isTauri } from "@/shared/storage";
 
 const isWindowsShell =
 	typeof navigator !== "undefined" && /Windows/i.test(navigator.userAgent);

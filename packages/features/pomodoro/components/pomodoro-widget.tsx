@@ -1,18 +1,18 @@
 "use client";
 
-import { Pause, Play, SkipForward, Square, Timer } from "lucide-react";
 import {
 	usePomodoro,
 	usePomodoroRemaining,
-} from "@/features/pomodoro/lib/pomodoro";
+} from "@chronos/features/pomodoro/lib/pomodoro";
 import {
 	BREAK_SECONDS,
 	FOCUS_SECONDS,
 	formatClock,
-} from "@/features/pomodoro/lib/pomodoro-utils";
-import { useI18n } from "@/shared/lib/i18n";
-import { useStore } from "@/shared/lib/store";
-import { cn } from "@/shared/lib/utils";
+} from "@chronos/features/pomodoro/lib/pomodoro-utils";
+import { useI18n } from "@chronos/i18n";
+import { useStore } from "@chronos/store/index.tsx";
+import { cn } from "@chronos/ui/lib/utils";
+import { Pause, Play, SkipForward, Square, Timer } from "lucide-react";
 
 /** Floating Pomodoro timer, visible while a session is attached to a task. */
 export function PomodoroWidget() {

@@ -1,18 +1,18 @@
 import type { Board as BoardType } from "@chronos/core/types";
+import { ensureLocale, translate } from "@chronos/i18n";
+import type { Storage } from "@chronos/storage/index.ts";
+import { useStore } from "@chronos/store/index.tsx";
+import { Sidebar } from "@chronos/ui/components/sidebar";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, expect, test, vi } from "vitest";
-import { Sidebar } from "@/shared/components/sidebar";
-import { ensureLocale, translate } from "@/shared/lib/i18n";
-import { useStore } from "@/shared/lib/store";
-import type { Storage } from "@/shared/storage";
 import { renderWithProviders } from "./helpers";
 
 // Sidebar требует AuthProvider — в UI-тестах он не нужен, мокаем.
-vi.mock("@/features/auth/lib/auth", () => ({
+vi.mock("@chronos/features/auth/lib/auth", () => ({
 	useAuth: () => ({ user: null, signOut: () => {} }),
 }));
-vi.mock("@/features/auth/lib/supabase", () => ({
+vi.mock("@chronos/features/auth/lib/supabase", () => ({
 	supabaseConfigured: false,
 	getCurrentUserId: () => null,
 	getSupabase: () =>

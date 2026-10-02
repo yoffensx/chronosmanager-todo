@@ -1,3 +1,10 @@
+import { useAuth } from "@chronos/features/auth/lib/auth";
+import { getSupabase } from "@chronos/features/auth/lib/supabase";
+import { type TranslationFn, useI18n } from "@chronos/i18n";
+import { cn } from "@chronos/ui/lib/utils";
+import { Button } from "@chronos/ui/primitives/button";
+import { Input } from "@chronos/ui/primitives/input";
+import { Label } from "@chronos/ui/primitives/label";
 import {
 	Eye,
 	EyeOff,
@@ -9,13 +16,6 @@ import {
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
-import { useAuth } from "@/features/auth/lib/auth";
-import { getSupabase } from "@/features/auth/lib/supabase";
-import { type TranslationFn, useI18n } from "@/shared/lib/i18n";
-import { cn } from "@/shared/lib/utils";
-import { Button } from "@/shared/ui/button";
-import { Input } from "@/shared/ui/input";
-import { Label } from "@/shared/ui/label";
 
 export interface AuthPageProps {
 	modal?: boolean;

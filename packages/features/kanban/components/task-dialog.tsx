@@ -1,31 +1,31 @@
 import type { Priority, Task } from "@chronos/core/types";
-import { format } from "date-fns";
-import { Bot, Check, Plus, Trash2 } from "lucide-react";
-import { lazy, Suspense, useEffect, useState } from "react";
-import { useShallow } from "zustand/react/shallow";
-import { PriorityBadge } from "@/features/kanban/components/priority-badge";
-import { reportError } from "@/shared/lib/errors";
-import { useI18n } from "@/shared/lib/i18n";
-import { useStore } from "@/shared/lib/store";
-import { useUndo } from "@/shared/lib/undo";
-import { cn } from "@/shared/lib/utils";
-import { Button } from "@/shared/ui/button";
-import { DatePicker } from "@/shared/ui/date-picker";
+import { PriorityBadge } from "@chronos/features/kanban/components/priority-badge";
+import { useI18n } from "@chronos/i18n";
+import { useStore } from "@chronos/store/index.tsx";
+import { reportError } from "@chronos/store/lib/errors";
+import { useUndo } from "@chronos/ui/components/undo";
+import { cn } from "@chronos/ui/lib/utils";
+import { Button } from "@chronos/ui/primitives/button";
+import { DatePicker } from "@chronos/ui/primitives/date-picker";
 import {
 	Dialog,
 	DialogContent,
 	DialogHeader,
 	DialogTitle,
-} from "@/shared/ui/dialog";
-import { Input } from "@/shared/ui/input";
+} from "@chronos/ui/primitives/dialog";
+import { Input } from "@chronos/ui/primitives/input";
 import {
 	Select,
 	SelectContent,
 	SelectItem,
 	SelectTrigger,
 	SelectValue,
-} from "@/shared/ui/select";
-import { TimePicker } from "@/shared/ui/time-picker";
+} from "@chronos/ui/primitives/select";
+import { TimePicker } from "@chronos/ui/primitives/time-picker";
+import { format } from "date-fns";
+import { Bot, Check, Plus, Trash2 } from "lucide-react";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { SubtaskList } from "./subtask-list";
 
 // react-markdown (~117KB chunk) нужен только когда открыт диалог задачи:

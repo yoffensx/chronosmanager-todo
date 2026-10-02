@@ -13,38 +13,38 @@
  */
 
 function fnv1a(str: string): number {
-  let h = 0x811c9dc5
-  for (let i = 0; i < str.length; i++) {
-    h ^= str.charCodeAt(i)
-    h = Math.imul(h, 0x01000193)
-  }
-  return h >>> 0
+	let h = 0x811c9dc5;
+	for (let i = 0; i < str.length; i++) {
+		h ^= str.charCodeAt(i);
+		h = Math.imul(h, 0x01000193);
+	}
+	return h >>> 0;
 }
 
-const itemHashCache = new WeakMap<object, number>()
-const arrayHashCache = new WeakMap<object, number>()
+const itemHashCache = new WeakMap<object, number>();
+const arrayHashCache = new WeakMap<object, number>();
 
 function itemHash(item: unknown): number {
-  const obj = item as object
-  let h = itemHashCache.get(obj)
-  if (h === undefined) {
-    h = fnv1a(JSON.stringify(item) ?? "")
-    itemHashCache.set(obj, h)
-  }
-  return h
+	const obj = item as object;
+	let h = itemHashCache.get(obj);
+	if (h === undefined) {
+		h = fnv1a(JSON.stringify(item) ?? "");
+		itemHashCache.set(obj, h);
+	}
+	return h;
 }
 
 function arrayFingerprint(arr: readonly unknown[]): number {
-  const cached = arrayHashCache.get(arr)
-  if (cached !== undefined) return cached
-  let h = fnv1a(String(arr.length))
-  for (const item of arr) {
-    h ^= itemHash(item)
-    h = Math.imul(h, 0x01000193)
-  }
-  const out = h >>> 0
-  arrayHashCache.set(arr, out)
-  return out
+	const cached = arrayHashCache.get(arr);
+	if (cached !== undefined) return cached;
+	let h = fnv1a(String(arr.length));
+	for (const item of arr) {
+		h ^= itemHash(item);
+		h = Math.imul(h, 0x01000193);
+	}
+	const out = h >>> 0;
+	arrayHashCache.set(arr, out);
+	return out;
 }
 
 /**
@@ -53,8 +53,11 @@ function arrayFingerprint(arr: readonly unknown[]): number {
  * fingerprint'ы (совпадение контента даёт совпадение хеша; вероятность
  * коллизии на одно сравнение ~2^-32).
  */
-export function tablesDiffer(a: readonly unknown[], b: readonly unknown[]): boolean {
-  if (a === b) return false
-  if (a.length !== b.length) return true
-  return arrayFingerprint(a) !== arrayFingerprint(b)
+export function tablesDiffer(
+	a: readonly unknown[],
+	b: readonly unknown[],
+): boolean {
+	if (a === b) return false;
+	if (a.length !== b.length) return true;
+	return arrayFingerprint(a) !== arrayFingerprint(b);
 }

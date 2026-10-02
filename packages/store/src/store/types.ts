@@ -9,7 +9,7 @@ import type {
 	Task,
 	Template,
 } from "@chronos/core/types";
-import type { Storage } from "@/shared/storage";
+import type { Storage } from "@chronos/storage/index.ts";
 
 export interface StoreState {
 	ready: boolean;

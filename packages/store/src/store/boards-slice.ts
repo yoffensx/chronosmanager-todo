@@ -1,7 +1,7 @@
 import type { Board, Column } from "@chronos/core/types";
 import { BOARD_COLORS, isActiveTask } from "@chronos/core/types";
-import { getDefaultColumns } from "@/shared/lib/i18n";
-import { uid } from "@/shared/lib/utils";
+import { uid } from "@chronos/core/uid";
+import { getDefaultColumns } from "@chronos/i18n";
 import type { PersistFn } from "./persist";
 import type { Slice, StoreGet, StoreSet } from "./types";
 

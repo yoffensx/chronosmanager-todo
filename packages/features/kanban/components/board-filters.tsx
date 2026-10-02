@@ -1,14 +1,18 @@
 "use client";
 
 import { PRIORITY_ORDER, type Priority, type Task } from "@chronos/core/types";
+import { priorityColor } from "@chronos/features/kanban/components/priority-badge";
+import { type TranslationKey, useI18n } from "@chronos/i18n";
+import { useStore } from "@chronos/store/index.tsx";
+import { cn } from "@chronos/ui/lib/utils";
+import { Button } from "@chronos/ui/primitives/button";
+import {
+	Popover,
+	PopoverContent,
+	PopoverTrigger,
+} from "@chronos/ui/primitives/popover";
 import { isPast, isToday } from "date-fns";
 import { Filter, X } from "lucide-react";
-import { priorityColor } from "@/features/kanban/components/priority-badge";
-import { type TranslationKey, useI18n } from "@/shared/lib/i18n";
-import { useStore } from "@/shared/lib/store";
-import { cn } from "@/shared/lib/utils";
-import { Button } from "@/shared/ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 
 export interface BoardFilters {
 	search: string;

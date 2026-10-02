@@ -1,9 +1,9 @@
+import { Board } from "@chronos/features/kanban/components/board";
+import { useI18n } from "@chronos/i18n";
+import { useStore } from "@chronos/store/index.tsx";
 import { LayoutGrid } from "lucide-react";
 import { useMemo } from "react";
 import { useParams } from "react-router-dom";
-import { Board } from "@/features/kanban/components/board";
-import { useI18n } from "@/shared/lib/i18n";
-import { useStore } from "@/shared/lib/store";
 
 export function BoardPage() {
 	const { boardId } = useParams();

@@ -1,6 +1,6 @@
+import { useI18n } from "@chronos/i18n";
+import { Input } from "@chronos/ui/primitives/input";
 import { useEffect, useRef, useState } from "react";
-import { useI18n } from "@/shared/lib/i18n";
-import { Input } from "@/shared/ui/input";
 
 /**
  * Board title that becomes an inline editor on long-press (mobile) or

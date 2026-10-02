@@ -1,20 +1,20 @@
 import { staleDeletedTaskIds, trashDaysLeft } from "@chronos/core/trash";
-import { format } from "date-fns";
-import { Check, CheckSquare, Trash2, Undo2, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
-import { useI18n } from "@/shared/lib/i18n";
-import { useStore } from "@/shared/lib/store";
-import { useSettings } from "@/shared/lib/theme";
-import { useUndo } from "@/shared/lib/undo";
-import { withUndoBatch } from "@/shared/lib/undo-actions";
-import { cn } from "@/shared/lib/utils";
-import { Button } from "@/shared/ui/button";
+import { useI18n } from "@chronos/i18n";
+import { useStore } from "@chronos/store/index.tsx";
+import { withUndoBatch } from "@chronos/store/lib/undo-actions";
+import { useUndo } from "@chronos/ui/components/undo";
+import { cn } from "@chronos/ui/lib/utils";
+import { Button } from "@chronos/ui/primitives/button";
 import {
 	Dialog,
 	DialogContent,
 	DialogHeader,
 	DialogTitle,
-} from "@/shared/ui/dialog";
+} from "@chronos/ui/primitives/dialog";
+import { useSettings } from "@chronos/ui/theme";
+import { format } from "date-fns";
+import { Check, CheckSquare, Trash2, Undo2, X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 
 /**
  * Корзина: удалённые задачи (deletedAt) со всех досок. Компактные строки

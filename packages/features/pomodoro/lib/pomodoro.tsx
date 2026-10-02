@@ -1,5 +1,14 @@
 "use client";
 
+import { getStoredLocale } from "@chronos/core/theme-prefs";
+import {
+	BREAK_SECONDS,
+	FOCUS_SECONDS,
+	type PomodoroPhase,
+} from "@chronos/features/pomodoro/lib/pomodoro-utils";
+import { translate } from "@chronos/i18n";
+import { useStore } from "@chronos/store/index.tsx";
+import { notify } from "@chronos/ui/components/notifications";
 import {
 	createContext,
 	useCallback,
@@ -10,15 +19,6 @@ import {
 	useState,
 	useSyncExternalStore,
 } from "react";
-import {
-	BREAK_SECONDS,
-	FOCUS_SECONDS,
-	type PomodoroPhase,
-} from "@/features/pomodoro/lib/pomodoro-utils";
-import { translate } from "@/shared/lib/i18n";
-import { notify } from "@/shared/lib/notifications";
-import { useStore } from "@/shared/lib/store";
-import { getStoredLocale } from "@/shared/lib/theme";
 
 interface PomodoroState {
 	/** Task the timer is attached to (null — no active session). */

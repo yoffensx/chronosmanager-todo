@@ -1,3 +1,16 @@
+import { formatDateTime } from "@chronos/core/dates";
+import { useAuth } from "@chronos/features/auth/lib/auth";
+import { supabaseConfigured } from "@chronos/features/auth/lib/supabase";
+import {
+	type ApiToken,
+	agentApiBaseUrl,
+	createApiToken,
+	listApiTokens,
+	revokeApiToken,
+} from "@chronos/features/settings/lib/api-tokens";
+import { useI18n } from "@chronos/i18n";
+import { Button } from "@chronos/ui/primitives/button";
+import { Input } from "@chronos/ui/primitives/input";
 import {
 	Check,
 	Copy,
@@ -9,19 +22,6 @@ import {
 } from "lucide-react";
 import { motion, type Variants } from "motion/react";
 import { useEffect, useState } from "react";
-import { useAuth } from "@/features/auth/lib/auth";
-import { supabaseConfigured } from "@/features/auth/lib/supabase";
-import {
-	type ApiToken,
-	agentApiBaseUrl,
-	createApiToken,
-	listApiTokens,
-	revokeApiToken,
-} from "@/shared/lib/api-tokens";
-import { formatDateTime } from "@/shared/lib/dates";
-import { useI18n } from "@/shared/lib/i18n";
-import { Button } from "@/shared/ui/button";
-import { Input } from "@/shared/ui/input";
 
 const item: Variants = {
 	hidden: { opacity: 0, y: 12 },

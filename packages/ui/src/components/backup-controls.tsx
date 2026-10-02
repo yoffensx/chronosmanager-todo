@@ -1,11 +1,8 @@
 "use client";
 
-import { format } from "date-fns";
-import { Download, Upload } from "lucide-react";
-import { useRef, useState } from "react";
-import { useI18n } from "@/shared/lib/i18n";
-import { useStore } from "@/shared/lib/store";
-import { Button } from "@/shared/ui/button";
+import { useI18n } from "@chronos/i18n";
+import { useStore } from "@chronos/store/index.tsx";
+import { Button } from "@chronos/ui/primitives/button";
 import {
 	Dialog,
 	DialogContent,
@@ -13,7 +10,10 @@ import {
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
-} from "@/shared/ui/dialog";
+} from "@chronos/ui/primitives/dialog";
+import { format } from "date-fns";
+import { Download, Upload } from "lucide-react";
+import { useRef, useState } from "react";
 
 /**
  * Sidebar controls for JSON backup: export downloads a file,

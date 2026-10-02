@@ -1,7 +1,7 @@
+import { PriorityBadge } from "@chronos/features/kanban/components/priority-badge";
+import { ensureLocale, translate } from "@chronos/i18n";
 import { screen } from "@testing-library/react";
 import { beforeEach, expect, test } from "vitest";
-import { PriorityBadge } from "@/features/kanban/components/priority-badge";
-import { ensureLocale, translate } from "@/shared/lib/i18n";
 import { renderWithProviders } from "./helpers";
 
 beforeEach(async () => {

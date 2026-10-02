@@ -1,9 +1,13 @@
+import { useI18n } from "@chronos/i18n";
+import { cn } from "@chronos/ui/lib/utils";
+import {
+	Popover,
+	PopoverContent,
+	PopoverTrigger,
+} from "@chronos/ui/primitives/popover";
 import { format } from "date-fns";
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
-import { useI18n } from "@/shared/lib/i18n";
-import { cn } from "@/shared/lib/utils";
-import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 
 export function MonthYearPicker({
 	cursor,

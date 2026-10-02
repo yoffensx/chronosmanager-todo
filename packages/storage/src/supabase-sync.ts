@@ -16,13 +16,13 @@ import type {
 	Task,
 	Template,
 } from "@chronos/core/types";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { uid } from "@chronos/core/uid";
 import {
 	getCurrentUserId,
 	getSupabase,
 	requireUserId,
-} from "@/features/auth/lib/supabase";
-import { uid } from "@/shared/lib/utils";
+} from "@chronos/features/auth/lib/supabase";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type {
 	CreateTaskInput,
 	Storage,

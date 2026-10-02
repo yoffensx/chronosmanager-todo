@@ -1,3 +1,4 @@
+import { getStoredLocale } from "@chronos/core/theme-prefs";
 import type {
 	Board,
 	Column,
@@ -5,9 +6,8 @@ import type {
 	Label,
 	Task,
 } from "@chronos/core/types";
-import { getDefaultColumns, translate } from "@/shared/lib/i18n";
-import { getStoredLocale } from "@/shared/lib/theme";
-import { uid } from "@/shared/lib/utils";
+import { uid } from "@chronos/core/uid";
+import { getDefaultColumns, translate } from "@chronos/i18n";
 import type { StorageSnapshot } from "./types";
 
 /** Build a demo dataset used on first launch, localized to the current locale. */

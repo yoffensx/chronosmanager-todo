@@ -1,35 +1,35 @@
+import { getStoredTrashRetentionDays } from "@chronos/core/theme-prefs";
 import { staleDeletedTaskIds } from "@chronos/core/trash";
+import { AuthProvider, useAuth } from "@chronos/features/auth/lib/auth";
+import { supabaseConfigured } from "@chronos/features/auth/lib/supabase";
+import { PomodoroWidget } from "@chronos/features/pomodoro/components/pomodoro-widget";
+import { PomodoroProvider } from "@chronos/features/pomodoro/lib/pomodoro";
+import { useI18n } from "@chronos/i18n";
+import { useStore } from "@chronos/store/index.tsx";
+import { redoLatest, undoLatest } from "@chronos/store/lib/undo-actions";
+import { ErrorToaster } from "@chronos/ui/components/error-toaster";
+import { MobileNav } from "@chronos/ui/components/mobile-nav";
+import { useDeadlineNotifications } from "@chronos/ui/components/notifications";
+import { Sidebar } from "@chronos/ui/components/sidebar";
+import { UndoProvider } from "@chronos/ui/components/undo";
+import { WindowControls } from "@chronos/ui/components/window-controls";
+import { useHotkeys } from "@chronos/ui/hooks/hotkeys";
+import { useSupabaseRealtime } from "@chronos/ui/hooks/use-supabase-realtime";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
-import { ErrorBoundary } from "@/app/error-boundary";
-import { AuthProvider, useAuth } from "@/features/auth/lib/auth";
-import { supabaseConfigured } from "@/features/auth/lib/supabase";
-import { PomodoroWidget } from "@/features/pomodoro/components/pomodoro-widget";
-import { PomodoroProvider } from "@/features/pomodoro/lib/pomodoro";
-import { ErrorToaster } from "@/shared/components/error-toaster";
-import { MobileNav } from "@/shared/components/mobile-nav";
-import { Sidebar } from "@/shared/components/sidebar";
-import { WindowControls } from "@/shared/components/window-controls";
-import { useSupabaseRealtime } from "@/shared/hooks/use-supabase-realtime";
-import { useHotkeys } from "@/shared/lib/hotkeys";
-import { useI18n } from "@/shared/lib/i18n";
-import { useDeadlineNotifications } from "@/shared/lib/notifications";
-import { useStore } from "@/shared/lib/store";
-import { getStoredTrashRetentionDays } from "@/shared/lib/theme";
-import { UndoProvider } from "@/shared/lib/undo";
-import { redoLatest, undoLatest } from "@/shared/lib/undo-actions";
+import { ErrorBoundary } from "./error-boundary";
 
 // Палитра команд и быстрое добавление — в динамических чанках: монтируются
 // при первом открытии (потом остаются смонтированными ради анимации закрытия),
 // в стартовый бандл не попадают.
 const CommandPalette = lazy(() =>
-	import("@/shared/components/command-palette").then((m) => ({
+	import("@chronos/ui/components/command-palette").then((m) => ({
 		default: m.CommandPalette,
 	})),
 );
 const QuickAddDialog = lazy(() =>
-	import("@/shared/components/quick-add-dialog").then((m) => ({
+	import("@chronos/ui/components/quick-add-dialog").then((m) => ({
 		default: m.QuickAddDialog,
 	})),
 );

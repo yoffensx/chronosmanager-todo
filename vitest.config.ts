@@ -7,7 +7,7 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
 	plugins: [react()],
 	resolve: {
-		// Порядок важен: специфичные префиксы до общего "@" (монорепо, ADR-0008).
+		// Порядок важен: специфичные префиксы до общих (монорепо, ADR-0008/0012).
 		// Все find — строки: строковая семантика (=== или startsWith(find + "/"))
 		// даёт консистентную сортировку алиасов в Vite; регэкспы — нет.
 		alias: [
@@ -16,49 +16,33 @@ export default defineConfig({
 				replacement: path.resolve(__dirname, "./packages/core/src"),
 			},
 			{
-				find: "@/shared/lib/i18n",
+				find: "@chronos/i18n",
 				replacement: path.resolve(__dirname, "./packages/i18n/src/i18n.ts"),
 			},
 			{
-				find: "@/shared/ui",
-				replacement: path.resolve(__dirname, "./packages/ui/src/primitives"),
+				find: "@chronos/ui",
+				replacement: path.resolve(__dirname, "./packages/ui/src"),
 			},
 			{
-				find: "@/shared/components",
-				replacement: path.resolve(__dirname, "./packages/ui/src/components"),
+				find: "@chronos/store/src",
+				replacement: path.resolve(__dirname, "./packages/store/src"),
 			},
 			{
-				find: "@/shared/hooks",
-				replacement: path.resolve(__dirname, "./packages/ui/src/hooks"),
+				find: "@chronos/store",
+				replacement: path.resolve(__dirname, "./packages/store/src"),
 			},
 			{
-				find: "@/shared/store",
-				replacement: path.resolve(__dirname, "./packages/store/src/store"),
+				find: "@chronos/storage/src",
+				replacement: path.resolve(__dirname, "./packages/storage/src"),
 			},
 			{
-				find: "@/shared/lib/store",
-				replacement: path.resolve(__dirname, "./packages/store/src/index.tsx"),
+				find: "@chronos/storage",
+				replacement: path.resolve(__dirname, "./packages/storage/src"),
 			},
 			{
-				find: "@/shared/storage/web-fallback",
-				replacement: path.resolve(
-					__dirname,
-					"./packages/storage/src/web-fallback.ts",
-				),
-			},
-			{
-				find: "@/shared/storage",
-				replacement: path.resolve(__dirname, "./packages/storage/src/index.ts"),
-			},
-			{
-				find: "@/features",
+				find: "@chronos/features",
 				replacement: path.resolve(__dirname, "./packages/features"),
 			},
-			{
-				find: "@/app",
-				replacement: path.resolve(__dirname, "./apps/desktop/src"),
-			},
-			{ find: "@", replacement: path.resolve(__dirname, "./gui") },
 		],
 	},
 	test: {

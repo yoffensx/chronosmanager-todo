@@ -1,8 +1,12 @@
+import { getStoredLocale } from "@chronos/core/theme-prefs";
 import type { CalendarEvent, Task } from "@chronos/core/types";
-import { translate } from "@/shared/lib/i18n";
-import { secureGet, secureRemove, secureSet } from "@/shared/lib/secure-store";
-import { getStoredLocale } from "@/shared/lib/theme";
-import { uid } from "@/shared/lib/utils";
+import { uid } from "@chronos/core/uid";
+import { translate } from "@chronos/i18n";
+import {
+	secureGet,
+	secureRemove,
+	secureSet,
+} from "@chronos/store/lib/secure-store";
 
 /* ------------------------------------------------------------------ */
 /* Client ID + token storage                                           */

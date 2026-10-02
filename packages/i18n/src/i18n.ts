@@ -1,11 +1,11 @@
-import type { ColumnKind, Priority, Recurrence } from "@chronos/core/types";
-import { de, enUS, es, fr, type Locale, pl, ru } from "date-fns/locale";
-import { useSyncExternalStore } from "react";
 import {
 	getStoredLocale,
 	type LocaleKey,
-	useSettings,
-} from "@/shared/lib/theme";
+	onLocaleChange,
+} from "@chronos/core/theme-prefs";
+import type { ColumnKind, Priority, Recurrence } from "@chronos/core/types";
+import { de, enUS, es, fr, type Locale, pl, ru } from "date-fns/locale";
+import { useSyncExternalStore } from "react";
 import { dict as dictEn } from "./i18n/en";
 
 /**
@@ -128,7 +128,8 @@ export function getDefaultColumns(): { name: string; kind: ColumnKind }[] {
 }
 
 export function useI18n() {
-	const { locale } = useSettings();
+	// Локаль — из theme-prefs (reactive через onLocaleChange), ADR-0012.
+	const locale = useSyncExternalStore(onLocaleChange, getStoredLocale);
 	// Перерисовать потребителей, когда словарь активной локали догрузится.
 	useSyncExternalStore(subscribeI18n, getI18nVersion);
 	const t = (key: TranslationKey) => translate(key, locale);
@@ -146,6 +147,6 @@ export function useI18n() {
 
 /** Только датовая локаль (без реактивного словаря). */
 export function useDateLocale(): Locale {
-	const { locale } = useSettings();
+	const locale = useSyncExternalStore(onLocaleChange, getStoredLocale);
 	return DATE_LOCALES[locale];
 }

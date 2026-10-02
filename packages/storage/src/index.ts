@@ -39,7 +39,7 @@ export function getStorage(forceReset = false): Promise<Storage> {
 			instance = new CloudflareD1SyncStorage();
 		} else {
 			const { getSupabase, supabaseConfigured } = await import(
-				"@/features/auth/lib/supabase"
+				"@chronos/features/auth/lib/supabase"
 			);
 			const envUserId = import.meta.env.VITE_SUPABASE_USER_ID as
 				| string

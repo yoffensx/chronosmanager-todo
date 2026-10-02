@@ -1,10 +1,10 @@
+import { tablesDiffer } from "@chronos/core/snapshot-diff";
+import { useAuth } from "@chronos/features/auth/lib/auth";
+import { getSupabase } from "@chronos/features/auth/lib/supabase";
+import { snapshotToState, useStore } from "@chronos/store/index.tsx";
 import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
 import { useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { useAuth } from "@/features/auth/lib/auth";
-import { getSupabase } from "@/features/auth/lib/supabase";
-import { tablesDiffer } from "@/shared/lib/snapshot-diff";
-import { snapshotToState, useStore } from "@/shared/lib/store";
 
 /**
  * Дедупликация полного снапшота: если контент не изменился (например, это

@@ -1,4 +1,21 @@
 import type { ExternalCalendar } from "@chronos/core/types";
+import { useI18n } from "@chronos/i18n";
+import { useStore } from "@chronos/store/index.tsx";
+import {
+	disconnectGoogle,
+	getGoogleClientId,
+	setGoogleClientId,
+} from "@chronos/store/lib/google";
+import { downloadICS, tasksToICS } from "@chronos/store/lib/ics";
+import { Button } from "@chronos/ui/primitives/button";
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogHeader,
+	DialogTitle,
+} from "@chronos/ui/primitives/dialog";
+import { Input } from "@chronos/ui/primitives/input";
 import { format } from "date-fns";
 import {
 	CalendarPlus,
@@ -11,23 +28,6 @@ import {
 } from "lucide-react";
 import { useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import {
-	disconnectGoogle,
-	getGoogleClientId,
-	setGoogleClientId,
-} from "@/shared/lib/google";
-import { useI18n } from "@/shared/lib/i18n";
-import { downloadICS, tasksToICS } from "@/shared/lib/ics";
-import { useStore } from "@/shared/lib/store";
-import { Button } from "@/shared/ui/button";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogHeader,
-	DialogTitle,
-} from "@/shared/ui/dialog";
-import { Input } from "@/shared/ui/input";
 
 function SourceIcon({ source }: { source: ExternalCalendar["source"] }) {
 	if (source === "google") return <Globe className="h-3.5 w-3.5" />;

@@ -1,4 +1,13 @@
 import type { Task } from "@chronos/core/types";
+import { SwipeableCard } from "@chronos/features/kanban/components/swipeable-card";
+import { TaskCard } from "@chronos/features/kanban/components/task-card";
+import { TaskDialog } from "@chronos/features/kanban/components/task-dialog";
+import { type TranslationKey, useI18n } from "@chronos/i18n";
+import { useStore } from "@chronos/store/index.tsx";
+import { QuickAddDialog } from "@chronos/ui/components/quick-add-dialog";
+import { useUndo } from "@chronos/ui/components/undo";
+import { cn } from "@chronos/ui/lib/utils";
+import { Button } from "@chronos/ui/primitives/button";
 import { isFuture, isPast, isThisWeek, isToday, startOfDay } from "date-fns";
 import {
 	CalendarClock,
@@ -11,15 +20,6 @@ import {
 import { AnimatePresence, motion } from "motion/react";
 import { useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { SwipeableCard } from "@/features/kanban/components/swipeable-card";
-import { TaskCard } from "@/features/kanban/components/task-card";
-import { TaskDialog } from "@/features/kanban/components/task-dialog";
-import { QuickAddDialog } from "@/shared/components/quick-add-dialog";
-import { type TranslationKey, useI18n } from "@/shared/lib/i18n";
-import { useStore } from "@/shared/lib/store";
-import { useUndo } from "@/shared/lib/undo";
-import { cn } from "@/shared/lib/utils";
-import { Button } from "@/shared/ui/button";
 
 type ViewId = "today" | "overdue" | "week" | "no-date" | "completed";
 

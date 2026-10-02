@@ -2,6 +2,7 @@
 // данных. Загружается лениво (React.lazy в board-burndown.tsx) и монтируется
 // только пока график раскрыт — в свёрнутом состоянии ни подписок, ни SVG.
 
+import { useStore } from "@chronos/store/index.tsx";
 import {
 	addDays,
 	format,
@@ -21,7 +22,6 @@ import {
 	XAxis,
 	YAxis,
 } from "recharts";
-import { useStore } from "@/shared/lib/store";
 
 export function BurndownChart({ colIds }: { colIds: Set<string> }) {
 	const tasks = useStore((s) => s.tasks);

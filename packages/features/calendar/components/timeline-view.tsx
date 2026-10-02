@@ -1,11 +1,11 @@
 "use client";
 
 import type { CalendarEvent, Task } from "@chronos/core/types";
+import { priorityColor } from "@chronos/features/kanban/components/priority-badge";
+import { useI18n } from "@chronos/i18n";
+import { cn } from "@chronos/ui/lib/utils";
 import { differenceInMinutes, format, isToday } from "date-fns";
 import { useEffect, useRef } from "react";
-import { priorityColor } from "@/features/kanban/components/priority-badge";
-import { useI18n } from "@/shared/lib/i18n";
-import { cn } from "@/shared/lib/utils";
 
 const HOUR_HEIGHT = 56;
 const HOURS = Array.from({ length: 24 }, (_, i) => i);

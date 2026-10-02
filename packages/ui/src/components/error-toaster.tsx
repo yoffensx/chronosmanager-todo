@@ -1,8 +1,8 @@
+import { useI18n } from "@chronos/i18n";
+import { onError } from "@chronos/store/lib/errors";
 import { AlertTriangle } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState } from "react";
-import { onError } from "@/shared/lib/errors";
-import { useI18n } from "@/shared/lib/i18n";
 
 interface ErrorToast {
 	id: string;

@@ -1,12 +1,12 @@
 import { DONE_KEEP_VISIBLE, staleDoneTaskIds } from "@chronos/core/archive";
 import { findMoveBlock } from "@chronos/core/move-guards";
 import { computeNextDue } from "@chronos/core/recurrence";
+import { getStoredLocale } from "@chronos/core/theme-prefs";
 import type { Label, Subtask, Task } from "@chronos/core/types";
 import { isActiveTask } from "@chronos/core/types";
-import { guard, reportError } from "@/shared/lib/errors";
-import { translate } from "@/shared/lib/i18n";
-import { getStoredLocale } from "@/shared/lib/theme";
-import { uid } from "@/shared/lib/utils";
+import { uid } from "@chronos/core/uid";
+import { translate } from "@chronos/i18n";
+import { guard, reportError } from "../lib/errors";
 import type { PersistFn } from "./persist";
 import type { Slice, StoreGet, StoreSet } from "./types";
 

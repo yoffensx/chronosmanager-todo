@@ -1,7 +1,7 @@
 import type { Priority } from "@chronos/core/types";
+import { useI18n } from "@chronos/i18n";
+import { cn } from "@chronos/ui/lib/utils";
 import { Flag } from "lucide-react";
-import { useI18n } from "@/shared/lib/i18n";
-import { cn } from "@/shared/lib/utils";
 
 const COLOR: Record<Priority, string> = {
 	high: "text-priority-high",

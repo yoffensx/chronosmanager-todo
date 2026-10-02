@@ -1,9 +1,10 @@
-import { Check, RotateCcw } from "lucide-react";
-import { motion, type Variants } from "motion/react";
-import { ApiTokensSection } from "@/features/settings/components/api-tokens-section";
-import { CloudSyncSection } from "@/features/settings/components/cloud-sync-section";
-import { HotkeysSection } from "@/features/settings/components/hotkeys-section";
-import { type TranslationKey, useI18n } from "@/shared/lib/i18n";
+import { ApiTokensSection } from "@chronos/features/settings/components/api-tokens-section";
+import { CloudSyncSection } from "@chronos/features/settings/components/cloud-sync-section";
+import { HotkeysSection } from "@chronos/features/settings/components/hotkeys-section";
+import { type TranslationKey, useI18n } from "@chronos/i18n";
+import { cn } from "@chronos/ui/lib/utils";
+import { Button } from "@chronos/ui/primitives/button";
+import { Input } from "@chronos/ui/primitives/input";
 import {
 	ACCENTS,
 	type AccentKey,
@@ -16,10 +17,9 @@ import {
 	THEME_KEYS,
 	type Theme,
 	useSettings,
-} from "@/shared/lib/theme";
-import { cn } from "@/shared/lib/utils";
-import { Button } from "@/shared/ui/button";
-import { Input } from "@/shared/ui/input";
+} from "@chronos/ui/theme";
+import { Check, RotateCcw } from "lucide-react";
+import { motion, type Variants } from "motion/react";
 
 interface Preset {
 	id: string;

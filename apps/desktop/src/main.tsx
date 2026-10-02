@@ -7,14 +7,14 @@ import {
 	RouterProvider,
 } from "react-router-dom";
 import "./index.css";
-import { App } from "@/app/App";
-import { ErrorBoundary } from "@/app/error-boundary";
-import { reportError } from "@/shared/lib/errors";
-import { hydrateGoogleToken } from "@/shared/lib/google";
-import { HotkeysProvider } from "@/shared/lib/hotkeys";
-import { translate } from "@/shared/lib/i18n";
-import { StoreProvider } from "@/shared/lib/store";
-import { getStoredLocale, ThemeProvider } from "@/shared/lib/theme";
+import { translate } from "@chronos/i18n";
+import { StoreProvider } from "@chronos/store/index.tsx";
+import { reportError } from "@chronos/store/lib/errors";
+import { hydrateGoogleToken } from "@chronos/store/lib/google";
+import { HotkeysProvider } from "@chronos/ui/hooks/hotkeys";
+import { getStoredLocale, ThemeProvider } from "@chronos/ui/theme";
+import { App } from "./App";
+import { ErrorBoundary } from "./error-boundary";
 
 // Прогреваем гидрацию Google-токена из safeStorage параллельно с первым рендером.
 void hydrateGoogleToken();
@@ -22,32 +22,32 @@ void hydrateGoogleToken();
 // Code-split each route so heavy deps (recharts on Stats, react-markdown on
 // task detail, etc.) load on demand instead of blocking the first paint.
 const BoardPage = lazy(() =>
-	import("@/features/kanban/pages/board-page").then((m) => ({
+	import("@chronos/features/kanban/pages/board-page").then((m) => ({
 		default: m.BoardPage,
 	})),
 );
 const CalendarPage = lazy(() =>
-	import("@/features/calendar/pages/calendar-page").then((m) => ({
+	import("@chronos/features/calendar/pages/calendar-page").then((m) => ({
 		default: m.CalendarPage,
 	})),
 );
 const StatsPage = lazy(() =>
-	import("@/features/stats/pages/stats-page").then((m) => ({
+	import("@chronos/features/stats/pages/stats-page").then((m) => ({
 		default: m.StatsPage,
 	})),
 );
 const ArchivePage = lazy(() =>
-	import("@/features/stats/pages/archive-page").then((m) => ({
+	import("@chronos/features/stats/pages/archive-page").then((m) => ({
 		default: m.ArchivePage,
 	})),
 );
 const SettingsPage = lazy(() =>
-	import("@/features/settings/pages/settings-page").then((m) => ({
+	import("@chronos/features/settings/pages/settings-page").then((m) => ({
 		default: m.SettingsPage,
 	})),
 );
 const SmartViewsPage = lazy(() =>
-	import("@/features/stats/pages/smart-views-page").then((m) => ({
+	import("@chronos/features/stats/pages/smart-views-page").then((m) => ({
 		default: m.SmartViewsPage,
 	})),
 );
@@ -125,11 +125,11 @@ if (isTauri) {
 // подтягиваются в фоне, и первый клик «Календарь/Статистика/Настройки» не ждёт
 // загрузку чанка с диска.
 const prefetchRoutes = () => {
-	void import("@/features/calendar/pages/calendar-page");
-	void import("@/features/stats/pages/stats-page");
-	void import("@/features/stats/pages/archive-page");
-	void import("@/features/stats/pages/smart-views-page");
-	void import("@/features/settings/pages/settings-page");
+	void import("@chronos/features/calendar/pages/calendar-page");
+	void import("@chronos/features/stats/pages/stats-page");
+	void import("@chronos/features/stats/pages/archive-page");
+	void import("@chronos/features/stats/pages/smart-views-page");
+	void import("@chronos/features/settings/pages/settings-page");
 };
 if (typeof window !== "undefined" && "requestIdleCallback" in window) {
 	window.requestIdleCallback(prefetchRoutes, { timeout: 3000 });

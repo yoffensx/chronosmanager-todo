@@ -1,4 +1,7 @@
 import type { CalendarEvent, Task } from "@chronos/core/types";
+import { priorityColor } from "@chronos/features/kanban/components/priority-badge";
+import { useI18n } from "@chronos/i18n";
+import { cn } from "@chronos/ui/lib/utils";
 import {
 	addDays,
 	eachDayOfInterval,
@@ -10,9 +13,6 @@ import {
 	startOfMonth,
 	startOfWeek,
 } from "date-fns";
-import { priorityColor } from "@/features/kanban/components/priority-badge";
-import { useI18n } from "@/shared/lib/i18n";
-import { cn } from "@/shared/lib/utils";
 
 export function MonthGrid({
 	cursor,

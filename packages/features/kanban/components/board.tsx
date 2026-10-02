@@ -8,6 +8,19 @@ import type {
 	Column as ColumnType,
 	Task,
 } from "@chronos/core/types";
+import { useI18n } from "@chronos/i18n";
+import { useStore } from "@chronos/store/index.tsx";
+import { reportError } from "@chronos/store/lib/errors";
+import { withUndoBatch } from "@chronos/store/lib/undo-actions";
+import { useUndo } from "@chronos/ui/components/undo";
+import { useHotkeys } from "@chronos/ui/hooks/hotkeys";
+import { Button } from "@chronos/ui/primitives/button";
+import { Input } from "@chronos/ui/primitives/input";
+import {
+	Popover,
+	PopoverContent,
+	PopoverTrigger,
+} from "@chronos/ui/primitives/popover";
 import {
 	DndContext,
 	type DragEndEvent,
@@ -28,15 +41,6 @@ import {
 import { Archive, CheckSquare, Move, Search, Trash2, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { reportError } from "@/shared/lib/errors";
-import { useHotkeys } from "@/shared/lib/hotkeys";
-import { useI18n } from "@/shared/lib/i18n";
-import { useStore } from "@/shared/lib/store";
-import { useUndo } from "@/shared/lib/undo";
-import { withUndoBatch } from "@/shared/lib/undo-actions";
-import { Button } from "@/shared/ui/button";
-import { Input } from "@/shared/ui/input";
-import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 import { useBoardWheelScroll } from "../lib/use-board-wheel";
 import { AddColumn } from "./add-column";
 import { BoardBurndown } from "./board-burndown";

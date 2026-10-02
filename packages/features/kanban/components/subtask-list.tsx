@@ -1,4 +1,15 @@
+import { formatDue } from "@chronos/core/dates";
 import type { Subtask, Task } from "@chronos/core/types";
+import { useI18n } from "@chronos/i18n";
+import { useStore } from "@chronos/store/index.tsx";
+import { cn } from "@chronos/ui/lib/utils";
+import { Checkbox } from "@chronos/ui/primitives/checkbox";
+import { Calendar } from "@chronos/ui/primitives/date-picker";
+import {
+	Popover,
+	PopoverContent,
+	PopoverTrigger,
+} from "@chronos/ui/primitives/popover";
 import {
 	closestCenter,
 	DndContext,
@@ -20,13 +31,6 @@ import {
 	Trash2,
 } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
-import { formatDue } from "@/shared/lib/dates";
-import { useI18n } from "@/shared/lib/i18n";
-import { useStore } from "@/shared/lib/store";
-import { cn } from "@/shared/lib/utils";
-import { Checkbox } from "@/shared/ui/checkbox";
-import { Calendar } from "@/shared/ui/date-picker";
-import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 
 export function SubtaskList({ task }: { task: Task }) {
 	const reorderSubtasks = useStore((s) => s.reorderSubtasks);

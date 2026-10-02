@@ -1,3 +1,19 @@
+import { useAuth } from "@chronos/features/auth/lib/auth";
+import { supabaseConfigured } from "@chronos/features/auth/lib/supabase";
+import { AuthPage } from "@chronos/features/auth/pages/auth-page";
+import { useI18n } from "@chronos/i18n";
+import {
+	getLocalSnapshot,
+	type StorageSnapshot,
+} from "@chronos/storage/index.ts";
+import { useStore } from "@chronos/store/index.tsx";
+import { clearUndoHistory } from "@chronos/store/lib/undo-history";
+import { Button } from "@chronos/ui/primitives/button";
+import {
+	Dialog,
+	DialogContent,
+	DialogTrigger,
+} from "@chronos/ui/primitives/dialog";
 import {
 	Cloud,
 	CloudLightning,
@@ -10,15 +26,6 @@ import {
 } from "lucide-react";
 import { motion, type Variants } from "motion/react";
 import { useEffect, useState } from "react";
-import { useAuth } from "@/features/auth/lib/auth";
-import { supabaseConfigured } from "@/features/auth/lib/supabase";
-import { AuthPage } from "@/features/auth/pages/auth-page";
-import { useI18n } from "@/shared/lib/i18n";
-import { useStore } from "@/shared/lib/store";
-import { clearUndoHistory } from "@/shared/lib/undo-history";
-import { getLocalSnapshot, type StorageSnapshot } from "@/shared/storage";
-import { Button } from "@/shared/ui/button";
-import { Dialog, DialogContent, DialogTrigger } from "@/shared/ui/dialog";
 
 const item: Variants = {
 	hidden: { opacity: 0, y: 12 },

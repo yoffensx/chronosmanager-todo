@@ -1,17 +1,17 @@
+import { formatDue } from "@chronos/core/dates";
 import { computeNextDue } from "@chronos/core/recurrence";
 import type { Recurrence, Task } from "@chronos/core/types";
-import { formatDue } from "@/shared/lib/dates";
-import { useI18n } from "@/shared/lib/i18n";
-import { cn } from "@/shared/lib/utils";
-import { DatePicker } from "@/shared/ui/date-picker";
-import { Input } from "@/shared/ui/input";
+import { useI18n } from "@chronos/i18n";
+import { cn } from "@chronos/ui/lib/utils";
+import { DatePicker } from "@chronos/ui/primitives/date-picker";
+import { Input } from "@chronos/ui/primitives/input";
 import {
 	Select,
 	SelectContent,
 	SelectItem,
 	SelectTrigger,
 	SelectValue,
-} from "@/shared/ui/select";
+} from "@chronos/ui/primitives/select";
 
 const RECURRENCES: Recurrence[] = ["none", "daily", "weekly", "monthly"];
 // Monday-first display order; `day` is the JS getDay() value (0=Sun … 6=Sat).

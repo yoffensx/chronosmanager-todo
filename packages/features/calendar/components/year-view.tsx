@@ -1,3 +1,5 @@
+import { useI18n } from "@chronos/i18n";
+import { cn } from "@chronos/ui/lib/utils";
 import type { Locale } from "date-fns";
 import {
 	addDays,
@@ -11,8 +13,6 @@ import {
 	startOfWeek,
 } from "date-fns";
 import { useMemo } from "react";
-import { useI18n } from "@/shared/lib/i18n";
-import { cn } from "@/shared/lib/utils";
 
 function MiniMonth({
 	monthDate,

@@ -1,13 +1,17 @@
 import { LABEL_COLORS, type Task } from "@chronos/core/types";
+import { useI18n } from "@chronos/i18n";
+import { useStore } from "@chronos/store/index.tsx";
+import { guard } from "@chronos/store/lib/errors";
+import { cn } from "@chronos/ui/lib/utils";
+import { Input } from "@chronos/ui/primitives/input";
+import {
+	Popover,
+	PopoverContent,
+	PopoverTrigger,
+} from "@chronos/ui/primitives/popover";
 import { Tag, X } from "lucide-react";
 import { useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { guard } from "@/shared/lib/errors";
-import { useI18n } from "@/shared/lib/i18n";
-import { useStore } from "@/shared/lib/store";
-import { cn } from "@/shared/lib/utils";
-import { Input } from "@/shared/ui/input";
-import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 
 export function LabelsEditor({ task }: { task: Task }) {
 	const labels = useStore((s) => s.labels);

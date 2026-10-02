@@ -1,5 +1,4 @@
-import { Plus, RotateCcw, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useI18n } from "@chronos/i18n";
 import {
 	type Binding,
 	bindingFromEvent,
@@ -7,9 +6,10 @@ import {
 	HOTKEY_ACTIONS,
 	type HotkeyAction,
 	useHotkeys,
-} from "@/shared/lib/hotkeys";
-import { useI18n } from "@/shared/lib/i18n";
-import { cn } from "@/shared/lib/utils";
+} from "@chronos/ui/hooks/hotkeys";
+import { cn } from "@chronos/ui/lib/utils";
+import { Plus, RotateCcw, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 
 /** Что именно записываем: перезапись слота index или добавление нового. */
 interface Recording {

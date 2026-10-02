@@ -1,9 +1,9 @@
+import { useI18n } from "@chronos/i18n";
+import { useStore } from "@chronos/store/index.tsx";
+import { cn } from "@chronos/ui/lib/utils";
 import { ChevronDown, ChevronUp, TrendingDown } from "lucide-react";
 import { lazy, Suspense, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { useI18n } from "@/shared/lib/i18n";
-import { useStore } from "@/shared/lib/store";
-import { cn } from "@/shared/lib/utils";
 
 // Recharts и вычисление данных живут в burndown-chart.tsx: chunk грузится
 // только при первом раскрытии, а в свёрнутом состоянии виджет не держит

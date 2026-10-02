@@ -1,4 +1,11 @@
+import { formatDue } from "@chronos/core/dates";
 import type { Task } from "@chronos/core/types";
+import { PriorityBadge } from "@chronos/features/kanban/components/priority-badge";
+import { useI18n } from "@chronos/i18n";
+import { useStore } from "@chronos/store/index.tsx";
+import { reportError } from "@chronos/store/lib/errors";
+import { useIsTouch } from "@chronos/ui/hooks/use-is-touch";
+import { cn } from "@chronos/ui/lib/utils";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { isPast, isToday } from "date-fns";
@@ -11,13 +18,6 @@ import {
 } from "lucide-react";
 import { memo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { PriorityBadge } from "@/features/kanban/components/priority-badge";
-import { formatDue } from "@/shared/lib/dates";
-import { reportError } from "@/shared/lib/errors";
-import { useI18n } from "@/shared/lib/i18n";
-import { useStore } from "@/shared/lib/store";
-import { useIsTouch } from "@/shared/lib/use-is-touch";
-import { cn } from "@/shared/lib/utils";
 
 // Индекс задач по id с кэшем по ссылке массива: массив tasks заменяется
 // иммутабельно, поэтому Map строится один раз на каждую его версию, а селектор

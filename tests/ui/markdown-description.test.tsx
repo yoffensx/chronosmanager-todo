@@ -1,6 +1,6 @@
+import { MarkdownDescription } from "@chronos/features/kanban/components/markdown-description";
 import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, test } from "vitest";
-import { MarkdownDescription } from "@/features/kanban/components/markdown-description";
 import { renderWithProviders } from "./helpers";
 
 describe("MarkdownDescription — безопасность рендера", () => {

@@ -1,11 +1,11 @@
 "use client";
 
+import { isTauri } from "@chronos/storage/index.ts";
+import { guard } from "@chronos/store/lib/errors";
+import { Button } from "@chronos/ui/primitives/button";
+import { Checkbox } from "@chronos/ui/primitives/checkbox";
 import { Rocket } from "lucide-react";
 import { useEffect, useState } from "react";
-import { guard } from "@/shared/lib/errors";
-import { isTauri } from "@/shared/storage";
-import { Button } from "@/shared/ui/button";
-import { Checkbox } from "@/shared/ui/checkbox";
 
 function isElectron(): boolean {
 	return (

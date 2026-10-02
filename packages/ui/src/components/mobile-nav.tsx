@@ -1,4 +1,9 @@
 import type { Board } from "@chronos/core/types";
+import { type TranslationKey, useI18n } from "@chronos/i18n";
+import { useStore } from "@chronos/store/index.tsx";
+import { guard } from "@chronos/store/lib/errors";
+import { cn } from "@chronos/ui/lib/utils";
+import { Input } from "@chronos/ui/primitives/input";
 import {
 	closestCenter,
 	DndContext,
@@ -26,11 +31,6 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { NavLink, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
-import { guard } from "@/shared/lib/errors";
-import { type TranslationKey, useI18n } from "@/shared/lib/i18n";
-import { useStore } from "@/shared/lib/store";
-import { cn } from "@/shared/lib/utils";
-import { Input } from "@/shared/ui/input";
 
 const NAV_ITEMS: {
 	to: string;

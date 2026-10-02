@@ -1,10 +1,10 @@
-import { beforeEach, expect, test } from "vitest";
 import {
 	type BindingMap,
 	findConflicts,
 	loadBindings,
 	matchAction,
-} from "@/shared/lib/hotkeys";
+} from "@chronos/ui/hooks/hotkeys";
+import { beforeEach, expect, test } from "vitest";
 
 function keyEvent(init: {
 	code: string;

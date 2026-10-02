@@ -1,27 +1,27 @@
 "use client";
 
-import { Zap } from "lucide-react";
-import { useEffect, useState } from "react";
-import { useShallow } from "zustand/react/shallow";
-import { guard } from "@/shared/lib/errors";
-import { useI18n } from "@/shared/lib/i18n";
-import { useStore } from "@/shared/lib/store";
-import { Button } from "@/shared/ui/button";
-import { DatePicker } from "@/shared/ui/date-picker";
+import { useI18n } from "@chronos/i18n";
+import { useStore } from "@chronos/store/index.tsx";
+import { guard } from "@chronos/store/lib/errors";
+import { Button } from "@chronos/ui/primitives/button";
+import { DatePicker } from "@chronos/ui/primitives/date-picker";
 import {
 	Dialog,
 	DialogContent,
 	DialogHeader,
 	DialogTitle,
-} from "@/shared/ui/dialog";
-import { Input } from "@/shared/ui/input";
+} from "@chronos/ui/primitives/dialog";
+import { Input } from "@chronos/ui/primitives/input";
 import {
 	Select,
 	SelectContent,
 	SelectItem,
 	SelectTrigger,
 	SelectValue,
-} from "@/shared/ui/select";
+} from "@chronos/ui/primitives/select";
+import { Zap } from "lucide-react";
+import { useEffect, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 
 export function QuickAddDialog({
 	open,

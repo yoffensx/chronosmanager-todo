@@ -1,5 +1,5 @@
 import type { CalendarEvent, Task } from "@chronos/core/types";
-import { uid } from "@/shared/lib/utils";
+import { uid } from "@chronos/core/uid";
 
 /* ------------------------------------------------------------------ */
 /* Parsing                                                             */

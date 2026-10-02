@@ -1,29 +1,29 @@
 import type { CalendarEvent, Task } from "@chronos/core/types";
-import { format } from "date-fns";
-import { CalendarDays, Plus } from "lucide-react";
-import { motion } from "motion/react";
-import { useState } from "react";
-import { useShallow } from "zustand/react/shallow";
-import { priorityColor } from "@/features/kanban/components/priority-badge";
-import { useI18n } from "@/shared/lib/i18n";
-import { useStore } from "@/shared/lib/store";
-import { cn } from "@/shared/lib/utils";
-import { Button } from "@/shared/ui/button";
-import { Checkbox } from "@/shared/ui/checkbox";
+import { priorityColor } from "@chronos/features/kanban/components/priority-badge";
+import { useI18n } from "@chronos/i18n";
+import { useStore } from "@chronos/store/index.tsx";
+import { cn } from "@chronos/ui/lib/utils";
+import { Button } from "@chronos/ui/primitives/button";
+import { Checkbox } from "@chronos/ui/primitives/checkbox";
 import {
 	Dialog,
 	DialogContent,
 	DialogHeader,
 	DialogTitle,
-} from "@/shared/ui/dialog";
-import { Input } from "@/shared/ui/input";
+} from "@chronos/ui/primitives/dialog";
+import { Input } from "@chronos/ui/primitives/input";
 import {
 	Select,
 	SelectContent,
 	SelectItem,
 	SelectTrigger,
 	SelectValue,
-} from "@/shared/ui/select";
+} from "@chronos/ui/primitives/select";
+import { format } from "date-fns";
+import { CalendarDays, Plus } from "lucide-react";
+import { motion } from "motion/react";
+import { useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 
 export function DayDialog({
 	day,

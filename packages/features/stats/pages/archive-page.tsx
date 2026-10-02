@@ -1,17 +1,17 @@
 "use client";
 
 import type { Task } from "@chronos/core/types";
+import { priorityColor } from "@chronos/features/kanban/components/priority-badge";
+import { useI18n } from "@chronos/i18n";
+import { useStore } from "@chronos/store/index.tsx";
+import { cn } from "@chronos/ui/lib/utils";
+import { Button } from "@chronos/ui/primitives/button";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { format } from "date-fns";
 import { Archive, ArchiveRestore } from "lucide-react";
 import { useMemo, useRef } from "react";
 import { useParams } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
-import { priorityColor } from "@/features/kanban/components/priority-badge";
-import { useI18n } from "@/shared/lib/i18n";
-import { useStore } from "@/shared/lib/store";
-import { cn } from "@/shared/lib/utils";
-import { Button } from "@/shared/ui/button";
 
 export function ArchivePage() {
 	const { boardId } = useParams<{ boardId?: string }>();

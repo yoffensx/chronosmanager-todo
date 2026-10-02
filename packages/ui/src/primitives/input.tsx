@@ -1,9 +1,9 @@
+import { cn } from "@chronos/ui/lib/utils";
 import {
 	forwardRef,
 	type InputHTMLAttributes,
 	type TextareaHTMLAttributes,
 } from "react";
-import { cn } from "@/shared/lib/utils";
 
 export const Input = forwardRef<
 	HTMLInputElement,

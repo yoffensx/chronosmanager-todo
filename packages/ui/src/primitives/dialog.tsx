@@ -1,3 +1,5 @@
+import { useI18n } from "@chronos/i18n";
+import { cn } from "@chronos/ui/lib/utils";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import {
@@ -5,8 +7,6 @@ import {
 	type ElementRef,
 	forwardRef,
 } from "react";
-import { useI18n } from "@/shared/lib/i18n";
-import { cn } from "@/shared/lib/utils";
 
 export const Dialog = DialogPrimitive.Root;
 export const DialogTrigger = DialogPrimitive.Trigger;

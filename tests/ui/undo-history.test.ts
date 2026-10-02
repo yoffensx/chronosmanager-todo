@@ -1,5 +1,4 @@
 import type { Task } from "@chronos/core/types";
-import { beforeEach, expect, test, vi } from "vitest";
 import {
 	beginUndoBatch,
 	canRedo,
@@ -13,7 +12,8 @@ import {
 	subscribeUndoHistory,
 	type UndoDataSnapshot,
 	undoDepth,
-} from "@/shared/lib/undo-history";
+} from "@chronos/store/lib/undo-history";
+import { beforeEach, expect, test, vi } from "vitest";
 
 function snap(overrides: Partial<UndoDataSnapshot> = {}): UndoDataSnapshot {
 	return {

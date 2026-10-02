@@ -1,14 +1,14 @@
-import { act, render } from "@testing-library/react";
-import { useEffect } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
 	PomodoroProvider,
 	usePomodoro,
 	usePomodoroRemaining,
-} from "@/features/pomodoro/lib/pomodoro";
-import { FOCUS_SECONDS } from "@/features/pomodoro/lib/pomodoro-utils";
-import { useStore } from "@/shared/lib/store";
-import type { Storage } from "@/shared/storage";
+} from "@chronos/features/pomodoro/lib/pomodoro";
+import { FOCUS_SECONDS } from "@chronos/features/pomodoro/lib/pomodoro-utils";
+import type { Storage } from "@chronos/storage/index.ts";
+import { useStore } from "@chronos/store/index.tsx";
+import { act, render } from "@testing-library/react";
+import { useEffect } from "react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 // Инвариант оптимизации: односекундные тики remaining меняют только внешний
 // remaining-стор (подписан виджет таймера), но не значение контекста —

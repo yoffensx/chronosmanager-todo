@@ -10,8 +10,11 @@ import type {
 	Task,
 	Template,
 } from "@chronos/core/types";
-import { getCurrentUserId, getSupabase } from "@/features/auth/lib/supabase";
-import { uid } from "@/shared/lib/utils";
+import { uid } from "@chronos/core/uid";
+import {
+	getCurrentUserId,
+	getSupabase,
+} from "@chronos/features/auth/lib/supabase";
 import type {
 	CreateTaskInput,
 	Storage,

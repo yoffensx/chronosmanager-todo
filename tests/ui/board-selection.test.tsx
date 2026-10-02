@@ -1,10 +1,10 @@
 import type { Board as BoardType, Column, Task } from "@chronos/core/types";
+import { Board } from "@chronos/features/kanban/components/board";
+import { ensureLocale, translate } from "@chronos/i18n";
+import type { Storage } from "@chronos/storage/index.ts";
+import { useStore } from "@chronos/store/index.tsx";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, test } from "vitest";
-import { Board } from "@/features/kanban/components/board";
-import { ensureLocale, translate } from "@/shared/lib/i18n";
-import { useStore } from "@/shared/lib/store";
-import type { Storage } from "@/shared/storage";
 import { renderWithProviders } from "./helpers";
 
 // Stub-хранилище: тесты проверяют выделение и bulk-действия доски,

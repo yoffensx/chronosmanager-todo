@@ -1,10 +1,14 @@
 "use client";
 
+import { useI18n } from "@chronos/i18n";
+import { cn } from "@chronos/ui/lib/utils";
+import {
+	Popover,
+	PopoverContent,
+	PopoverTrigger,
+} from "@chronos/ui/primitives/popover";
 import { Clock, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { useI18n } from "@/shared/lib/i18n";
-import { cn } from "@/shared/lib/utils";
-import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 
 const ITEM_H = 44; // px height of a single wheel row
 const VISIBLE = 5; // odd number of visible rows (center is the selection)

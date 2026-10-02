@@ -1,3 +1,16 @@
+import { useAuth } from "@chronos/features/auth/lib/auth";
+import { supabaseConfigured } from "@chronos/features/auth/lib/supabase";
+import { useI18n } from "@chronos/i18n";
+import { useStore } from "@chronos/store/index.tsx";
+import { guard } from "@chronos/store/lib/errors";
+import { withUndoBatch } from "@chronos/store/lib/undo-actions";
+import { useUndo } from "@chronos/ui/components/undo";
+import { isTypingTarget, useHotkeys } from "@chronos/ui/hooks/hotkeys";
+import {
+	Dialog,
+	DialogContent,
+	DialogTrigger,
+} from "@chronos/ui/primitives/dialog";
 import {
 	closestCenter,
 	DndContext,
@@ -38,20 +51,11 @@ import { AnimatePresence, motion } from "motion/react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { NavLink, useNavigate, useParams } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
-import { useAuth } from "@/features/auth/lib/auth";
-import { supabaseConfigured } from "@/features/auth/lib/supabase";
-import { guard } from "@/shared/lib/errors";
-import { isTypingTarget, useHotkeys } from "@/shared/lib/hotkeys";
-import { useI18n } from "@/shared/lib/i18n";
-import { useStore } from "@/shared/lib/store";
-import { useUndo } from "@/shared/lib/undo";
-import { withUndoBatch } from "@/shared/lib/undo-actions";
-import { Dialog, DialogContent, DialogTrigger } from "@/shared/ui/dialog";
 
 // AuthPage (вместе с сессией Supabase) — в динамическом чанке: в локальном
 // режиме он не нужен вовсе и не должен попадать в стартовый бандл.
 const AuthPage = lazy(() =>
-	import("@/features/auth/pages/auth-page").then((m) => ({
+	import("@chronos/features/auth/pages/auth-page").then((m) => ({
 		default: m.AuthPage,
 	})),
 );
@@ -62,10 +66,14 @@ import {
 	type Column,
 	type Task,
 } from "@chronos/core/types";
-import { cn } from "@/shared/lib/utils";
-import { Button } from "@/shared/ui/button";
-import { Input } from "@/shared/ui/input";
-import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
+import { cn } from "@chronos/ui/lib/utils";
+import { Button } from "@chronos/ui/primitives/button";
+import { Input } from "@chronos/ui/primitives/input";
+import {
+	Popover,
+	PopoverContent,
+	PopoverTrigger,
+} from "@chronos/ui/primitives/popover";
 
 const TAB_KEY = "chronosmanager:sidebar:tab";
 const COLLAPSED_KEY = "chronosmanager:sidebar:collapsed-groups";

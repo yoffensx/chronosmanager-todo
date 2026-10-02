@@ -15,7 +15,7 @@ import type {
 	Task,
 	Template,
 } from "@chronos/core/types";
-import type { TranslationKey } from "@/shared/lib/i18n";
+import type { TranslationKey } from "@chronos/i18n";
 
 /** Сколько последних действий доступно для Ctrl+Z. */
 export const MAX_UNDO_ENTRIES = 10;

@@ -12,11 +12,11 @@
  * Desktop is untouched: no touch events fire, dnd-kit mouse drag works.
  */
 
+import { cn } from "@chronos/ui/lib/utils";
 import { useDndContext } from "@dnd-kit/core";
 import { Archive, Check, Trash2 } from "lucide-react";
 import { animate, motion, useMotionValue, useTransform } from "motion/react";
 import { memo, useRef } from "react";
-import { cn } from "@/shared/lib/utils";
 
 const THRESHOLD = 80; // px to trigger action
 const MAX_DRAG = 120; // px maximum drag distance shown

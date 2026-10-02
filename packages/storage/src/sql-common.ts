@@ -15,7 +15,7 @@ import type {
 	Task,
 	Template,
 } from "@chronos/core/types";
-import { uid } from "@/shared/lib/utils";
+import { uid } from "@chronos/core/uid";
 import { buildSeed } from "./seed";
 import type {
 	CreateTaskInput,

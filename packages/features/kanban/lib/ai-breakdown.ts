@@ -1,5 +1,5 @@
+import { getSupabase } from "@chronos/features/auth/lib/supabase";
 import { z } from "zod";
-import { getSupabase } from "@/features/auth/lib/supabase";
 
 // Ответ Edge Function — внешний, невалидированный ввод: схема отсекает лишние
 // поля и гарантирует string/массив строк до того, как они попадут в стор.

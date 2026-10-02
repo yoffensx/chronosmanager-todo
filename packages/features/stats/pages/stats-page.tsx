@@ -1,6 +1,9 @@
 "use client";
 
 import type { Priority } from "@chronos/core/types";
+import { priorityColor } from "@chronos/features/kanban/components/priority-badge";
+import { useI18n } from "@chronos/i18n";
+import { useStore } from "@chronos/store/index.tsx";
 import { format, isPast, isToday, subDays } from "date-fns";
 import {
 	AlertTriangle,
@@ -23,9 +26,6 @@ import {
 	YAxis,
 } from "recharts";
 import { useShallow } from "zustand/react/shallow";
-import { priorityColor } from "@/features/kanban/components/priority-badge";
-import { useI18n } from "@/shared/lib/i18n";
-import { useStore } from "@/shared/lib/store";
 
 export function StatsPage() {
 	const { activeTasks, boards } = useStore(

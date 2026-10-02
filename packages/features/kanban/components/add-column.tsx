@@ -1,7 +1,7 @@
+import { useI18n } from "@chronos/i18n";
+import { Button } from "@chronos/ui/primitives/button";
 import { Plus } from "lucide-react";
 import { useState } from "react";
-import { useI18n } from "@/shared/lib/i18n";
-import { Button } from "@/shared/ui/button";
 
 export function AddColumn({
 	adding,

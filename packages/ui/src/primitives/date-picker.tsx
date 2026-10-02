@@ -1,5 +1,13 @@
 "use client";
 
+import { formatDue } from "@chronos/core/dates";
+import { useI18n } from "@chronos/i18n";
+import { cn } from "@chronos/ui/lib/utils";
+import {
+	Popover,
+	PopoverContent,
+	PopoverTrigger,
+} from "@chronos/ui/primitives/popover";
 import {
 	addMonths,
 	eachDayOfInterval,
@@ -21,10 +29,6 @@ import {
 	X,
 } from "lucide-react";
 import { useState } from "react";
-import { formatDue } from "@/shared/lib/dates";
-import { useI18n } from "@/shared/lib/i18n";
-import { cn } from "@/shared/lib/utils";
-import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 
 export interface DateChange {
 	/** Start of the deadline (ISO). */

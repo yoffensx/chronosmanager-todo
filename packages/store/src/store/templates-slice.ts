@@ -1,3 +1,4 @@
+import { getStoredLocale } from "@chronos/core/theme-prefs";
 import type {
 	Board,
 	BoardTemplatePayload,
@@ -7,10 +8,9 @@ import type {
 	TaskTemplatePayload,
 	Template,
 } from "@chronos/core/types";
+import { uid } from "@chronos/core/uid";
+import { translate } from "@chronos/i18n";
 import { z } from "zod";
-import { translate } from "@/shared/lib/i18n";
-import { getStoredLocale } from "@/shared/lib/theme";
-import { uid } from "@/shared/lib/utils";
 import type { PersistFn } from "./persist";
 import type { Slice, StoreGet, StoreSet } from "./types";
 

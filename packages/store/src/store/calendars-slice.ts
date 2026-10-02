@@ -1,8 +1,8 @@
 import type { CalendarEvent, ExternalCalendar } from "@chronos/core/types";
 import { CALENDAR_COLORS } from "@chronos/core/types";
-import { googleSignIn, pullGoogleEvents } from "@/shared/lib/google";
-import { fetchICS, parseICS } from "@/shared/lib/ics";
-import { uid } from "@/shared/lib/utils";
+import { uid } from "@chronos/core/uid";
+import { googleSignIn, pullGoogleEvents } from "../lib/google";
+import { fetchICS, parseICS } from "../lib/ics";
 import type { PersistFn } from "./persist";
 import type { Slice, StoreGet, StoreSet } from "./types";
 
