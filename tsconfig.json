@@ -32,6 +32,7 @@
 			],
 			"@/shared/storage": ["./packages/storage/src/index.ts"],
 			"@/shared/storage/*": ["./packages/storage/src/*"],
+			"@/features/*": ["./packages/features/*"],
 			"@/*": ["./gui/*"]
 		}
 	},

@@ -143,7 +143,11 @@ importers:
 
   packages/db-schema: {}
 
+  packages/features: {}
+
   packages/i18n: {}
+
+  packages/storage: {}
 
   packages/store: {}
 

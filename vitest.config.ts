@@ -50,6 +50,10 @@ export default defineConfig({
 				find: "@/shared/storage",
 				replacement: path.resolve(__dirname, "./packages/storage/src/index.ts"),
 			},
+			{
+				find: "@/features",
+				replacement: path.resolve(__dirname, "./packages/features"),
+			},
 			{ find: "@", replacement: path.resolve(__dirname, "./gui") },
 		],
 	},

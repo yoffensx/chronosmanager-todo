@@ -1,0 +1,7 @@
+{
+	"name": "@chronos/features",
+	"version": "0.0.0",
+	"private": true,
+	"description": "Фичевые слайсы Chronos: kanban, calendar, auth, pomodoro, settings, stats. Потребление через алиас @/features/<фича>/... (маппинг — tsconfig/vite/vitest).",
+	"license": "MIT"
+}
