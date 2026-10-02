@@ -213,6 +213,7 @@ class ChronosTaskStore(BaseTaskStore):
         con.execute(SCHEMA_MIGRATIONS_DDL)
         con.commit()
         applied = {int(r["version"]) for r in con.execute("SELECT version FROM schema_migrations")}
+        applied |= self._adopt_runner_parity(con, applied)
         for version, fname, desc in MIGRATIONS:
             if version in applied:
                 continue
@@ -227,6 +228,37 @@ class ChronosTaskStore(BaseTaskStore):
             except sqlite3.DatabaseError:
                 con.rollback()
                 raise RuntimeError(f"migration {version} ({fname}) failed") from None
+
+    @staticmethod
+    def _adopt_runner_parity(con: sqlite3.Connection, applied: set[int]) -> set[int]:
+        """Адопция версий, применённых другим раннером той же схемы (_sqlx_migrations).
+
+        Содержимое схемы — SSOT packages/db-schema/migrations (manifest.json),
+        но живую БД двигает и десктоп-раннер (sqlx), ведущий собственный журнал
+        _sqlx_migrations. Без сверки Python-стор повторно исполняет уже
+        применённые аддитивные ALTER (SQLite не умеет ADD COLUMN IF NOT EXISTS)
+        и падает на duplicate column. Версия записывается в schema_migrations
+        только если реально присутствует в журнале второго раннера; описание
+        берётся из manifest, для версий вне manifest — маркерная запись.
+        """
+        if not ChronosTaskStore._has_table(con, "_sqlx_migrations"):
+            return set()
+        runner_versions = {
+            int(r["version"])
+            for r in con.execute("SELECT version FROM _sqlx_migrations")
+            if r["version"] is not None
+        }
+        adopt = runner_versions - applied
+        known_desc = {version: desc for version, _fname, desc in MIGRATIONS}
+        for version in sorted(adopt):
+            desc = known_desc.get(version, f"applied by desktop runner (sqlx) — parity {version}")
+            con.execute(
+                "INSERT INTO schema_migrations (version, description) VALUES (?, ?)",
+                (version, desc),
+            )
+        if adopt:
+            con.commit()
+        return adopt
 
     @staticmethod
     def _ensure_agent_columns(con: sqlite3.Connection) -> None:
