@@ -1,0 +1,15 @@
+version: 1
+project: chronosmanager
+security:
+  secret_scan: gitleaks
+  sbom: syft
+  cve: trivy
+  severity_threshold: medium
+branch_protection:
+  required_checks:
+  - ci
+  - codeql
+  - secret-scan
+  - trivy
+  no_direct_push: true
+permissions_default: read-all
