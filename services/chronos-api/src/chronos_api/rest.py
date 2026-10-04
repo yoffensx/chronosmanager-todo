@@ -32,7 +32,9 @@ def _card_out(card) -> dict[str, Any]:
 
 
 class TaskIn(BaseModel):
-    project: str = "aegis-platform"
+    # Дефолт — доска домена операций; расформированные доски (DISSOLVED_BOARDS,
+    # напр. aegis-platform) стор отклоняет с подсказкой доменных досок.
+    project: str = "ops-meta"
     title: str = Field(min_length=1)
     column: str = "To Do"
     description: str = ""
@@ -91,10 +93,18 @@ def get_task(task_id: str) -> dict[str, Any]:
 
 class MoveIn(BaseModel):
     status: str
+    # Опциональная целевая доска: перенос между существующими досками
+    # (распределение по доменным доскам), без создания новых.
+    project: str | None = None
 
 
 @router.post("/tasks/{task_id}/move")
 def move_task(task_id: str, body: MoveIn) -> dict[str, Any]:
+    if body.project:
+        try:
+            return _store().move_task_to_board(task_id, body.project, body.status)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
     if not _store().set_task_status(task_id, body.status):
         raise HTTPException(status_code=404, detail=f"Task {task_id} not found")
     return {"id": task_id, "status": body.status}

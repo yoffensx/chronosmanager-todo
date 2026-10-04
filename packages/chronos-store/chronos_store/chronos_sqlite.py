@@ -118,6 +118,17 @@ NAME_TO_KIND = {v: k for k, v in KIND_TO_NAME.items()}
 # стороны пишут один SSOT — todo.db. Восстановление — через GUI («Архив»).
 DONE_KEEP_VISIBLE = 10
 
+# Расформированные доски: create_task на них отклоняется guard'ом _ensure_board.
+# Инвариант платформы: карточки ведутся на доменных досках (по репозиторию/домену),
+# общая свалка-доска не существует; автосоздание по имени исключено на уровне стора.
+DISSOLVED_BOARDS: frozenset[str] = frozenset({"aegis-platform"})
+
+# Подсказка в ошибке guard'а: список канонических доменных досок для маршрутизации.
+DOMAIN_BOARDS_HINT = (
+    "ops-meta, talos, athena-brain, argus-bot, mirage-spoofing-system, netfp, "
+    "behemoth-pentest, sybil-recon, patched-chromium, aegis-harness, chronosmanager-todo"
+)
+
 # Проекция статусов раннера (включая legacy markdown-канбан TALOS) на kind-роли.
 # Blocked — полноправное состояние жизненного цикла, больше не схлопывается в In Progress.
 TALOS_TO_KIND = {
@@ -310,6 +321,12 @@ class ChronosTaskStore(BaseTaskStore):
 
     # -- bootstrap ---------------------------------------------------------
     def _ensure_board(self, con: sqlite3.Connection, project: str) -> str:
+        if project in DISSOLVED_BOARDS:
+            raise ValueError(
+                f"Доска '{project}' расформирована: карточки ведутся на доменных досках "
+                f"({DOMAIN_BOARDS_HINT}). Укажите существующую доску; автосоздание "
+                "расформированной доски запрещено."
+            )
         row = con.execute("SELECT id FROM boards WHERE name = ?", (project,)).fetchone()
         if row:
             board_id = str(row["id"])
@@ -702,6 +719,17 @@ class ChronosTaskStore(BaseTaskStore):
             "stale_days": stale_days,
         }
 
+    def list_subtasks(self, task_id: str) -> list[Subtask]:
+        with self._conn() as con:
+            rows = con.execute(
+                "SELECT id, title, done FROM subtasks WHERE task_id = ? ORDER BY position",
+                (task_id,),
+            ).fetchall()
+            return [
+                Subtask(id=str(r["id"]), title=str(r["title"]), done=bool(r["done"]))
+                for r in rows
+            ]
+
     def update_subtask(self, task_id: str, subtask_title_or_id: str, done: bool) -> bool:
         with self._conn() as con:
             rows = con.execute(
@@ -771,6 +799,80 @@ class ChronosTaskStore(BaseTaskStore):
                 con.execute(f"UPDATE tasks SET {k} = ? WHERE id = ?", (v, task_id))
             con.commit()
             return {"id": task_id, **clean}
+
+    def move_task_to_board(
+        self, task_id: str, project: str, column: str | None = None
+    ) -> dict[str, str]:
+        """Перенос карточки на другую СУЩЕСТВУЮЩУЮ доску (id/подзадачи/описание сохраняются).
+
+        Распределение карточек между доменными досками: целевая доска обязана
+        существовать — перенос не создаёт досок (строгий резолв по имени, в обход
+        _ensure_board). Колонка целевой доски — по kind-роли текущей колонки
+        (ADR-0006) либо явная; позиция — в конец колонки. Прямой перенос в Done
+        запрещён: единственный путь в Done — finalize_task.
+        """
+        if column and TALOS_TO_KIND.get(column, NAME_TO_KIND.get(column)) == "done":
+            raise ValueError("Прямой перенос в Done запрещён — используйте finalize_task")
+        with self._conn() as con:
+            row = con.execute(
+                "SELECT t.board_id AS board_id, c.kind AS kind FROM tasks t"
+                " JOIN columns c ON c.id = t.column_id"
+                " WHERE t.id = ? AND t.deleted_at IS NULL AND t.archived_at IS NULL",
+                (task_id,),
+            ).fetchone()
+            if not row:
+                raise ValueError(f"Task {task_id} not found")
+            target = con.execute("SELECT id FROM boards WHERE name = ?", (project,)).fetchone()
+            if not target:
+                raise ValueError(
+                    f"Доска '{project}' не существует: перенос выполняется только между "
+                    f"существующими досками ({DOMAIN_BOARDS_HINT})"
+                )
+            target_id = str(target["id"])
+            if str(row["board_id"]) == target_id:
+                raise ValueError(f"Задача уже на доске '{project}'")
+            kind = str(row["kind"]) if row["kind"] else None
+            target_column = column or (KIND_TO_NAME[kind] if kind else "To Do")
+            cid = self._column_id(con, target_id, target_column)
+            pos = con.execute(
+                "SELECT COALESCE(MAX(position), -1) AS p FROM tasks WHERE column_id = ?", (cid,)
+            ).fetchone()["p"]
+            con.execute(
+                "UPDATE tasks SET board_id = ?, column_id = ?, position = ? WHERE id = ?",
+                (target_id, cid, int(pos) + 1, task_id),
+            )
+            con.commit()
+        return {
+            "id": task_id,
+            "board": project,
+            "column": target_column,
+        }
+
+    def delete_board(self, project: str) -> dict[str, Any]:
+        """Удаление доски целиком (колонки и задачи — FK-каскад, PRAGMA foreign_keys=ON).
+
+        Разрешено только для доски без живых задач (deleted_at IS NULL; архив
+        тоже живая история — сначала перенесите или восстановите). Мягко удалённые
+        карточки доски уходят вместе с ней. Расформированные доски
+        (DISSOLVED_BOARDS) удаляются без ограничений — это их штатный путь.
+        """
+        with self._conn() as con:
+            row = con.execute("SELECT id FROM boards WHERE name = ?", (project,)).fetchone()
+            if not row:
+                raise ValueError(f"Board not found: {project}")
+            board_id = str(row["id"])
+            live = con.execute(
+                "SELECT COUNT(*) AS n FROM tasks WHERE board_id = ? AND deleted_at IS NULL",
+                (board_id,),
+            ).fetchone()["n"]
+            if live:
+                raise ValueError(
+                    f"Доска '{project}' содержит {live} живых задач(и): сначала перенесите их "
+                    "(move_task_to_board) или удалите"
+                )
+            con.execute("DELETE FROM boards WHERE id = ?", (board_id,))
+            con.commit()
+        return {"deleted_board": project, "board_id": board_id}
 
     def search_tasks(self, query: str, limit: int = 10) -> list[dict[str, Any]]:
         with self._conn() as con:

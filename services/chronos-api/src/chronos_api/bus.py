@@ -24,12 +24,14 @@ from typing import Any
 
 log = logging.getLogger("chronos.materializer")
 
-# Домены → префикс заголовка карточки (борд платформы — aegis-platform).
-MAPPING: dict[str, str] = {
-    "platform.recon.scope_blocked.v1": "[recon]",
-    "platform.recon.infra_drift.v1": "[recon]",
-    "platform.attack.vuln_confirmed.v1": "[attack]",
-    "platform.bot.run_completed.v1": "[bot]",
+# Домены → (префикс заголовка, целевая доменная доска): карточки расходятся по
+# доскам своих доменов (sybil-recon / behemoth-pentest / argus-bot), общей
+# свалки-доски не существует (расформированные доски — DISSOLVED_BOARDS стора).
+MAPPING: dict[str, tuple[str, str]] = {
+    "platform.recon.scope_blocked.v1": ("[recon]", "sybil-recon"),
+    "platform.recon.infra_drift.v1": ("[recon]", "sybil-recon"),
+    "platform.attack.vuln_confirmed.v1": ("[attack]", "behemoth-pentest"),
+    "platform.bot.run_completed.v1": ("[bot]", "argus-bot"),
 }
 FILTER_SUBJECTS = list(MAPPING)
 
@@ -37,14 +39,11 @@ FILTER_SUBJECTS = list(MAPPING)
 class Materializer:
     """Durable-подписчик PLATFORM_EVENTS; перезапускается с backoff при сбоях."""
 
-    def __init__(
-        self, nats_url: str, user: str, password: str, store, board: str = "aegis-platform"
-    ) -> None:
+    def __init__(self, nats_url: str, user: str, password: str, store) -> None:
         self._url = nats_url
         self._user = user
         self._password = password
         self._store = store
-        self._board = board
         self._task: asyncio.Task | None = None
 
     async def start(self) -> None:
@@ -114,7 +113,7 @@ class Materializer:
                     durable="chronos-materializer",
                     stream="PLATFORM_EVENTS",
                 )
-                log.info("materializer: подписан %s (board=%s)", FILTER_SUBJECTS, self._board)
+                log.info("materializer: подписан %s", FILTER_SUBJECTS)
                 backoff = 2
                 while True:
                     try:
@@ -143,9 +142,10 @@ class Materializer:
     async def _handle(self, data: bytes) -> None:
         envelope: dict[str, Any] = json.loads(data)
         subject = envelope.get("type") or ""
-        prefix = MAPPING.get(subject)
-        if not prefix:
+        mapping = MAPPING.get(subject)
+        if not mapping:
             return
+        prefix, board = mapping
         payload: dict[str, Any] = envelope.get("payload") or {}
         if subject == "platform.bot.run_completed.v1" and payload.get("ok", False):
             return  # успешные прогоны не материализуем (ADR-0011)
@@ -162,10 +162,14 @@ class Materializer:
             f"```json\n{json.dumps(payload, ensure_ascii=False, indent=2)[:4000]}\n```\n"
         )
         card = self._store.create_task(
-            project=self._board, title=title, column="To Do", description=description
+            project=board, title=title, column="To Do", description=description
         )
         log.info(
-            "materializer: карточка %s создана из %s (aggregate=%s)", card.id, subject, aggregate
+            "materializer: карточка %s создана на доске '%s' из %s (aggregate=%s)",
+            card.id,
+            board,
+            subject,
+            aggregate,
         )
 
     def _claim(self, event_id: str) -> bool:

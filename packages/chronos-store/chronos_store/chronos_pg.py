@@ -25,6 +25,8 @@ from typing import Any
 
 from chronos_store.chronos_sqlite import (
     CHRONOS_KINDS,
+    DISSOLVED_BOARDS,
+    DOMAIN_BOARDS_HINT,
     DONE_KEEP_VISIBLE,
     KIND_TO_NAME,
     NAME_TO_KIND,
@@ -73,7 +75,7 @@ def _uuid(value: Any) -> Any:
 class ChronosPgTaskStore:
     """PG-стор с поверхностью методов, идентичной ChronosTaskStore (SQLite)."""
 
-    def __init__(self, dsn: str, board: str = "aegis-platform") -> None:
+    def __init__(self, dsn: str, board: str = "ops-meta") -> None:
         _require_psycopg()
         # search_path=chronos по умолчанию; если DSN уже задаёт options (песочницы
         # тестов ставят свою схему), не перебиваем — _conn() ничего не форсирует.
@@ -106,6 +108,12 @@ class ChronosPgTaskStore:
 
     # -- bootstrap -----------------------------------------------------------
     def _ensure_board(self, con: psycopg.Connection, project: str) -> str:
+        if project in DISSOLVED_BOARDS:
+            raise ValueError(
+                f"Доска '{project}' расформирована: карточки ведутся на доменных досках "
+                f"({DOMAIN_BOARDS_HINT}). Укажите существующую доску; автосоздание "
+                "расформированной доски запрещено."
+            )
         row = con.execute("SELECT id FROM boards WHERE name = %s", (project,)).fetchone()
         if row:
             board_id = str(row["id"])
@@ -519,6 +527,17 @@ class ChronosPgTaskStore:
             "stale_days": stale_days,
         }
 
+    def list_subtasks(self, task_id: str) -> list[Subtask]:
+        with self._conn() as con:
+            rows = con.execute(
+                "SELECT id, title, done FROM subtasks WHERE card_id = %s ORDER BY position",
+                (_uuid(task_id),),
+            ).fetchall()
+            return [
+                Subtask(id=str(r["id"]), title=str(r["title"]), done=bool(r["done"]))
+                for r in rows
+            ]
+
     def update_subtask(self, task_id: str, subtask_title_or_id: str, done: bool) -> bool:
         with self._conn() as con:
             rows = con.execute(
@@ -584,6 +603,90 @@ class ChronosPgTaskStore:
             for k, v in clean.items():
                 con.execute(f"UPDATE cards SET {k} = %s WHERE id = %s", (v, _uuid(task_id)))
             return {"id": task_id, **clean}
+
+    def move_task_to_board(
+        self, task_id: str, project: str, column: str | None = None
+    ) -> dict[str, str]:
+        """Перенос карточки на другую СУЩЕСТВУЮЩУЮ доску (id/подзадачи/описание сохраняются).
+
+        Паритет ChronosTaskStore.move_task_to_board (SQLite): целевая доска обязана
+        существовать — перенос не создаёт досок; колонка целевой доски — по kind-роли
+        текущей (ADR-0006) либо явная; прямой перенос в Done запрещён — только
+        finalize_task. Публикует chronos.card_moved.v1 через outbox.
+        """
+        if column and TALOS_TO_KIND.get(column, NAME_TO_KIND.get(column)) == "done":
+            raise ValueError("Прямой перенос в Done запрещён — используйте finalize_task")
+        with self._conn() as con:
+            row = con.execute(
+                "SELECT t.board_id AS board_id, c.kind AS kind FROM cards t"
+                " JOIN columns c ON c.id = t.column_id"
+                " WHERE t.id = %s AND t.deleted_at IS NULL AND t.archived_at IS NULL",
+                (_uuid(task_id),),
+            ).fetchone()
+            if not row:
+                raise ValueError(f"Task {task_id} not found")
+            target = con.execute("SELECT id FROM boards WHERE name = %s", (project,)).fetchone()
+            if not target:
+                raise ValueError(
+                    f"Доска '{project}' не существует: перенос выполняется только между "
+                    f"существующими досками ({DOMAIN_BOARDS_HINT})"
+                )
+            target_id = str(target["id"])
+            if str(row["board_id"]) == target_id:
+                raise ValueError(f"Задача уже на доске '{project}'")
+            kind = str(row["kind"]) if row["kind"] else None
+            target_column = column or (KIND_TO_NAME[kind] if kind else "To Do")
+            cid = self._column_id(con, target_id, target_column)
+            pos = con.execute(
+                "SELECT COALESCE(MAX(position), -1) AS p FROM cards WHERE column_id = %s",
+                (_uuid(cid),),
+            ).fetchone()["p"]
+            con.execute(
+                "UPDATE cards SET board_id = %s, column_id = %s, position = %s WHERE id = %s",
+                (_uuid(target_id), _uuid(cid), int(pos) + 1, _uuid(task_id)),
+            )
+            self._emit(
+                con,
+                "chronos.card_moved.v1",
+                task_id,
+                {
+                    "cardId": task_id,
+                    "boardId": target_id,
+                    "title": "",
+                    "aggregateRef": None,
+                    "fromKind": kind,
+                    "toKind": kind,
+                    "actor": "chronos-api",
+                },
+            )
+        return {"id": task_id, "board": project, "column": target_column}
+
+    def delete_board(self, project: str) -> dict[str, Any]:
+        """Удаление доски целиком (паритет ChronosTaskStore.delete_board, SQLite).
+
+        cards.board_id в схеме chronos без ON DELETE CASCADE — мягко удалённые
+        карточки удаляются явно (subtasks/card_labels каскадные от cards), затем
+        колонки и доска. Разрешено только при нуле живых карточек (архив — тоже
+        живая история); расформированные доски (DISSOLVED_BOARDS) — штатный путь.
+        """
+        with self._conn() as con:
+            row = con.execute("SELECT id FROM boards WHERE name = %s", (project,)).fetchone()
+            if not row:
+                raise ValueError(f"Board not found: {project}")
+            board_id = str(row["id"])
+            live = con.execute(
+                "SELECT COUNT(*) AS n FROM cards WHERE board_id = %s AND deleted_at IS NULL",
+                (_uuid(board_id),),
+            ).fetchone()["n"]
+            if live:
+                raise ValueError(
+                    f"Доска '{project}' содержит {live} живых задач(и): сначала перенесите их "
+                    "(move_task_to_board) или удалите"
+                )
+            con.execute("DELETE FROM cards WHERE board_id = %s", (_uuid(board_id),))
+            con.execute("DELETE FROM columns WHERE board_id = %s", (_uuid(board_id),))
+            con.execute("DELETE FROM boards WHERE id = %s", (_uuid(board_id),))
+        return {"deleted_board": project, "board_id": board_id}
 
     def search_tasks(self, query: str, limit: int = 10) -> list[dict[str, Any]]:
         with self._conn() as con:

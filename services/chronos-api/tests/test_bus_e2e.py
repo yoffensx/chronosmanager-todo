@@ -42,7 +42,7 @@ class BusE2ETest(unittest.TestCase):
         self.store = ChronosPgTaskStore(self.admin_dsn)
 
     def test_publisher_outbox_rows(self) -> None:
-        card = self.store.create_task("aegis-platform", "pub smoke", column="Ready")
+        card = self.store.create_task("chronos-test", "pub smoke", column="Ready")
         self.store.set_task_status(card.id, "In Progress")
         self.store.finalize_task(card.id)
         with self.store._conn() as con:

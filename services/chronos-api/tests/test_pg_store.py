@@ -14,7 +14,7 @@ from __future__ import annotations
 import os
 import unittest
 
-from chronos_api.pg_store import ChronosPgTaskStore
+from chronos_store.chronos_pg import ChronosPgTaskStore
 
 TEST_PG_DSN = os.environ.get("TEST_PG_DSN", "")
 
@@ -87,13 +87,19 @@ class ChronosPgTaskStoreTest(unittest.TestCase):
         self.assertTrue(self.store.finalize_task(card.id))
 
     def test_search_and_boards(self) -> None:
-        self.store.create_task("aegis-platform", "уникальный-okean", column="Ready")
+        self.store.create_task("chronos-test", "уникальный-okean", column="Ready")
         hits = self.store.search_tasks("уникальный-океан".replace("океан", "okean"))
         self.assertTrue(any(h["title"] == "уникальный-okean" for h in hits))
         projects = self.store.list_projects()
-        self.assertTrue(any(p["name"] == "aegis-platform" for p in projects))
-        boards = self.store.list_boards("aegis-platform")
+        self.assertTrue(any(p["name"] == "chronos-test" for p in projects))
+        boards = self.store.list_boards("chronos-test")
         self.assertEqual(len(boards), 1)
+
+    def test_dissolved_board_guard(self) -> None:
+        """create_task на расформированной доске отклоняется и доску не создаёт."""
+        with self.assertRaises(ValueError):
+            self.store.create_task("aegis-platform", "свалка", column="Ready")
+        self.assertTrue(all(b["name"] != "aegis-platform" for b in self.store.list_boards()))
 
 
 if __name__ == "__main__":
