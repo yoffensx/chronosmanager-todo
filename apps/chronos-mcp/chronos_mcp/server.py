@@ -126,10 +126,41 @@ def dispatch_tool(name: str, args: dict[str, Any]) -> Any:
         return store.list_projects()
     if name == "list_boards":
         return store.list_boards(str(args["project"]) if args.get("project") else None)
+    if name == "list_tasks":
+        status = str(args["status"]) if args.get("status") else None
+        return [
+            {
+                "id": c.id,
+                "title": c.title,
+                "status": c.status,
+                "priority": c.priority,
+                "subtasks_done": sum(1 for s in c.subtasks if s.done),
+                "subtasks_total": len(c.subtasks),
+            }
+            for c in store.list_tasks(status)
+        ]
+    if name == "get_task":
+        card = store.get_task(str(args["id"]))
+        if card is None:
+            raise ValueError("Задача не найдена")
+        return {
+            "id": card.id,
+            "title": card.title,
+            "status": card.status,
+            "description": card.description,
+            "priority": card.priority,
+            "phase": card.phase,
+            "invariants": card.invariants,
+            "gates": card.gates,
+            "subtasks": [{"id": s.id, "title": s.title, "done": s.done} for s in card.subtasks],
+            "meta": card.meta,
+        }
     if name == "create_task":
         if not args.get("title"):
             raise ValueError("Missing required argument: title")
-        default_project = os.environ.get("CHRONOS_DEFAULT_PROJECT") or "talos-orchestrator"
+        # Дефолт — каноническая доска talos (унаифицирована из talos-orchestrator);
+        # расформированные доски (DISSOLVED_BOARDS) стор отклоняет с подсказкой.
+        default_project = os.environ.get("CHRONOS_DEFAULT_PROJECT") or "talos"
         card = store.create_task(
             project=str(args.get("project") or default_project),
             title=str(args["title"]),
@@ -147,6 +178,18 @@ def dispatch_tool(name: str, args: dict[str, Any]) -> Any:
     if name == "move_task":
         if str(args.get("column")) == "Done":
             raise ValueError("Прямой move в Done запрещён — используйте finalize_task")
+        if args.get("project"):
+            # Перенос на другую доску: column опционален — по умолчанию сохраняется
+            # kind-роль текущей колонки на целевой доске (ADR-0006).
+            return store.move_task_to_board(
+                str(args["id"]),
+                str(args["project"]),
+                str(args["column"]) if args.get("column") else None,
+            )
+        if not args.get("column"):
+            raise ValueError(
+                "column обязателен (или укажите project для переноса на другую доску)"
+            )
         ok = store.set_task_status(str(args["id"]), str(args["column"]))
         if not ok:
             raise ValueError("Задача не найдена")
@@ -299,6 +342,7 @@ def get_phase_tools(store: ChronosTaskStore | None = None) -> list[dict]:
             allowed_names = {
                 "get_context",
                 "get_task",
+                "list_tasks",
                 "create_subtask",
                 "update_task",
                 "move_task",
@@ -316,6 +360,7 @@ def get_phase_tools(store: ChronosTaskStore | None = None) -> list[dict]:
             allowed_names = {
                 "get_context",
                 "get_task",
+                "list_tasks",
                 "create_subtask",
                 "update_subtask",
                 "update_task",

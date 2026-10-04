@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "chronos-mcp"
 version = "0.1.0"
-description = "Chronos MCP server — единственный SSOT-контракт задач и гейтов TALOS (15 инструментов chronos__*)"
+description = "Chronos MCP server — единственный SSOT-контракт задач и гейтов TALOS (17 инструментов chronos__*)"
 requires-python = ">=3.10"
 license = "MIT"
 authors = [

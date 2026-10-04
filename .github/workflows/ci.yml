@@ -75,4 +75,4 @@ jobs:
         run: uv run --with ruff ruff check apps/chronos-mcp packages/chronos-store services/chronos-api ops/tools
 
       - name: Import smoke (app + MCP tools)
-        run: uv run --package chronos-api python -c "from chronos_api.app import app; from chronos_mcp.schemas import TOOLS; assert len(TOOLS) == 15; print('ok:', len(app.routes), 'routes')"
+        run: uv run --package chronos-api python -c "from chronos_api.app import app; from chronos_mcp.schemas import TOOLS; assert len(TOOLS) == 17; print('ok:', len(app.routes), 'routes')"

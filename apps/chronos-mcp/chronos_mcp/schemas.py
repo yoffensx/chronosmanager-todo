@@ -20,6 +20,30 @@ TOOLS: list[dict] = [
         "inputSchema": {"type": "object", "properties": {"project": {"type": "string"}}},
     },
     {
+        "name": "list_tasks",
+        "description": (
+            "Список задач (опционально фильтр по статусу: To Do / Ready / In Progress / "
+            "Blocked / Done). Компактная проекция карточек: id, title, status, priority, "
+            "прогресс подзадач. Для полной карточки используй get_task."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {"status": {"type": "string"}},
+        },
+    },
+    {
+        "name": "get_task",
+        "description": (
+            "Карточка задачи по ID (или точному названию): описание, приоритет, инварианты, "
+            "гейты, подзадачи. Полная картина состояния задачи сверх get_context."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "required": ["id"],
+            "properties": {"id": {"type": "string"}},
+        },
+    },
+    {
         "name": "create_task",
         "description": (
             "Создать карточку задачи. 1 фича = 1 карточка. "
@@ -56,11 +80,24 @@ TOOLS: list[dict] = [
     },
     {
         "name": "move_task",
-        "description": "Move task between columns (To Do / Ready / In Progress / Blocked). Прямой move в Done запрещён — только finalize_task.",
+        "description": (
+            "Move task between columns (To Do / Ready / In Progress / Blocked). "
+            "Прямой move в Done запрещён — только finalize_task. "
+            "С опциональным project — перенос карточки на другую СУЩЕСТВУЮЩУЮ доску "
+            "(распределение по доменным доскам; column опционален — сохраняется kind-роль "
+            "текущей колонки). Несуществующая доска или расформированная (aegis-platform) — ошибка."
+        ),
         "inputSchema": {
             "type": "object",
-            "required": ["id", "column"],
-            "properties": {"id": {"type": "string"}, "column": {"type": "string"}},
+            "required": ["id"],
+            "properties": {
+                "id": {"type": "string"},
+                "column": {"type": "string"},
+                "project": {
+                    "type": "string",
+                    "description": "Целевая доска для междоскового переноса (обязана существовать)",
+                },
+            },
         },
     },
     {

@@ -48,6 +48,11 @@ class BaseTaskStore(ABC):
         pass
 
     @abstractmethod
+    def list_subtasks(self, task_id: str) -> list[Subtask]:
+        """Получить подзадачи карточки (в порядке position)."""
+        pass
+
+    @abstractmethod
     def get_active_task(self) -> TaskCard | None:
         """Получить текущую задачу в работе ('In Progress')."""
         pass
