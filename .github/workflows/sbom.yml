@@ -1,0 +1,26 @@
+name: SBOM
+on:
+  release:
+    types: [published]
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  sbom:
+    runs-on: ubuntu-latest
+    # Pointwise elevation: attaching to the release needs contents: write.
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Generate SBOM (Syft)
+        uses: anchore/sbom-action@v0
+        with:
+          format: spdx-json
+      - name: Attach SBOM to release
+        uses: anchore/sbom-action/publish-sbom@v0
+        with:
+          sbom-artifact-match: '.*\.spdx\.json$'

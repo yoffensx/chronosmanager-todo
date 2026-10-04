@@ -1,0 +1,29 @@
+version: 1
+project:
+  name: chronosmanager
+  type: polyglot
+  hexagonal: true
+invariants:
+- Chronos SQLite is the only task SSOT
+- 'Schema SSOT: packages/db-schema/migrations'
+gates:
+  diff_budget:
+    enabled: true
+    params:
+      max_loc: 250
+      max_files: 4
+  ci:
+    enabled: true
+    params: {}
+docs:
+  required:
+  - README.md
+  - AGENTS.md
+  - SECURITY.md
+  - LICENSE
+  adr_dir: docs/adr
+security:
+  secret_scan: gitleaks
+  sbom: syft
+  cve: trivy
+  severity_threshold: medium
