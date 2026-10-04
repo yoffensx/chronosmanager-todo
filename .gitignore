@@ -54,3 +54,10 @@ __pycache__/
 
 # Python workspace (uv)
 .venv/
+
+# .talos: runtime state point-wise; manifest.yaml is the tracked SSOT contract
+.talos/state.json
+.talos/locks.json
+.talos/audit-report.md
+.talos/checkpoints/
+.talos/benchmark_baseline.json
