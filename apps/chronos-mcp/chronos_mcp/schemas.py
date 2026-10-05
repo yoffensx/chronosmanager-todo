@@ -4,6 +4,10 @@
 и отдаёт агентам документированные ``chronos__create_task`` и т.д. (ADR-0006).
 Прямые stdio-клиенты видят голые имена; legacy-алиасы ``chronos_*`` принимаются
 dispatch'ем сервера (обратная совместимость).
+
+Model-facing строки (описания тулов и параметров) — на английском: кириллица
+в схемах стоит модели в 1.5–2.5 раза больше токенов (подзадача B5 карточки
+1e336936). Комментарии для людей остаются на русском.
 """
 
 from __future__ import annotations
@@ -21,27 +25,27 @@ TOOLS: list[dict] = [
     },
     {
         "name": "get_active_board",
-        "description": "Получить текущую активную рабочую доску канбана (куда по умолчанию направляются новые задачи).",
+        "description": "Get the current active kanban board (where new tasks go by default).",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "cwd": {
                     "type": "string",
-                    "description": "Рабочая директория (для проверки авто-определения)",
+                    "description": "Working directory (to verify auto-detection)",
                 }
             },
         },
     },
     {
         "name": "set_active_board",
-        "description": "Установить доску как текущую активную рабочую (фокус агентов).",
+        "description": "Set the board as the current active working board (agent focus).",
         "inputSchema": {
             "type": "object",
             "required": ["project"],
             "properties": {
                 "project": {
                     "type": "string",
-                    "description": "Имя доски (из list_boards), которую нужно сделать активной",
+                    "description": "Board name (from list_boards) to activate",
                 }
             },
         },
@@ -49,17 +53,16 @@ TOOLS: list[dict] = [
     {
         "name": "explain_board_routing",
         "description": (
-            "Диагностический аудит маршрутизации досок (Routing Explain Plan): "
-            "показывает, какая доска будет выбрана для текущего окружения, какой источник сработал "
-            "(.chronos маркер, talos.yaml, git remote, имя папки репо, is_active в БД, переменная окружения) "
-            "и подробную цепочку проверки."
+            "Routing Explain Plan: which board will be selected for the current "
+            "environment, which source matched (.chronos marker, talos.yaml, git remote, "
+            "repo folder name, is_active in DB, env variable) and the full decision chain."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "cwd": {
                     "type": "string",
-                    "description": "Рабочая директория для аудита (по умолчанию текущая)",
+                    "description": "Working directory for the audit (default: current)",
                 }
             },
         },
@@ -67,8 +70,9 @@ TOOLS: list[dict] = [
     {
         "name": "init_repo",
         "description": (
-            "Инициализировать репозиторий: создаёт файл .chronos в корне проекта с постоянной привязкой к указанной доске. "
-            "Все будущие задачи из этого репозитория будут автоматически направляться в выбранную доску без необходимости ручной настройки."
+            "Initialize a repository: writes a .chronos marker in the project root with a "
+            "persistent board binding. All future tasks from this repo are routed to that "
+            "board automatically."
         ),
         "inputSchema": {
             "type": "object",
@@ -76,11 +80,11 @@ TOOLS: list[dict] = [
             "properties": {
                 "board": {
                     "type": "string",
-                    "description": "Имя доски Chronos, к которой привязывается репозиторий",
+                    "description": "Chronos board name to bind the repository to",
                 },
                 "cwd": {
                     "type": "string",
-                    "description": "Рабочая директория проекта (по умолчанию текущая)",
+                    "description": "Project working directory (default: current)",
                 },
             },
         },
@@ -88,11 +92,11 @@ TOOLS: list[dict] = [
     {
         "name": "list_tasks",
         "description": (
-            "Список задач (опционально фильтр по статусу: To Do / Ready / In Progress / "
-            "Blocked / Done). Компактная проекция карточек: id, title, status, priority, "
-            "прогресс подзадач. Для полной карточки используй get_task. "
-            "⚠️ Без project возвращает задачи СО ВСЕХ активных досок — "
-            "используй project=<имя_доски> чтобы видеть только свой контекст."
+            "List tasks (optional status filter: To Do / Ready / In Progress / Blocked / "
+            "Done). Compact card projection: id, title, status, priority, subtask progress. "
+            "Use get_task for the full card. "
+            "⚠️ Without project — returns tasks from ALL active boards; pass "
+            "project=<board> to see only your context."
         ),
         "inputSchema": {
             "type": "object",
@@ -100,7 +104,7 @@ TOOLS: list[dict] = [
                 "status": {"type": "string"},
                 "project": {
                     "type": "string",
-                    "description": "Фильтр по доске (из list_boards). Без него — все доски.",
+                    "description": "Board filter (from list_boards). Omitted — all boards.",
                 },
             },
         },
@@ -108,8 +112,8 @@ TOOLS: list[dict] = [
     {
         "name": "get_task",
         "description": (
-            "Карточка задачи по ID (или точному названию): описание, приоритет, инварианты, "
-            "гейты, подзадачи. Полная картина состояния задачи сверх get_context."
+            "Task card by ID (or exact title): description, priority, invariants, gates, "
+            "subtasks. Fuller state than get_context."
         ),
         "inputSchema": {
             "type": "object",
@@ -120,11 +124,12 @@ TOOLS: list[dict] = [
     {
         "name": "create_task",
         "description": (
-            "Создать карточку задачи в Chronos SSOT. 1 фича / модуль = 1 карточка. "
-            "⚠️ ТРЕБОВАНИЕ К ОПИСАНИЮ (description): подробное ТЗ (>= 50 символов) включающее: "
-            "(а) цель и суть, (б) пути к файлам/модулям, (в) DoD — критерии готовности, (г) ограничения и инварианты. "
-            "Если project не указан, доска определяется автоматически по talos.yaml / рабочей директории / активной задаче. "
-            "⚠️ Сразу после create_task ОБЯЗАТЕЛЬНО вызови create_subtask для декомпозиции плана на пошаговые этапы."
+            "Create a task card in Chronos SSOT. One feature/module = one card. "
+            "⚠️ Description requirement: a detailed spec (>= 50 chars) covering: (a) goal, "
+            "(b) file/module paths, (c) DoD, (d) constraints/invariants. "
+            "If project is omitted, the board is auto-detected from talos.yaml / working "
+            "directory / active task. "
+            "⚠️ Right after create_task ALWAYS call create_subtask to decompose the plan."
         ),
         "inputSchema": {
             "type": "object",
@@ -133,18 +138,18 @@ TOOLS: list[dict] = [
                 "project": {
                     "type": "string",
                     "description": (
-                        "Имя доски (опционально; если не указано — авто-определение по talos.yaml / рабочей директории). "
-                        "Если указывается явно — имя обязано существовать в list_boards."
+                        "Board name (optional; auto-detected from talos.yaml / working "
+                        "directory when omitted). If passed explicitly — must exist in list_boards."
                     ),
                 },
-                "title": {"type": "string", "description": "Краткий и ёмкий заголовок задачи"},
+                "title": {"type": "string", "description": "Short, specific task title"},
                 "column": {
                     "type": "string",
-                    "description": "Колонка: Ready / To Do / In Progress (по умолчанию Ready)",
+                    "description": "Column: Ready / To Do / In Progress (default Ready)",
                 },
                 "description": {
                     "type": "string",
-                    "description": "Детальное ТЗ: суть, затронутые файлы/модули (пути), DoD (критерии сдачи), ограничения (>= 50 символов)",
+                    "description": "Detailed spec: goal, affected files/paths, DoD, constraints (>= 50 chars)",
                 },
                 "priority": {"type": "string", "enum": ["low", "medium", "high", "critical"]},
                 "depends_on": {"type": "array", "items": {"type": "string"}},
@@ -153,7 +158,7 @@ TOOLS: list[dict] = [
     },
     {
         "name": "update_task",
-        "description": "Update task fields (без прямого completed_at).",
+        "description": "Update task fields (no direct completed_at).",
         "inputSchema": {
             "type": "object",
             "required": ["id"],
@@ -169,10 +174,10 @@ TOOLS: list[dict] = [
         "name": "move_task",
         "description": (
             "Move task between columns (To Do / Ready / In Progress / Blocked). "
-            "Прямой move в Done запрещён — только finalize_task. "
-            "С опциональным project — перенос карточки на другую СУЩЕСТВУЮЩУЮ доску "
-            "(распределение по доменным доскам; column опционален — сохраняется kind-роль "
-            "текущей колонки). Несуществующая доска или расформированная (aegis-platform) — ошибка."
+            "Direct move to Done is forbidden — use finalize_task. "
+            "With optional project — moves the card to another EXISTING board "
+            "(cross-board distribution; column optional — keeps the kind-role of the "
+            "current column). Nonexistent or dissolved board (aegis-platform) — error."
         ),
         "inputSchema": {
             "type": "object",
@@ -182,7 +187,7 @@ TOOLS: list[dict] = [
                 "column": {"type": "string"},
                 "project": {
                     "type": "string",
-                    "description": "Целевая доска для междоскового переноса (обязана существовать)",
+                    "description": "Target board for cross-board move (must exist)",
                 },
             },
         },
@@ -190,20 +195,20 @@ TOOLS: list[dict] = [
     {
         "name": "create_subtask",
         "description": (
-            "Добавить подзадачу (конкретный атомарный шаг реализации) к задаче. "
-            "Вызывай сразу после create_task для декомпозиции плана. "
-            "⚠️ Инвариант TALOS: формулировка подзадачи обязана быть конкретной и самодостаточной (>= 10 символов), "
-            "например: '[core] Реализация парсера: src/parser.py, DoD: unit-тесты passed'. "
-            "Краткие абстрактные формулировки ('сделать Х', 'поправить баг') запрещены."
+            "Add a subtask (a concrete atomic implementation step) to a task. "
+            "Call right after create_task to decompose the plan. "
+            "⚠️ TALOS invariant: a subtask must be specific and self-sufficient (>= 10 chars), "
+            "e.g. '[core] Implement parser: src/parser.py, DoD: unit tests passed'. "
+            "Vague phrasings ('do X', 'fix bug') are forbidden."
         ),
         "inputSchema": {
             "type": "object",
             "required": ["taskId", "title"],
             "properties": {
-                "taskId": {"type": "string", "description": "ID родительской задачи"},
+                "taskId": {"type": "string", "description": "Parent task ID"},
                 "title": {
                     "type": "string",
-                    "description": "Конкретный шаг реализации с указанием модуля, файлов и DoD (>= 10 символов)",
+                    "description": "Concrete step with module, files and DoD (>= 10 chars)",
                 },
             },
         },
@@ -211,18 +216,19 @@ TOOLS: list[dict] = [
     {
         "name": "decompose_task",
         "description": (
-            "Автоматически декомпозировать задачу на пакет пошаговых подзадач (3–7 шагов). "
-            "Если steps не переданы, анализирует ТЗ карточки (DoD, файлы) и генерирует оптимальный чеклист выполнения."
+            "Automatically decompose a task into 3–7 step subtasks. "
+            "If steps are omitted, analyzes the card spec (DoD, files) and generates an "
+            "optimal checklist."
         ),
         "inputSchema": {
             "type": "object",
             "required": ["taskId"],
             "properties": {
-                "taskId": {"type": "string", "description": "ID задачи для декомпозиции"},
+                "taskId": {"type": "string", "description": "Task ID to decompose"},
                 "steps": {
                     "type": "array",
                     "items": {"type": "string"},
-                    "description": "Опциональный список явных шагов реализации (каждый >= 10 символов)",
+                    "description": "Optional explicit implementation steps (each >= 10 chars)",
                 },
             },
         },
@@ -230,9 +236,9 @@ TOOLS: list[dict] = [
     {
         "name": "update_subtask",
         "description": (
-            "Отметить подзадачу выполненной (done=true). Вызывай ПОСЛЕ завершения каждого шага — "
-            "это двигает прогресс [N/M ✓] в footer. "
-            "Когда все подзадачи done — вызови run_all_gates, затем finalize_task."
+            "Mark a subtask done (done=true). Call AFTER finishing each step — it moves the "
+            "[N/M ✓] progress footer. "
+            "When all subtasks are done — call run_all_gates, then finalize_task."
         ),
         "inputSchema": {
             "type": "object",
@@ -248,10 +254,11 @@ TOOLS: list[dict] = [
     {
         "name": "get_context",
         "description": (
-            "⚠️ ВЫЗОВИ ПЕРВЫМ ДЕЛОМ перед любой работой. "
-            "Возвращает активную задачу из Chronos SSOT: title, description, чеклист подзадач, "
-            "скоуп файлов и текущий шаг. Без этого вызова работа над задачей не начата — "
-            "ты не знаешь что делать. С session/agent — атомарный lease из очереди Ready → In Progress."
+            "⚠️ CALL THIS FIRST before any work. "
+            "Returns the active task from Chronos SSOT: title, description, subtask "
+            "checklist, file scope and the current step. Without it the task has not "
+            "started — you don't know what to do. With session/agent — atomic lease from "
+            "the Ready → In Progress queue."
         ),
         "inputSchema": {
             "type": "object",
@@ -277,10 +284,11 @@ TOOLS: list[dict] = [
     {
         "name": "finalize_task",
         "description": (
-            "Единственный путь в Done. "
-            "Сначала прогоняет ВСЕ гейты (Zero-Trust): если хоть один упал — задача уходит в Blocked, Done не пишется. "
-            "Только при 100%% зелёных гейтах: проверяет сабтаски, ставит completed_at, пишет аудит. "
-            "skip_gates=true только вместе с force=true (требует reason)."
+            "The only path to Done. "
+            "Runs ALL gates first (Zero-Trust): if any fails — the task goes to Blocked, "
+            "Done is not written. Only at 100%% green gates: verifies subtasks, sets "
+            "completed_at, writes the audit. "
+            "skip_gates=true only together with force=true (requires reason)."
         ),
         "inputSchema": {
             "type": "object",
@@ -294,14 +302,14 @@ TOOLS: list[dict] = [
                 "skip_gates": {"type": "boolean"},
                 "session": {
                     "type": "string",
-                    "description": "ID сессии агента: PASS снимка засчитывается только своей сессии",
+                    "description": "Agent session ID: a PASS snapshot only counts for its own session",
                 },
             },
         },
     },
     {
         "name": "audit_tasks",
-        "description": "Застрявшие задачи: stale In Progress (старше stale_days дней) + Blocked (ADR-0006).",
+        "description": "Stuck tasks: stale In Progress (older than stale_days) + Blocked (ADR-0006).",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -313,22 +321,22 @@ TOOLS: list[dict] = [
     {
         "name": "run_gate",
         "description": (
-            "Запускает один TALOS-гейт по имени (из talos.yaml). "
-            "При провале автоматически переводит активную задачу в Blocked с причиной. "
-            "При успехе и задача была в Blocked — снимает блок, возвращает в In Progress. "
-            "Встроенные имена: test_tamper_guard, unit_tests, ast_security_guard, "
+            "Run a single TALOS gate by name (from talos.yaml). "
+            "On failure the active task is automatically moved to Blocked with a reason. "
+            "On success, if the task was Blocked — the block is lifted back to In Progress. "
+            "Built-in names: test_tamper_guard, unit_tests, ast_security_guard, "
             "quality_guard, god_file_guard."
         ),
         "inputSchema": {
             "type": "object",
             "required": ["gate"],
             "properties": {
-                "gate": {"type": "string", "description": "Имя гейта из talos.yaml"},
-                "task_id": {"type": "string", "description": "ID задачи (по умолчанию: активная)"},
-                "cwd": {"type": "string", "description": "Рабочая директория для talos.yaml"},
+                "gate": {"type": "string", "description": "Gate name from talos.yaml"},
+                "task_id": {"type": "string", "description": "Task ID (default: active)"},
+                "cwd": {"type": "string", "description": "Working directory for talos.yaml"},
                 "session": {
                     "type": "string",
-                    "description": "ID сессии агента (записывается в Verifier для lease-проверки снимка)",
+                    "description": "Agent session ID (written to the Verifier for lease snapshot checks)",
                 },
             },
         },
@@ -336,19 +344,19 @@ TOOLS: list[dict] = [
     {
         "name": "run_all_gates",
         "description": (
-            "Прогоняет ВСЕ гейты из talos.yaml последовательно. "
-            "При первом fail_fast провале — задача уходит в Blocked, дальнейшие гейты пропускаются. "
-            "При 100%% успехе — если задача в Blocked, снимает блок -> In Progress. "
-            "Единственный правильный способ проверить готовность к finalize_task."
+            "Runs ALL gates from talos.yaml sequentially. "
+            "On the first fail_fast failure — the task goes to Blocked, remaining gates are "
+            "skipped. At 100%% success — if the task was Blocked, the block is lifted -> In "
+            "Progress. The canonical readiness check before finalize_task."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "task_id": {"type": "string", "description": "ID задачи (по умолчанию: активная)"},
-                "cwd": {"type": "string", "description": "Рабочая директория для talos.yaml"},
+                "task_id": {"type": "string", "description": "Task ID (default: active)"},
+                "cwd": {"type": "string", "description": "Working directory for talos.yaml"},
                 "session": {
                     "type": "string",
-                    "description": "ID сессии агента (записывается в Verifier для lease-проверки снимка)",
+                    "description": "Agent session ID (written to the Verifier for lease snapshot checks)",
                 },
             },
         },
@@ -356,21 +364,21 @@ TOOLS: list[dict] = [
     {
         "name": "suggest_improvements",
         "description": (
-            "Сгенерировать детерминированные предложения по улучшению кодовой базы (Code Advisor). "
-            "Анализирует приближение к god-файлам (SLOC > 200/350), разрывы тестового покрытия, "
-            "нарушения гексагональных границ ядра, незакрытые TODO и дефицит статической типизации. "
-            "Возвращает ранжированный отчёт P0/P1/P2 с конкретными файлами и инструкциями по исправлению."
+            "Generate deterministic codebase improvement suggestions (Code Advisor). "
+            "Analyzes god-file proximity (SLOC > 200/350), test coverage gaps, hexagonal "
+            "boundary violations of the core, open TODOs and static typing deficits. "
+            "Returns a ranked P0/P1/P2 report with concrete files and fix instructions."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "path": {
                     "type": "string",
-                    "description": "Путь к директории или модулю для анализа (по умолчанию: корень проекта).",
+                    "description": "Directory or module to analyze (default: project root).",
                 },
                 "category": {
                     "type": "string",
-                    "description": "Фильтр категории (архитектура, тесты, качество, типизация).",
+                    "description": "Category filter (architecture, tests, quality, typing).",
                 },
             },
         },
@@ -378,10 +386,10 @@ TOOLS: list[dict] = [
     {
         "name": "enhance_prompt",
         "description": (
-            "Преобразовать сырой пользовательский промпт в строгое инженерное ТЗ (Prompt Enhancer). "
-            "Автоматически выявляет тип задачи (feature, bugfix, refactoring, security, optimization), "
-            "инъецирует обязательные инварианты TALOS (дифф <= 250 строк, SLOC <= 350, чистое ядро без I/O, без Any), "
-            "формирует TDD-план верификации и пошаговый DAG реализации."
+            "Turn a raw user prompt into a strict engineering spec (Prompt Enhancer). "
+            "Detects the task type (feature, bugfix, refactoring, security, optimization), "
+            "injects mandatory TALOS invariants (diff <= 250 lines, SLOC <= 350, pure core "
+            "without I/O, no Any), builds a TDD verification plan and a stepwise DAG."
         ),
         "inputSchema": {
             "type": "object",
@@ -389,12 +397,12 @@ TOOLS: list[dict] = [
             "properties": {
                 "prompt": {
                     "type": "string",
-                    "description": "Исходный сырой промпт или описание задачи.",
+                    "description": "The raw prompt or task description.",
                 },
                 "intent": {
                     "type": "string",
                     "enum": ["feature", "bugfix", "refactoring", "security", "optimization"],
-                    "description": "Явное переопределение намерения (необязательно).",
+                    "description": "Explicit intent override (optional).",
                 },
             },
         },
