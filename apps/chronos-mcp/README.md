@@ -24,7 +24,7 @@
 
 | # | Инструмент | Параметры | Назначение |
 |:-:|:---|:---|:---|
-| 1 | `chronos__get_context` | `session?: str`, `agent?: str` | **⚠️ Вызывать первым делом.** Оконная проекция задачи (~1000–1500 токенов): ТЗ, инварианты, чеклист шагов. Атомарно арендует задачу из `Ready` в `In Progress`. |
+| 1 | `chronos__get_context` | `session?: str`, `agent?: str` | **⚠️ Вызывать первым делом.** Оконная проекция задачи (~1000–1500 токенов): ТЗ, инварианты, чеклист шагов. Атомарно арендует задачу из `Ready` в `In Progress` (Auto-Claim: с `session` — именованный лок, без `session` — анонимная сессия через тот же LockManager; карточки без подзадач не захватываются — ADR-0007). |
 | 2 | `chronos__list_projects` | *(нет)* | Список всех проектов в Chronos. |
 | 3 | `chronos__list_boards` | `project?: str` | Список канбан-досок с фильтрацией по проекту. |
 | 4 | `chronos__create_task` | `title`, `project?`, `column?`, `description?`, `priority?`, `depends_on?` | Создание карточки задачи. По умолчанию попадает в `Ready`. С `depends_on` удерживается в `To Do` до fan-in. |
@@ -35,7 +35,7 @@
 | 9 | `chronos__search_tasks` | `query`, `project?` | Полнотекстовый поиск по задачам. |
 | 10 | `chronos__run_gate` | `gate: str` | Детерминированный запуск указанного гейта из `talos.yaml`. |
 | 11 | `chronos__run_all_gates` | *(нет)* | Полный запуск пайплайна (14 гейтов). Маскируется до закрытия всех сабтасков. |
-| 12 | `chronos__finalize_task` | `task_id`, `force?`, `force_reason?` | **Единственный путь в Done.** Проверяет: 100% сабтасков `done`, 100% гейтов зеленые, хеш верификации неизменен. |
+| 12 | `chronos__finalize_task` | `task_id`, `force?`, `force_reason?` | **Единственный путь в Done.** Проверяет: 100% сабтасков `done`, 100% гейтов зеленые, хеш верификации неизменен. Ответ содержит `unblocked_children` (список id/title) и `unblocked_count` — fan-in alert о дочерних задачах, промоутнутых в `Ready`. |
 | 13 | `chronos__audit_tasks` | `project?` | Авто-аудит доски: поиск зависших карточек, сиротских подзадач, циклов. |
 | 14 | `chronos__suggest_improvements`| `path?` | AST-анализ (`CodeAdvisor`) кодовой базы с выдачей рекомендаций (P0/P1/P2). |
 | 15 | `chronos__enhance_prompt` | `prompt: str` | Интеллектуальное структурирование ТЗ (`PromptEnhancer`): генерация гейт-контрактов. |

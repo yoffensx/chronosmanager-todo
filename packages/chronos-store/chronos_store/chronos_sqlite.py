@@ -481,20 +481,21 @@ class ChronosTaskStore(BaseTaskStore):
         ).fetchone()
         return int(row["n"])
 
-    def _promote_unblocked_children(self, con: sqlite3.Connection) -> int:
+    def _promote_unblocked_children(self, con: sqlite3.Connection) -> list[dict[str, str]]:
         """Fan-in (модель Hermes): задачи, у которых закрылись все родители, → Ready.
 
         Промоушен касается только задач с dependency_ids в To Do (ожидание) или
         Blocked (артефакт авто-блока до миграции 0007): задача без зависимостей и
         hold с меткой «## Blocked» fan-in не трогает. Вызывается в транзакции
         перевода в Done; диспетчер затем атомарно забирает задачу из Ready.
+        Возвращает список промоутнутых задач (id, title) — источник fan-in alert.
         """
         rows = con.execute(
-            "SELECT t.id, t.board_id, t.dependency_ids, t.description FROM tasks t"
+            "SELECT t.id, t.title, t.board_id, t.dependency_ids, t.description FROM tasks t"
             " JOIN columns c ON c.id = t.column_id"
             " WHERE c.kind IN ('todo', 'blocked') AND t.deleted_at IS NULL AND t.archived_at IS NULL"
         ).fetchall()
-        moved = 0
+        promoted: list[dict[str, str]] = []
         for r in rows:
             deps = self._parse_dep_ids(r["dependency_ids"])
             if not deps or self._unfinished_deps_count(con, deps) > 0:
@@ -503,8 +504,8 @@ class ChronosTaskStore(BaseTaskStore):
                 continue
             cid = self._column_id(con, str(r["board_id"]), "Ready")
             con.execute("UPDATE tasks SET column_id = ? WHERE id = ?", (cid, str(r["id"])))
-            moved += 1
-        return moved
+            promoted.append({"id": str(r["id"]), "title": str(r["title"])})
+        return promoted
 
     def _normalize_lifecycle_placement(self) -> None:
         """Нормализация размещений под модель Hermes (ADR-0006, миграция 0007).
@@ -995,12 +996,19 @@ class ChronosTaskStore(BaseTaskStore):
                 "UPDATE tasks SET column_id = ?, completed_at = ?, description = ? WHERE id = ?",
                 (cid, now, desc, task_id),
             )
-            self._promote_unblocked_children(
+            promoted = self._promote_unblocked_children(
                 con
             )  # fan-in: дети с закрытым последним родителем → Ready
             self._archive_stale_done(con)  # окно видимости Done (DONE_KEEP_VISIBLE на доску)
             con.commit()
-            return {"id": task_id, "status": "Done", "completed_at": now, "force": force}
+            return {
+                "id": task_id,
+                "status": "Done",
+                "completed_at": now,
+                "force": force,
+                "unblocked_children": promoted,
+                "unblocked_count": len(promoted),
+            }
 
     def _to_card(self, con: sqlite3.Connection, r: sqlite3.Row) -> TaskCard:
         subs = [

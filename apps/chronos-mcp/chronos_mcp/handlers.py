@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from typing import TYPE_CHECKING, Any
+from uuid import uuid4
 
 if TYPE_CHECKING:
     from chronos_store.chronos_sqlite import ChronosTaskStore
@@ -231,33 +232,35 @@ def get_context_handler(store: ChronosTaskStore, args: dict[str, Any]) -> str:
 
     session = str(args.get("session")) if args.get("session") else None
     agent = str(args.get("agent") or "agent")
+    if session is None:
+        # Auto-claim без session: анонимная сессия проходит тот же lock-контур,
+        # что и именованная (паритет: лок + промоция In Progress).
+        session = f"anon-{uuid4().hex[:8]}"
     target = store.get_active_task()
-    if session:
-        lock_manager = LockManager(os.environ.get("TALOS_LOCKS_PATH") or ".talos/locks.json")
-        held = lock_manager.get_session_task(session)
-        if held:
-            target = store.get_task(held.task_id) or target
+    lock_manager = LockManager(os.environ.get("TALOS_LOCKS_PATH") or ".talos/locks.json")
+    held = lock_manager.get_session_task(session)
+    if held:
+        target = store.get_task(held.task_id) or target
+    if target is None:
+        for candidate in store.get_ready_candidates():
+            if lock_manager.is_locked(candidate.id, session_id=session, task_meta=candidate.meta):
+                continue
+            ok, _ = lock_manager.acquire_lock(
+                candidate.id, session_id=session, agent_name=agent, task_meta=candidate.meta
+            )
+            if ok:
+                if candidate.status in ("Ready", "Todo", "To Do"):
+                    if not candidate.subtasks:
+                        # ADR-0007: карточка без подзадач не входит в In Progress
+                        lock_manager.release_lock(candidate.id, session_id=session)
+                        continue
+                    store.set_task_status(candidate.id, "In Progress")
+                    target = store.get_task(candidate.id)
+                else:
+                    target = candidate
+                break
         if target is None:
-            for candidate in store.get_ready_candidates():
-                if lock_manager.is_locked(
-                    candidate.id, session_id=session, task_meta=candidate.meta
-                ):
-                    continue
-                ok, _ = lock_manager.acquire_lock(
-                    candidate.id, session_id=session, agent_name=agent, task_meta=candidate.meta
-                )
-                if ok:
-                    if candidate.status in ("Ready", "Todo", "To Do"):
-                        store.set_task_status(candidate.id, "In Progress")
-                        target = store.get_task(candidate.id)
-                    else:
-                        target = candidate
-                    break
-            if target is None:
-                return f"Все доступные задачи залочены другими сессиями; сессия '{session}' ожидает освобождения."
-    elif target is None:
-        ready = store.get_ready_candidates()
-        target = ready[0] if ready else None
+            return f"Все доступные задачи залочены другими сессиями; сессия '{session}' ожидает освобождения."
     if not target:
         return "Нет активной задачи в статусе 'In Progress'."
     cfg = resolve_gate_config(str(args.get("cwd") or os.environ.get("TALOS_CWD") or "."))

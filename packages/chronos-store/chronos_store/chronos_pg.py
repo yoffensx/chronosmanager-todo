@@ -220,15 +220,18 @@ class ChronosPgTaskStore:
         ).fetchone()
         return int(row["n"])
 
-    def _promote_unblocked_children(self, con: psycopg.Connection) -> int:
-        """Fan-in: задачи с закрытыми родителями из To Do/Blocked → Ready."""
+    def _promote_unblocked_children(self, con: psycopg.Connection) -> list[dict[str, str]]:
+        """Fan-in: задачи с закрытыми родителями из To Do/Blocked → Ready.
+
+        Возвращает список промоутнутых задач (id, title) — источник fan-in alert.
+        """
         rows = con.execute(
-            "SELECT t.id, t.board_id, t.dependency_ids, t.description FROM cards t"
+            "SELECT t.id, t.title, t.board_id, t.dependency_ids, t.description FROM cards t"
             " JOIN columns c ON c.id = t.column_id"
             " WHERE c.kind IN ('todo', 'blocked') AND t.deleted_at IS NULL AND t.archived_at IS NULL"
             " AND t.dependency_ids != '[]'::jsonb"
         ).fetchall()
-        moved = 0
+        promoted: list[dict[str, str]] = []
         for r in rows:
             deps = self._parse_dep_ids(r["dependency_ids"])
             if not deps or self._unfinished_deps_count(con, deps) > 0:
@@ -239,8 +242,8 @@ class ChronosPgTaskStore:
             con.execute(
                 "UPDATE cards SET column_id = %s WHERE id = %s", (_uuid(cid), _uuid(str(r["id"])))
             )
-            moved += 1
-        return moved
+            promoted.append({"id": str(r["id"]), "title": str(r["title"])})
+        return promoted
 
     def _archive_stale_done(self, con: psycopg.Connection) -> None:
         """Свернуть Done до окна DONE_KEEP_VISIBLE на доску (по completed_at)."""
@@ -726,7 +729,7 @@ class ChronosPgTaskStore:
                 "UPDATE cards SET column_id = %s, completed_at = %s, description = %s WHERE id = %s",
                 (_uuid(cid), now, desc, _uuid(task_id)),
             )
-            self._promote_unblocked_children(con)
+            promoted = self._promote_unblocked_children(con)
             self._archive_stale_done(con)
             self._emit(
                 con,
@@ -742,7 +745,14 @@ class ChronosPgTaskStore:
                     "actor": "chronos-api",
                 },
             )
-            return {"id": task_id, "status": "Done", "completed_at": _iso(now), "force": force}
+            return {
+                "id": task_id,
+                "status": "Done",
+                "completed_at": _iso(now),
+                "force": force,
+                "unblocked_children": promoted,
+                "unblocked_count": len(promoted),
+            }
 
     # -- проекция ------------------------------------------------------------
     def _to_card(self, con: psycopg.Connection, r: dict[str, Any]) -> TaskCard:
