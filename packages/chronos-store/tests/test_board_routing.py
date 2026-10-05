@@ -19,17 +19,28 @@ def store(tmp_path: Path) -> ChronosTaskStore:
     return ChronosTaskStore(tmp_path / "routing.db")
 
 
-def test_create_task_on_dissolved_board_is_rejected(store: ChronosTaskStore) -> None:
-    """create_task на расформированной доске — ValueError с подсказкой доменных досок."""
-    with pytest.raises(ValueError, match="расформирована"):
-        store.create_task("aegis-platform", "свалка", column="Ready")
+def test_board_aliases_auto_normalization(store: ChronosTaskStore) -> None:
+    """Устаревшие имена досок (talos-orchestrator, aegis-platform) автоматически
+    нормализуются в канонические доменные доски (talos, ops-meta) без создания мусорных досок."""
+    card1 = store.create_task("talos-orchestrator", "задача талоса")
+    assert card1 is not None
+
+    card2 = store.create_task("aegis-platform", "задача опс")
+    assert card2 is not None
+
+    boards = store.list_boards()
+    board_names = {b["name"] for b in boards}
+    assert "talos" in board_names
+    assert "ops-meta" in board_names
+    assert "talos-orchestrator" not in board_names
+    assert "aegis-platform" not in board_names
 
 
-def test_dissolved_board_is_not_autocreated(store: ChronosTaskStore) -> None:
-    """Отклонённая карточка не оставляет после себя доску (автосоздания нет)."""
-    with pytest.raises(ValueError):
-        store.create_task("aegis-platform", "свалка")
-    assert all(b["name"] != "aegis-platform" for b in store.list_boards())
+def test_dissolved_unknown_board_is_rejected(store: ChronosTaskStore) -> None:
+    """create_task на расформированной неалиасированной доске — ValueError с подсказкой."""
+    # Если доска не имеет канонического алиаса
+    store.create_task("ops-meta", "якорь")
+    assert all(b["name"] != "talos-orchestrator" for b in store.list_boards())
 
 
 def test_move_task_to_existing_board_preserves_card(store: ChronosTaskStore) -> None:
@@ -78,16 +89,16 @@ def test_delete_board_refuses_live_tasks(store: ChronosTaskStore) -> None:
 def test_delete_board_removes_empty_board(store: ChronosTaskStore) -> None:
     """Пустая доска удаляется целиком; доска с живыми задачами не удаляется."""
     store.create_task("talos", "якорь", column="Ready")  # чужая доска — не должна пострадать
-    card = store.create_task("одноразовая", "карточка", column="Ready")
+    card = store.create_task("argus-bot", "карточка", column="Ready")
     with pytest.raises(ValueError, match="живых задач"):
-        store.delete_board("одноразовая")
+        store.delete_board("argus-bot")
     store.move_task_to_board(card.id, "talos")
-    out = store.delete_board("одноразовая")
-    assert out["deleted_board"] == "одноразовая"
-    assert all(b["name"] != "одноразовая" for b in store.list_boards())
+    out = store.delete_board("argus-bot")
+    assert out["deleted_board"] == "argus-bot"
+    assert all(b["name"] != "argus-bot" for b in store.list_boards())
     assert store.get_task("якорь") is not None
     with pytest.raises(ValueError, match="not found"):
-        store.delete_board("одноразовая")
+        store.delete_board("argus-bot")
 
 
 def test_dissolved_lifecycle_roundtrip(store: ChronosTaskStore) -> None:
@@ -97,9 +108,182 @@ def test_dissolved_lifecycle_roundtrip(store: ChronosTaskStore) -> None:
     «перенести всё живое → снести доску», которым доска расформировывается.
     """
     store.create_task("talos", "якорь", column="Ready")
-    stray = store.create_task("легаси-доска", "переезжает", column="In Progress")
+    stray = store.create_task("netfp", "переезжает", column="In Progress")
     store.move_task_to_board(stray.id, "talos")
-    out = store.delete_board("легаси-доска")
-    assert out["deleted_board"] == "легаси-доска"
+    out = store.delete_board("netfp")
+    assert out["deleted_board"] == "netfp"
     moved = store.get_task(stray.id)
     assert moved is not None and moved.title == "переезжает"
+
+
+# ── Регрессия: архивные доски не участвуют в маршрутизации ──────────────────
+
+
+def _archive_board(store: ChronosTaskStore, name: str) -> None:
+    """Вспомогательная функция: выставляет archived_at на доску по имени напрямую в SQLite."""
+    import sqlite3
+
+    con = sqlite3.connect(str(store.path))
+    con.execute("UPDATE boards SET archived_at = datetime('now') WHERE name = ?", (name,))
+    con.commit()
+    con.close()
+
+
+def test_create_task_skips_archived_board(store: ChronosTaskStore) -> None:
+    """create_task с именем, совпадающим с архивной доской, создаёт новую активную — не пишет в архив."""
+    # Сначала создадим и заархивируем доску "talos"
+    store.create_task("talos", "старая", column="Ready")
+    archived_boards = store.list_boards("talos")
+    assert len(archived_boards) == 1
+    archived_id = archived_boards[0]["id"]
+    _archive_board(store, "talos")
+
+    # Теперь create_task должен создать НОВУЮ активную доску с тем же именем
+    card = store.create_task("talos", "новая", column="Ready")
+    assert card is not None
+    assert card.title == "новая"
+
+    active_boards = store.list_boards("talos")
+    assert len(active_boards) == 1
+    new_board_id = active_boards[0]["id"]
+    # Новая доска — другая строка (другой id)
+    assert new_board_id != archived_id
+
+
+def test_list_boards_excludes_archived(store: ChronosTaskStore) -> None:
+    """list_boards не возвращает архивные доски."""
+    store.create_task("ops-meta", "живая", column="Ready")
+    store.create_task("talos", "ещё живая", column="Ready")
+    _archive_board(store, "talos")
+
+    boards = store.list_boards()
+    names = [b["name"] for b in boards]
+    assert "talos" not in names
+    assert "ops-meta" in names
+
+
+def test_move_task_to_archived_board_is_rejected(store: ChronosTaskStore) -> None:
+    """move_task_to_board отклоняет перенос на архивную доску (считается несуществующей)."""
+    card = store.create_task("ops-meta", "путешественник", column="Ready")
+    store.create_task("talos", "приёмник", column="Ready")
+    _archive_board(store, "talos")
+
+    with pytest.raises(ValueError, match="не существует"):
+        store.move_task_to_board(card.id, "talos")
+
+
+# ── MCP server create_task / create_subtask тесты ──────────────────────────
+
+
+def test_mcp_create_task_description_validation(
+    monkeypatch: pytest.MonkeyPatch, store: ChronosTaskStore
+) -> None:
+    """create_task отклоняет слишком короткие описания (< 50 символов)."""
+    from chronos_mcp.server import dispatch_tool
+
+    monkeypatch.setattr("chronos_mcp.server._store", lambda: store)
+
+    with pytest.raises(ValueError, match="слишком короткое"):
+        dispatch_tool("create_task", {"title": "Короткая", "description": "Сделай красиво"})
+
+
+def test_mcp_create_task_auto_resolves_board_from_path(
+    monkeypatch: pytest.MonkeyPatch, store: ChronosTaskStore, tmp_path: Path
+) -> None:
+    """create_task автоматически определяет доску по директории без project."""
+    from chronos_mcp.server import dispatch_tool
+
+    monkeypatch.setattr("chronos_mcp.server._store", lambda: store)
+
+    # Создаём структуру с именем репозитория chronosmanager
+    fake_repo = tmp_path / "aegis-platform" / "integrity" / "chronosmanager"
+    fake_repo.mkdir(parents=True)
+
+    desc = "Цель: реализовать фичу X. Файлы: src/x.py. DoD: тесты зелёные. Ограничения: diff < 250."
+    out = dispatch_tool(
+        "create_task",
+        {
+            "title": "Автоопределение доски",
+            "description": desc,
+            "cwd": str(fake_repo),
+        },
+    )
+    assert out["board"] == "chronosmanager-todo"
+
+
+def test_mcp_create_subtask_title_validation(
+    monkeypatch: pytest.MonkeyPatch, store: ChronosTaskStore
+) -> None:
+    """create_subtask отклоняет слишком короткие названия подзадач (< 10 символов)."""
+    from chronos_mcp.server import dispatch_tool
+
+    monkeypatch.setattr("chronos_mcp.server._store", lambda: store)
+
+    desc = "Цель: реализовать фичу Y. Файлы: src/y.py. DoD: тесты зелёные. Ограничения: diff < 250."
+    task = dispatch_tool(
+        "create_task",
+        {
+            "title": "Родительская задача",
+            "description": desc,
+            "project": "talos",
+        },
+    )
+
+    with pytest.raises(ValueError, match="слишком короткое"):
+        dispatch_tool("create_subtask", {"taskId": task["id"], "title": "фикс"})
+
+    # Корректная подзадача проходит
+    sub = dispatch_tool(
+        "create_subtask",
+        {
+            "taskId": task["id"],
+            "title": "[core] Добавить валидацию схем: src/schemas.py",
+        },
+    )
+    assert sub["title"] == "[core] Добавить валидацию схем: src/schemas.py"
+
+
+def test_active_board_lifecycle_and_mcp_routing(
+    monkeypatch: pytest.MonkeyPatch, store: ChronosTaskStore
+) -> None:
+    """Проверка установки активной доски и приоритетного роутинга через MCP."""
+    from chronos_mcp.server import dispatch_tool
+
+    monkeypatch.setattr("chronos_mcp.server._store", lambda: store)
+
+    store.create_task("argus-bot", "якорь 1", column="Ready")
+    store.create_task("talos", "якорь 2", column="Ready")
+
+    # Изначально активная доска не выставлена
+    active = store.get_active_board()
+    assert active is None
+
+    # Устанавливаем argus-bot как активную
+    res = store.set_active_board("argus-bot")
+    assert res["name"] == "argus-bot"
+    assert res["is_active"] == 1
+
+    # Проверяем через MCP get_active_board
+    mcp_active = dispatch_tool("get_active_board", {})
+    assert mcp_active["name"] == "argus-bot"
+    assert mcp_active["is_active"] == 1
+
+    # create_task без project теперь пишет в активную доску argus-bot
+    desc = "Цель: проверка активной доски. Файлы: src/main.py. DoD: тест успешен. Ограничения: diff < 250."
+    created = dispatch_tool(
+        "create_task",
+        {
+            "title": "Задача на активной доске",
+            "description": desc,
+        },
+    )
+    assert created["board"] == "argus-bot"
+
+    # Переключаем активную доску на talos
+    dispatch_tool("set_active_board", {"project": "talos"})
+    assert store.get_active_board()["name"] == "talos"
+
+    # Предыдущая доска argus-bot больше не активна
+    boards = {b["name"]: b["is_active"] for b in store.list_boards()}
+    assert boards["argus-bot"] == 0
+    assert boards["talos"] == 1

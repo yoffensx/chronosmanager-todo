@@ -20,15 +20,50 @@ TOOLS: list[dict] = [
         "inputSchema": {"type": "object", "properties": {"project": {"type": "string"}}},
     },
     {
+        "name": "get_active_board",
+        "description": "Получить текущую активную рабочую доску канбана (куда по умолчанию направляются новые задачи).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "cwd": {
+                    "type": "string",
+                    "description": "Рабочая директория (для проверки авто-определения)",
+                }
+            },
+        },
+    },
+    {
+        "name": "set_active_board",
+        "description": "Установить доску как текущую активную рабочую (фокус агентов).",
+        "inputSchema": {
+            "type": "object",
+            "required": ["project"],
+            "properties": {
+                "project": {
+                    "type": "string",
+                    "description": "Имя доски (из list_boards), которую нужно сделать активной",
+                }
+            },
+        },
+    },
+    {
         "name": "list_tasks",
         "description": (
             "Список задач (опционально фильтр по статусу: To Do / Ready / In Progress / "
             "Blocked / Done). Компактная проекция карточек: id, title, status, priority, "
-            "прогресс подзадач. Для полной карточки используй get_task."
+            "прогресс подзадач. Для полной карточки используй get_task. "
+            "⚠️ Без project возвращает задачи СО ВСЕХ активных досок — "
+            "используй project=<имя_доски> чтобы видеть только свой контекст."
         ),
         "inputSchema": {
             "type": "object",
-            "properties": {"status": {"type": "string"}},
+            "properties": {
+                "status": {"type": "string"},
+                "project": {
+                    "type": "string",
+                    "description": "Фильтр по доске (из list_boards). Без него — все доски.",
+                },
+            },
         },
     },
     {
@@ -46,19 +81,32 @@ TOOLS: list[dict] = [
     {
         "name": "create_task",
         "description": (
-            "Создать карточку задачи. 1 фича = 1 карточка. "
-            "⚠️ После create_task ОБЯЗАТЕЛЬНО вызови create_subtask для декомпозиции шагов — "
-            "без подзадач агент не знает текущий шаг и footer покажет предупреждение. "
-            "depends_on — список ID родительских задач: задача ждёт в To Do пока родители не Done."
+            "Создать карточку задачи в Chronos SSOT. 1 фича / модуль = 1 карточка. "
+            "⚠️ ТРЕБОВАНИЕ К ОПИСАНИЮ (description): подробное ТЗ (>= 50 символов) включающее: "
+            "(а) цель и суть, (б) пути к файлам/модулям, (в) DoD — критерии готовности, (г) ограничения и инварианты. "
+            "Если project не указан, доска определяется автоматически по talos.yaml / рабочей директории / активной задаче. "
+            "⚠️ Сразу после create_task ОБЯЗАТЕЛЬНО вызови create_subtask для декомпозиции плана на пошаговые этапы."
         ),
         "inputSchema": {
             "type": "object",
-            "required": ["title"],
+            "required": ["title", "description"],
             "properties": {
-                "project": {"type": "string"},
-                "title": {"type": "string"},
-                "column": {"type": "string"},
-                "description": {"type": "string"},
+                "project": {
+                    "type": "string",
+                    "description": (
+                        "Имя доски (опционально; если не указано — авто-определение по talos.yaml / рабочей директории). "
+                        "Если указывается явно — имя обязано существовать в list_boards."
+                    ),
+                },
+                "title": {"type": "string", "description": "Краткий и ёмкий заголовок задачи"},
+                "column": {
+                    "type": "string",
+                    "description": "Колонка: Ready / To Do / In Progress (по умолчанию Ready)",
+                },
+                "description": {
+                    "type": "string",
+                    "description": "Детальное ТЗ: суть, затронутые файлы/модули (пути), DoD (критерии сдачи), ограничения (>= 50 символов)",
+                },
                 "priority": {"type": "string", "enum": ["low", "medium", "high", "critical"]},
                 "depends_on": {"type": "array", "items": {"type": "string"}},
             },
@@ -103,14 +151,22 @@ TOOLS: list[dict] = [
     {
         "name": "create_subtask",
         "description": (
-            "Добавить подзадачу к задаче. Вызывай сразу после create_task для декомпозиции. "
-            "Каждый шаг реализации = одна подзадача. Footer агента показывает первую незакрытую подзадачу — "
-            "это текущий шаг работы."
+            "Добавить подзадачу (конкретный атомарный шаг реализации) к задаче. "
+            "Вызывай сразу после create_task для декомпозиции плана. "
+            "⚠️ Инвариант TALOS: формулировка подзадачи обязана быть конкретной и самодостаточной (>= 10 символов), "
+            "например: '[core] Реализация парсера: src/parser.py, DoD: unit-тесты passed'. "
+            "Краткие абстрактные формулировки ('сделать Х', 'поправить баг') запрещены."
         ),
         "inputSchema": {
             "type": "object",
             "required": ["taskId", "title"],
-            "properties": {"taskId": {"type": "string"}, "title": {"type": "string"}},
+            "properties": {
+                "taskId": {"type": "string", "description": "ID родительской задачи"},
+                "title": {
+                    "type": "string",
+                    "description": "Конкретный шаг реализации с указанием модуля, файлов и DoD (>= 10 символов)",
+                },
+            },
         },
     },
     {

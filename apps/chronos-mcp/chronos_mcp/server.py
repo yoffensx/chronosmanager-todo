@@ -14,7 +14,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from chronos_store.chronos_sqlite import ChronosTaskStore, default_chronos_db_path
+from chronos_store.chronos_sqlite import (
+    CANONICAL_BOARDS,
+    ChronosTaskStore,
+    default_chronos_db_path,
+    normalize_board_name,
+)
 
 from chronos_mcp.handlers import (
     get_context_handler,
@@ -75,7 +80,23 @@ def get_store() -> ChronosTaskStore:
     db = DB_PATH or os.environ.get("CHRONOS_DB_PATH") or (str(_DEFAULT_DB) if _DEFAULT_DB else "")
     if not db:
         raise ValueError("CHRONOS_DB_PATH не задан (Chronos — единственный SSOT)")
-    return ChronosTaskStore(db)
+    store_instance = ChronosTaskStore(db)
+    # Предупреждение при старте: дефолтная доска отсутствует в БД → агент будет создавать в пустоту.
+    _def_proj = os.environ.get("CHRONOS_DEFAULT_PROJECT") or "talos"
+    try:
+        _active = [b["name"] for b in store_instance.list_boards()]
+        if _active and _def_proj not in _active:
+            import sys as _sys
+
+            _msg = (
+                f"[talos-chronos] WARNING: дефолтная доска {_def_proj!r} отсутствует в БД. "
+                f"Активные доски: {_active}. "
+                f"Задайте CHRONOS_DEFAULT_PROJECT=<имя_доски>."
+            )
+            print(_msg, file=_sys.stderr)
+    except Exception:
+        pass
+    return store_instance
 
 
 # Историческое имя (внутренние вызовы); публичный вход — get_store()
@@ -116,6 +137,83 @@ _run_all_gates = run_all_gates_handler
 _get_context = get_context_handler
 
 
+def _detect_board_from_path(target_path: Path) -> str | None:
+    """Сопоставляет путь рабочей директории с каноническими досками платформы."""
+    try:
+        resolved = target_path.resolve()
+        parts = [p.lower() for p in resolved.parts]
+        for part in reversed(parts):
+            normalized = normalize_board_name(part)
+            if normalized in CANONICAL_BOARDS:
+                return normalized
+            dir_mapping = {
+                "chronosmanager": "chronosmanager-todo",
+                "athena": "athena-brain",
+                "metis": "metis-notes-keeper",
+                "mirage": "mirage-spoofing-system",
+                "argus": "argus-bot",
+                "behemoth": "behemoth-pentest",
+                "sybil": "sybil-recon",
+                "platform": "ops-meta",
+            }
+            if part in dir_mapping:
+                return dir_mapping[part]
+    except Exception:
+        pass
+    return None
+
+
+def resolve_default_board(store: ChronosTaskStore, cwd: str | None = None) -> str:
+    """Автоматически определяет целевую доску канбана без зависимости от AGENTS.md:
+
+    1. Поле board в talos.yaml (в TALOS_CONFIG или TALOS_CWD / cwd / .);
+    2. Переменная окружения CHRONOS_DEFAULT_PROJECT;
+    3. Явно установленная активная доска в БД (is_active = 1, get_active_board);
+    4. Авто-определение по каталогу рабочего пространства (сопоставление с CANONICAL_BOARDS);
+    5. Доска текущей активной задачи (если есть задача в работе);
+    6. Fallback на канонический 'talos'.
+    """
+    eff_cwd = cwd or os.environ.get("TALOS_CWD") or "."
+    cfg_path = os.environ.get("TALOS_CONFIG") or os.path.join(eff_cwd, "talos.yaml")
+    if os.path.isfile(cfg_path):
+        try:
+            import yaml
+
+            with open(cfg_path, encoding="utf-8") as f:
+                raw_yaml = yaml.safe_load(f) or {}
+                if isinstance(raw_yaml, dict):
+                    b = raw_yaml.get("board") or raw_yaml.get("settings", {}).get("board")
+                    if b and isinstance(b, str) and b.strip():
+                        return normalize_board_name(b.strip())
+        except Exception:
+            pass
+
+    env_proj = os.environ.get("CHRONOS_DEFAULT_PROJECT")
+    if env_proj and env_proj.strip():
+        return normalize_board_name(env_proj.strip())
+
+    try:
+        if hasattr(store, "get_active_board"):
+            active_b = store.get_active_board()
+            if active_b and active_b.get("name"):
+                return normalize_board_name(str(active_b["name"]))
+    except Exception:
+        pass
+
+    detected = _detect_board_from_path(Path(eff_cwd))
+    if detected:
+        return detected
+
+    try:
+        active = store.get_active_task()
+        if active and getattr(active, "board", None) and active.board:
+            return normalize_board_name(active.board)
+    except Exception:
+        pass
+
+    return "talos"
+
+
 def dispatch_tool(name: str, args: dict[str, Any]) -> Any:
     name = _normalize_tool_name(name)
     args = dict(args or {})
@@ -126,18 +224,37 @@ def dispatch_tool(name: str, args: dict[str, Any]) -> Any:
         return store.list_projects()
     if name == "list_boards":
         return store.list_boards(str(args["project"]) if args.get("project") else None)
+    if name == "get_active_board":
+        b = store.get_active_board()
+        return (
+            b
+            if b
+            else {
+                "message": "Активная доска не выбрана явно (используется авто-определение)",
+                "resolved_default": resolve_default_board(
+                    store, str(args.get("cwd") or os.environ.get("TALOS_CWD") or ".")
+                ),
+            }
+        )
+    if name == "set_active_board":
+        target = str(args.get("project") or args.get("board") or "")
+        if not target:
+            raise ValueError("Missing required argument: project")
+        return store.set_active_board(target)
     if name == "list_tasks":
         status = str(args["status"]) if args.get("status") else None
+        project = str(args["project"]) if args.get("project") else None
         return [
             {
                 "id": c.id,
                 "title": c.title,
                 "status": c.status,
                 "priority": c.priority,
+                "board": c.board,
                 "subtasks_done": sum(1 for s in c.subtasks if s.done),
                 "subtasks_total": len(c.subtasks),
             }
-            for c in store.list_tasks(status)
+            for c in store.list_tasks(status=status, project=project)
         ]
     if name == "get_task":
         card = store.get_task(str(args["id"]))
@@ -147,6 +264,7 @@ def dispatch_tool(name: str, args: dict[str, Any]) -> Any:
             "id": card.id,
             "title": card.title,
             "status": card.status,
+            "board": card.board,
             "description": card.description,
             "priority": card.priority,
             "phase": card.phase,
@@ -158,18 +276,40 @@ def dispatch_tool(name: str, args: dict[str, Any]) -> Any:
     if name == "create_task":
         if not args.get("title"):
             raise ValueError("Missing required argument: title")
-        # Дефолт — каноническая доска talos (унаифицирована из talos-orchestrator);
-        # расформированные доски (DISSOLVED_BOARDS) стор отклоняет с подсказкой.
-        default_project = os.environ.get("CHRONOS_DEFAULT_PROJECT") or "talos"
+        title = str(args["title"]).strip()
+        if not title:
+            raise ValueError("title не может быть пустым")
+
+        description = str(args.get("description") or "").strip()
+        if len(description) < 50:
+            raise ValueError(
+                "Описание задачи (description) слишком короткое (< 50 символов) или отсутствует. "
+                "Опишите задачу подробно: (1) цель и суть, (2) затронутые файлы/модули (пути), "
+                "(3) критерии готовности (DoD), (4) ограничения и инварианты."
+            )
+
+        project_arg = str(args.get("project") or "").strip()
+        if project_arg:
+            project = normalize_board_name(project_arg)
+        else:
+            project = resolve_default_board(
+                store, str(args.get("cwd") or os.environ.get("TALOS_CWD") or ".")
+            )
+
         card = store.create_task(
-            project=str(args.get("project") or default_project),
-            title=str(args["title"]),
+            project=project,
+            title=title,
             column=str(args.get("column") or "Ready"),
-            description=str(args.get("description") or ""),
+            description=description,
             priority=str(args.get("priority") or "medium"),
             dependency_ids=list(args["depends_on"]) if args.get("depends_on") else None,
         )
-        return {"id": card.id, "status": card.status, "title": card.title}
+        return {
+            "id": card.id,
+            "status": card.status,
+            "title": card.title,
+            "board": getattr(card, "board", project),
+        }
     if name == "update_task":
         patch = {
             k: args[k] for k in ("title", "description", "priority") if args.get(k) is not None
@@ -187,15 +327,23 @@ def dispatch_tool(name: str, args: dict[str, Any]) -> Any:
                 str(args["column"]) if args.get("column") else None,
             )
         if not args.get("column"):
-            raise ValueError(
-                "column обязателен (или укажите project для переноса на другую доску)"
-            )
+            raise ValueError("column обязателен (или укажите project для переноса на другую доску)")
         ok = store.set_task_status(str(args["id"]), str(args["column"]))
         if not ok:
             raise ValueError("Задача не найдена")
         return {"id": args["id"], "column": args["column"]}
     if name == "create_subtask":
-        sub = store.create_subtask(str(args["taskId"]), str(args["title"]))
+        if not args.get("taskId"):
+            raise ValueError("Missing required argument: taskId")
+        if not args.get("title"):
+            raise ValueError("Missing required argument: title")
+        title = str(args["title"]).strip()
+        if len(title) < 10:
+            raise ValueError(
+                "Название подзадачи (title) слишком короткое (< 10 символов). "
+                "Сформулируйте конкретный шаг реализации (например: '[core] Реализация парсера: src/parser.py, DoD: unit-тесты passed')."
+            )
+        sub = store.create_subtask(str(args["taskId"]), title)
         return {"id": sub.id, "title": sub.title}
     if name == "update_subtask":
         ok = store.update_subtask(
@@ -321,6 +469,8 @@ def get_phase_tools(store: ChronosTaskStore | None = None) -> list[dict]:
                 "get_context",
                 "list_projects",
                 "list_boards",
+                "get_active_board",
+                "set_active_board",
                 "list_tasks",
                 "get_task",
                 "create_task",
@@ -343,6 +493,9 @@ def get_phase_tools(store: ChronosTaskStore | None = None) -> list[dict]:
                 "get_context",
                 "get_task",
                 "list_tasks",
+                "list_boards",
+                "get_active_board",
+                "set_active_board",
                 "create_subtask",
                 "update_task",
                 "move_task",
@@ -361,6 +514,9 @@ def get_phase_tools(store: ChronosTaskStore | None = None) -> list[dict]:
                 "get_context",
                 "get_task",
                 "list_tasks",
+                "list_boards",
+                "get_active_board",
+                "set_active_board",
                 "create_subtask",
                 "update_subtask",
                 "update_task",

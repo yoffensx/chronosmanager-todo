@@ -71,7 +71,7 @@ def test_store_adopts_sqlx_parity_without_reapplying(tmp_path: Path) -> None:
         )
         con.executemany(
             "INSERT INTO _sqlx_migrations (version, description) VALUES (?, 'parity')",
-            [(v, ) for v in all_versions],
+            [(v,) for v in all_versions],
         )
         con.execute("DELETE FROM schema_migrations WHERE version > 8")
         con.commit()

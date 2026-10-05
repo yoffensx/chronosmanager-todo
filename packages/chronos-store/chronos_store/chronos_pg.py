@@ -24,6 +24,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from chronos_store.chronos_sqlite import (
+    CANONICAL_BOARDS,
     CHRONOS_KINDS,
     DISSOLVED_BOARDS,
     DOMAIN_BOARDS_HINT,
@@ -31,6 +32,7 @@ from chronos_store.chronos_sqlite import (
     KIND_TO_NAME,
     NAME_TO_KIND,
     TALOS_TO_KIND,
+    normalize_board_name,
 )
 from chronos_store.entities import Subtask, TaskCard
 
@@ -108,7 +110,8 @@ class ChronosPgTaskStore:
 
     # -- bootstrap -----------------------------------------------------------
     def _ensure_board(self, con: psycopg.Connection, project: str) -> str:
-        if project in DISSOLVED_BOARDS:
+        project = normalize_board_name(project)
+        if project in DISSOLVED_BOARDS and project not in CANONICAL_BOARDS:
             raise ValueError(
                 f"Доска '{project}' расформирована: карточки ведутся на доменных досках "
                 f"({DOMAIN_BOARDS_HINT}). Укажите существующую доску; автосоздание "
@@ -273,6 +276,7 @@ class ChronosPgTaskStore:
         """Создание карточки; с незакрытыми родителями → To Do (fan-in, ADR-0006)."""
         tid = task_id or str(uuid.uuid4())
         deps = list(dict.fromkeys(str(d) for d in dependency_ids)) if dependency_ids else []
+        project = normalize_board_name(project)
         with self._conn() as con:
             board_id = self._ensure_board(con, project)
             if deps:
@@ -534,8 +538,7 @@ class ChronosPgTaskStore:
                 (_uuid(task_id),),
             ).fetchall()
             return [
-                Subtask(id=str(r["id"]), title=str(r["title"]), done=bool(r["done"]))
-                for r in rows
+                Subtask(id=str(r["id"]), title=str(r["title"]), done=bool(r["done"])) for r in rows
             ]
 
     def update_subtask(self, task_id: str, subtask_title_or_id: str, done: bool) -> bool:
@@ -607,6 +610,7 @@ class ChronosPgTaskStore:
     def move_task_to_board(
         self, task_id: str, project: str, column: str | None = None
     ) -> dict[str, str]:
+        project = normalize_board_name(project)
         """Перенос карточки на другую СУЩЕСТВУЮЩУЮ доску (id/подзадачи/описание сохраняются).
 
         Паритет ChronosTaskStore.move_task_to_board (SQLite): целевая доска обязана

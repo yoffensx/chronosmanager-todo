@@ -118,16 +118,42 @@ NAME_TO_KIND = {v: k for k, v in KIND_TO_NAME.items()}
 # стороны пишут один SSOT — todo.db. Восстановление — через GUI («Архив»).
 DONE_KEEP_VISIBLE = 10
 
-# Расформированные доски: create_task на них отклоняется guard'ом _ensure_board.
-# Инвариант платформы: карточки ведутся на доменных досках (по репозиторию/домену),
-# общая свалка-доска не существует; автосоздание по имени исключено на уровне стора.
-DISSOLVED_BOARDS: frozenset[str] = frozenset({"aegis-platform"})
-
-# Подсказка в ошибке guard'а: список канонических доменных досок для маршрутизации.
-DOMAIN_BOARDS_HINT = (
-    "ops-meta, talos, athena-brain, argus-bot, mirage-spoofing-system, netfp, "
-    "behemoth-pentest, sybil-recon, patched-chromium, aegis-harness, chronosmanager-todo"
+# SSOT: Канонические доменные доски платформы Aegis
+CANONICAL_BOARDS: frozenset[str] = frozenset(
+    {
+        "ops-meta",
+        "talos",
+        "athena-brain",
+        "argus-bot",
+        "mirage-spoofing-system",
+        "netfp",
+        "behemoth-pentest",
+        "sybil-recon",
+        "patched-chromium",
+        "aegis-harness",
+        "chronosmanager-todo",
+        "metis-notes-keeper",
+        "poe-bot",
+    }
 )
+
+# Таблица синонимов / устаревших имен (Auto-Normalize):
+# При обращении к устаревшему имени стор прозрачно нормализует его в каноническую доску.
+BOARD_ALIASES: dict[str, str] = {
+    "talos-orchestrator": "talos",
+    "aegis-platform": "ops-meta",
+}
+
+# Расформированные доски: автосоздание запрещено
+DISSOLVED_BOARDS: frozenset[str] = frozenset({"aegis-platform", "talos-orchestrator"})
+
+
+def normalize_board_name(name: str) -> str:
+    """Нормализует имя доски через BOARD_ALIASES."""
+    return BOARD_ALIASES.get(name, name)
+
+
+DOMAIN_BOARDS_HINT = ", ".join(sorted(CANONICAL_BOARDS))
 
 # Проекция статусов раннера (включая legacy markdown-канбан TALOS) на kind-роли.
 # Blocked — полноправное состояние жизненного цикла, больше не схлопывается в In Progress.
@@ -321,18 +347,37 @@ class ChronosTaskStore(BaseTaskStore):
 
     # -- bootstrap ---------------------------------------------------------
     def _ensure_board(self, con: sqlite3.Connection, project: str) -> str:
-        if project in DISSOLVED_BOARDS:
+        project = normalize_board_name(project)
+        if project in DISSOLVED_BOARDS and project not in CANONICAL_BOARDS:
             raise ValueError(
                 f"Доска '{project}' расформирована: карточки ведутся на доменных досках "
                 f"({DOMAIN_BOARDS_HINT}). Укажите существующую доску; автосоздание "
                 "расформированной доски запрещено."
             )
-        row = con.execute("SELECT id FROM boards WHERE name = ?", (project,)).fetchone()
+        row = con.execute(
+            "SELECT id FROM boards WHERE name = ? AND archived_at IS NULL ORDER BY position LIMIT 1",
+            (project,),
+        ).fetchone()
         if row:
             board_id = str(row["id"])
         else:
+            # Защита от опечаток агента: если в БД уже есть активные доски,
+            # разрешаем автосоздание только канонических доменных досок платформы.
+            # Нераспознанное имя → ValueError со списком существующих досок.
+            existing = con.execute(
+                "SELECT name FROM boards WHERE archived_at IS NULL ORDER BY name"
+            ).fetchall()
+            if existing and project not in CANONICAL_BOARDS:
+                names = ", ".join(str(r["name"]) for r in existing)
+                raise ValueError(
+                    f"Доска '{project}' не существует и не входит в канонический список платформы. "
+                    f"Активные доски: [{names}]. "
+                    "Укажите одну из них в поле project, или создайте доску в GUI ChronosManager."
+                )
             board_id = str(uuid.uuid4())
-            pos = con.execute("SELECT COALESCE(MAX(position), -1) AS p FROM boards").fetchone()["p"]
+            pos = con.execute(
+                "SELECT COALESCE(MAX(position), -1) AS p FROM boards WHERE archived_at IS NULL"
+            ).fetchone()["p"]
             con.execute(
                 "INSERT INTO boards (id, name, color, position, created_at) VALUES (?, ?, ?, ?, ?)",
                 (board_id, project, "#4f46e5", int(pos) + 1, _now()),
@@ -514,6 +559,7 @@ class ChronosTaskStore(BaseTaskStore):
         """
         tid = task_id or str(uuid.uuid4())
         deps = list(dict.fromkeys(str(d) for d in dependency_ids)) if dependency_ids else []
+        project = normalize_board_name(project)
         with self._conn() as con:
             board_id = self._ensure_board(con, project)
             if deps:
@@ -544,10 +590,10 @@ class ChronosTaskStore(BaseTaskStore):
         assert card is not None
         return card
 
-    def list_tasks(self, status: str | None = None) -> list[TaskCard]:
+    def list_tasks(self, status: str | None = None, project: str | None = None) -> list[TaskCard]:
         with self._conn() as con:
-            where = "WHERE t.deleted_at IS NULL AND t.archived_at IS NULL"
-            params: tuple = ()
+            where = "WHERE t.deleted_at IS NULL AND t.archived_at IS NULL AND b.archived_at IS NULL"
+            params: list[str] = []
             if status:
                 # Резолв статуса: kind-роль, каноническое имя или legacy-алиас (ADR-0006).
                 kind = (
@@ -557,13 +603,20 @@ class ChronosTaskStore(BaseTaskStore):
                 )
                 if kind is not None:
                     where += " AND c.kind = ?"
-                    params = (kind,)
+                    params.append(kind)
                 else:
                     where += " AND c.name = ?"
-                    params = (status,)
+                    params.append(status)
+            if project:
+                norm = normalize_board_name(project)
+                where += " AND b.name = ?"
+                params.append(norm)
             # Новейшая первой: активная задача = последняя взятая в работу (синхронно с plan-keeper).
             rows = con.execute(
-                "SELECT t.*, c.name AS col_name FROM tasks t JOIN columns c ON c.id = t.column_id"
+                "SELECT t.*, c.name AS col_name, b.name AS board_name"
+                " FROM tasks t"
+                " JOIN columns c ON c.id = t.column_id"
+                " JOIN boards b ON b.id = t.board_id"
                 f" {where} ORDER BY t.created_at DESC",
                 params,
             ).fetchall()
@@ -572,7 +625,10 @@ class ChronosTaskStore(BaseTaskStore):
     def get_task(self, task_id: str) -> TaskCard | None:
         with self._conn() as con:
             r = con.execute(
-                "SELECT t.*, c.name AS col_name FROM tasks t JOIN columns c ON c.id = t.column_id"
+                "SELECT t.*, c.name AS col_name, b.name AS board_name"
+                " FROM tasks t"
+                " JOIN columns c ON c.id = t.column_id"
+                " JOIN boards b ON b.id = t.board_id"
                 " WHERE (t.id = ? OR t.title = ?) AND t.deleted_at IS NULL AND t.archived_at IS NULL",
                 (task_id, task_id),
             ).fetchone()
@@ -673,6 +729,7 @@ class ChronosTaskStore(BaseTaskStore):
                     " (SELECT COUNT(*) FROM subtasks s WHERE s.task_id = t.id AND s.done = 0) AS open_subtasks"
                     " FROM tasks t JOIN columns c ON c.id = t.column_id JOIN boards b ON b.id = t.board_id"
                     " WHERE c.kind = 'in_progress' AND t.deleted_at IS NULL AND t.archived_at IS NULL"
+                    " AND b.archived_at IS NULL"
                     " AND t.updated_at IS NOT NULL AND t.updated_at != ''"
                     " AND t.updated_at < datetime('now', ?)"
                     + board_filter
@@ -686,8 +743,7 @@ class ChronosTaskStore(BaseTaskStore):
                 "SELECT t.id, t.title, t.updated_at, t.dependency_ids FROM tasks t"
                 " JOIN columns c ON c.id = t.column_id JOIN boards b ON b.id = t.board_id"
                 " WHERE c.kind = 'blocked' AND t.deleted_at IS NULL AND t.archived_at IS NULL"
-                + board_filter
-                + " ORDER BY t.updated_at",
+                " AND b.archived_at IS NULL" + board_filter + " ORDER BY t.updated_at",
                 blocked_params,
             ):
                 item = dict(r)
@@ -726,8 +782,7 @@ class ChronosTaskStore(BaseTaskStore):
                 (task_id,),
             ).fetchall()
             return [
-                Subtask(id=str(r["id"]), title=str(r["title"]), done=bool(r["done"]))
-                for r in rows
+                Subtask(id=str(r["id"]), title=str(r["title"]), done=bool(r["done"])) for r in rows
             ]
 
     def update_subtask(self, task_id: str, subtask_title_or_id: str, done: bool) -> bool:
@@ -768,21 +823,51 @@ class ChronosTaskStore(BaseTaskStore):
         with self._conn() as con:
             return [
                 {"id": str(r["name"]), "name": str(r["name"])}
-                for r in con.execute("SELECT DISTINCT name FROM boards ORDER BY name")
+                for r in con.execute(
+                    "SELECT DISTINCT name FROM boards WHERE archived_at IS NULL ORDER BY name"
+                )
             ]
 
     def list_boards(self, project: str | None = None) -> list[dict[str, Any]]:
         with self._conn() as con:
             if project:
                 rows = con.execute(
-                    "SELECT id, name, color, position, created_at FROM boards WHERE name = ?",
+                    "SELECT id, name, color, position, created_at, is_active FROM boards"
+                    " WHERE name = ? AND archived_at IS NULL ORDER BY position",
                     (project,),
                 ).fetchall()
             else:
                 rows = con.execute(
-                    "SELECT id, name, color, position, created_at FROM boards ORDER BY name"
+                    "SELECT id, name, color, position, created_at, is_active FROM boards"
+                    " WHERE archived_at IS NULL ORDER BY name"
                 ).fetchall()
             return [dict(r) for r in rows]
+
+    def get_active_board(self) -> dict[str, Any] | None:
+        """Возвращает текущую активную рабочую доску (is_active = 1)."""
+        with self._conn() as con:
+            row = con.execute(
+                "SELECT id, name, color, position, created_at, is_active FROM boards"
+                " WHERE is_active = 1 AND archived_at IS NULL LIMIT 1"
+            ).fetchone()
+            return dict(row) if row else None
+
+    def set_active_board(self, project_or_id: str) -> dict[str, Any]:
+        """Устанавливает доску как активную рабочую (сбрасывая флаг у остальных)."""
+        project = normalize_board_name(project_or_id)
+        with self._conn() as con:
+            row = con.execute(
+                "SELECT id, name FROM boards WHERE (id = ? OR name = ?) AND archived_at IS NULL LIMIT 1",
+                (project, project),
+            ).fetchone()
+            if not row:
+                raise ValueError(f"Доска '{project}' не найдена или заархивирована")
+            board_id = str(row["id"])
+            board_name = str(row["name"])
+            con.execute("UPDATE boards SET is_active = 0 WHERE is_active = 1")
+            con.execute("UPDATE boards SET is_active = 1 WHERE id = ?", (board_id,))
+            con.commit()
+            return {"id": board_id, "name": board_name, "is_active": 1}
 
     def update_task_fields(self, task_id: str, patch: dict[str, Any]) -> dict[str, Any]:
         allowed = ("title", "description", "priority")
@@ -803,6 +888,7 @@ class ChronosTaskStore(BaseTaskStore):
     def move_task_to_board(
         self, task_id: str, project: str, column: str | None = None
     ) -> dict[str, str]:
+        project = normalize_board_name(project)
         """Перенос карточки на другую СУЩЕСТВУЮЩУЮ доску (id/подзадачи/описание сохраняются).
 
         Распределение карточек между доменными досками: целевая доска обязана
@@ -822,11 +908,14 @@ class ChronosTaskStore(BaseTaskStore):
             ).fetchone()
             if not row:
                 raise ValueError(f"Task {task_id} not found")
-            target = con.execute("SELECT id FROM boards WHERE name = ?", (project,)).fetchone()
+            target = con.execute(
+                "SELECT id FROM boards WHERE name = ? AND archived_at IS NULL ORDER BY position LIMIT 1",
+                (project,),
+            ).fetchone()
             if not target:
                 raise ValueError(
                     f"Доска '{project}' не существует: перенос выполняется только между "
-                    f"существующими досками ({DOMAIN_BOARDS_HINT})"
+                    f"существующими активными досками ({DOMAIN_BOARDS_HINT})"
                 )
             target_id = str(target["id"])
             if str(row["board_id"]) == target_id:
@@ -927,4 +1016,5 @@ class ChronosTaskStore(BaseTaskStore):
             description=str(r["description"] or ""),
             subtasks=subs,
             priority=str(r["priority"] or "medium"),
+            board=str(r["board_name"]) if "board_name" in r.keys() else "",
         )

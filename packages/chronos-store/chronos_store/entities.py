@@ -30,6 +30,10 @@ class TaskCard:
     phase: str | None = None
     priority: str = "medium"
     raw_path: str | None = None
+    # Имя доски (канбан-проекта): заполняется стором при чтении задачи.
+    # Позволяет агенту в get_context / get_task знать контекст маршрутизации
+    # без дополнительных запросов к list_boards.
+    board: str = ""
     # Сессионные метаданные (например, mutation_lock=true при аудите zaebal).
     # Персистентность — не в схеме SSOT (она принадлежит миграциям приложения
     # chronosmanager), а в lease-файле LockManager (.talos/locks.json).
@@ -38,8 +42,8 @@ class TaskCard:
 
 class BaseTaskStore(ABC):
     @abstractmethod
-    def list_tasks(self, status: str | None = None) -> list[TaskCard]:
-        """Получить список задач."""
+    def list_tasks(self, status: str | None = None, project: str | None = None) -> list[TaskCard]:
+        """Получить список задач (опционально с фильтром по статусу и/или доске)."""
         pass
 
     @abstractmethod

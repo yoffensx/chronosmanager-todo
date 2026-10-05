@@ -66,6 +66,12 @@
 			"file": "0011_drop_updated_at_triggers.sql",
 			"description": "drop tasks/boards updated_at triggers (bump перенесён в UPDATE)",
 			"sha384": "83d5b38942684df95edd032fe203fc99d234ef496cc49fca46432e0761521eaf615213090182ebc1ba7627aeed53f982"
+		},
+		{
+			"version": 12,
+			"file": "0012_boards_is_active.sql",
+			"description": "board is_active marker + unique index (активная рабочая доска)",
+			"sha384": "784ddfe2406d53c2bb06b190d43423e784908af7e40245a6f6840a45f0204734f7d16670459ae33510f114ea2fea03cc"
 		}
 	]
 }

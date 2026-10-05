@@ -4,6 +4,24 @@
 (байт-паритет с chronosmanager — tests/test_schema_parity.py в приложении).
 """
 
+from chronos_store.chronos_sqlite import (
+    BOARD_ALIASES,
+    CANONICAL_BOARDS,
+    DISSOLVED_BOARDS,
+    DOMAIN_BOARDS_HINT,
+    ChronosTaskStore,
+    normalize_board_name,
+)
 from chronos_store.entities import BaseTaskStore, Subtask, TaskCard
 
-__all__ = ["BaseTaskStore", "Subtask", "TaskCard"]
+__all__ = [
+    "BOARD_ALIASES",
+    "BaseTaskStore",
+    "CANONICAL_BOARDS",
+    "ChronosTaskStore",
+    "DISSOLVED_BOARDS",
+    "DOMAIN_BOARDS_HINT",
+    "Subtask",
+    "TaskCard",
+    "normalize_board_name",
+]
