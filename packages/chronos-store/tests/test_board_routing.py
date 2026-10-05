@@ -287,3 +287,82 @@ def test_active_board_lifecycle_and_mcp_routing(
     boards = {b["name"]: b["is_active"] for b in store.list_boards()}
     assert boards["argus-bot"] == 0
     assert boards["talos"] == 1
+
+
+def test_mcp_dot_chronos_marker_routing(
+    monkeypatch: pytest.MonkeyPatch, store: ChronosTaskStore, tmp_path: Path
+) -> None:
+    """Проверка роутинга через файл .chronos (приоритет над остальными эвристиками)."""
+    from chronos_mcp.server import dispatch_tool
+
+    monkeypatch.setattr("chronos_mcp.server._store", lambda: store)
+
+    work_dir = tmp_path / "custom-repo" / "subpackage"
+    work_dir.mkdir(parents=True)
+
+    # Создаём маркер .chronos в корне репозитория
+    marker_file = tmp_path / "custom-repo" / ".chronos"
+    marker_file.write_text("board: sybil-recon\n", encoding="utf-8")
+
+    desc = "Цель: проверка маркера .chronos. Файлы: src/test.py. DoD: зелёные тесты. Ограничения: diff < 250."
+    task = dispatch_tool(
+        "create_task",
+        {
+            "title": "Задача по .chronos",
+            "description": desc,
+            "cwd": str(work_dir),
+        },
+    )
+    assert task["board"] == "sybil-recon"
+    assert task["board_source"] == "dot_chronos"
+
+
+def test_mcp_git_remote_routing(
+    monkeypatch: pytest.MonkeyPatch, store: ChronosTaskStore, tmp_path: Path
+) -> None:
+    """Проверка извлечения доски из .git/config origin remote URL."""
+    from chronos_mcp.server import dispatch_tool
+
+    monkeypatch.setattr("chronos_mcp.server._store", lambda: store)
+
+    repo_dir = tmp_path / "random_folder_name"
+    git_dir = repo_dir / ".git"
+    git_dir.mkdir(parents=True)
+
+    config_file = git_dir / "config"
+    config_file.write_text(
+        '[remote "origin"]\n\turl = git@github.com:aegis/netfp.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n',
+        encoding="utf-8",
+    )
+
+    desc = (
+        "Цель: проверка git remote. Файлы: net/fp.py. DoD: зелёные тесты. Ограничения: diff < 250."
+    )
+    task = dispatch_tool(
+        "create_task",
+        {
+            "title": "Задача по git remote",
+            "description": desc,
+            "cwd": str(repo_dir),
+        },
+    )
+    assert task["board"] == "netfp"
+    assert task["board_source"] == "git_remote"
+
+
+def test_mcp_explain_board_routing(
+    monkeypatch: pytest.MonkeyPatch, store: ChronosTaskStore, tmp_path: Path
+) -> None:
+    """Проверка инструмента explain_board_routing."""
+    from chronos_mcp.server import dispatch_tool
+
+    monkeypatch.setattr("chronos_mcp.server._store", lambda: store)
+
+    repo_dir = tmp_path / "athena-brain"
+    repo_dir.mkdir(parents=True)
+
+    report = dispatch_tool("explain_board_routing", {"cwd": str(repo_dir)})
+    assert report["selected_board"] == "athena-brain"
+    assert "evaluation_chain" in report
+    assert len(report["evaluation_chain"]) > 0
+    assert report["cwd"] == str(repo_dir.resolve())

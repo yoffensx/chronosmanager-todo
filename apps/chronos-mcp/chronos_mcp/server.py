@@ -6,8 +6,10 @@
 
 from __future__ import annotations
 
+import configparser
 import json
 import os
+import re
 import sys
 import uuid as _uuid
 from dataclasses import dataclass, field
@@ -137,6 +139,90 @@ _run_all_gates = run_all_gates_handler
 _get_context = get_context_handler
 
 
+def _find_git_root(path: Path) -> Path | None:
+    """Ищет ближайший корень git-репозитория (.git папка или .git файл)."""
+    curr = path.resolve()
+    for parent in [curr, *curr.parents]:
+        git_entry = parent / ".git"
+        if git_entry.exists():
+            return parent
+    return None
+
+
+def _get_git_remote_repo_name(git_root: Path) -> str | None:
+    """Извлекает каноническое имя репозитория из .git/config (origin remote url)."""
+    try:
+        git_dir = git_root / ".git"
+        config_file: Path | None = None
+        if git_dir.is_dir():
+            config_file = git_dir / "config"
+        elif git_dir.is_file():
+            content = git_dir.read_text(encoding="utf-8").strip()
+            if content.startswith("gitdir:"):
+                target = Path(content[len("gitdir:") :].strip())
+                if not target.is_absolute():
+                    target = (git_root / target).resolve()
+                config_file = target / "config"
+
+        if config_file and config_file.is_file():
+            parser = configparser.ConfigParser()
+            parser.read(str(config_file), encoding="utf-8")
+            for section in parser.sections():
+                if section == 'remote "origin"' or section.startswith("remote "):
+                    url = parser.get(section, "url", fallback="")
+                    if url:
+                        cleaned = url.rstrip("/").removesuffix(".git")
+                        repo_name = re.split(r"[/:]", cleaned)[-1].lower()
+                        return normalize_board_name(repo_name)
+    except Exception:
+        pass
+    return None
+
+
+def _find_dot_chronos(start_path: Path, git_root: Path | None) -> tuple[str, str] | None:
+    """Ищет файл .chronos / .chronos.json / .chronos.yaml от start_path до git_root."""
+    curr = start_path.resolve()
+    boundary = git_root.resolve() if git_root else None
+    check_paths: list[Path] = []
+
+    p = curr
+    while True:
+        check_paths.append(p)
+        if boundary and p == boundary:
+            break
+        if p.parent == p:
+            break
+        p = p.parent
+
+    for folder in check_paths:
+        for candidate in (".chronos", ".chronos.json", ".chronos.yaml", ".chronos.yml"):
+            target_file = folder / candidate
+            if target_file.is_file():
+                try:
+                    content = target_file.read_text(encoding="utf-8").strip()
+                    if not content:
+                        continue
+                    if candidate.endswith(".json") or content.startswith("{"):
+                        data = json.loads(content)
+                        if isinstance(data, dict):
+                            b = data.get("board") or data.get("project")
+                            if b and isinstance(b, str):
+                                return normalize_board_name(b.strip()), str(target_file)
+                    else:
+                        import yaml
+
+                        data = yaml.safe_load(content)
+                        if isinstance(data, dict):
+                            b = data.get("board") or data.get("project")
+                            if b and isinstance(b, str):
+                                return normalize_board_name(b.strip()), str(target_file)
+                        elif isinstance(data, str) and data.strip():
+                            return normalize_board_name(data.strip()), str(target_file)
+                except Exception:
+                    pass
+    return None
+
+
 def _detect_board_from_path(target_path: Path) -> str | None:
     """Сопоставляет путь рабочей директории с каноническими досками платформы."""
     try:
@@ -163,18 +249,30 @@ def _detect_board_from_path(target_path: Path) -> str | None:
     return None
 
 
-def resolve_default_board(store: ChronosTaskStore, cwd: str | None = None) -> str:
-    """Автоматически определяет целевую доску канбана без зависимости от AGENTS.md:
+def resolve_board_with_source(store: ChronosTaskStore, cwd: str | None = None) -> tuple[str, str]:
+    """Разрешает целевую доску канбана и возвращает кортеж (имя_доски, источник).
 
-    1. Поле board в talos.yaml (в TALOS_CONFIG или TALOS_CWD / cwd / .);
-    2. Переменная окружения CHRONOS_DEFAULT_PROJECT;
-    3. Явно установленная активная доска в БД (is_active = 1, get_active_board);
-    4. Авто-определение по каталогу рабочего пространства (сопоставление с CANONICAL_BOARDS);
-    5. Доска текущей активной задачи (если есть задача в работе);
-    6. Fallback на канонический 'talos'.
+    Приоритет разрешения:
+    1. .chronos marker-файл в репозитории (dot_chronos);
+    2. talos.yaml манифест (talos_yaml);
+    3. Явно установленная активная доска в БД (is_active_db);
+    4. Переменная окружения CHRONOS_DEFAULT_PROJECT (env_var);
+    5. Git remote origin URL репозитория (git_remote);
+    6. Имя корневого каталога git репозитория (git_root);
+    7. Сканирование сегментов пути рабочей директории (path_scan);
+    8. Доска текущей активной задачи (active_task);
+    9. Fallback: talos (fallback_default).
     """
-    eff_cwd = cwd or os.environ.get("TALOS_CWD") or "."
-    cfg_path = os.environ.get("TALOS_CONFIG") or os.path.join(eff_cwd, "talos.yaml")
+    eff_cwd = Path(cwd or os.environ.get("TALOS_CWD") or ".").resolve()
+    git_root = _find_git_root(eff_cwd)
+
+    # 1. .chronos marker
+    dot_chr = _find_dot_chronos(eff_cwd, git_root)
+    if dot_chr:
+        return dot_chr[0], "dot_chronos"
+
+    # 2. talos.yaml
+    cfg_path = os.environ.get("TALOS_CONFIG") or os.path.join(str(eff_cwd), "talos.yaml")
     if os.path.isfile(cfg_path):
         try:
             import yaml
@@ -184,34 +282,340 @@ def resolve_default_board(store: ChronosTaskStore, cwd: str | None = None) -> st
                 if isinstance(raw_yaml, dict):
                     b = raw_yaml.get("board") or raw_yaml.get("settings", {}).get("board")
                     if b and isinstance(b, str) and b.strip():
-                        return normalize_board_name(b.strip())
+                        return normalize_board_name(b.strip()), "talos_yaml"
         except Exception:
             pass
 
-    env_proj = os.environ.get("CHRONOS_DEFAULT_PROJECT")
-    if env_proj and env_proj.strip():
-        return normalize_board_name(env_proj.strip())
-
+    # 3. is_active in DB
     try:
         if hasattr(store, "get_active_board"):
             active_b = store.get_active_board()
             if active_b and active_b.get("name"):
-                return normalize_board_name(str(active_b["name"]))
+                return normalize_board_name(str(active_b["name"])), "is_active_db"
     except Exception:
         pass
 
-    detected = _detect_board_from_path(Path(eff_cwd))
-    if detected:
-        return detected
+    # 4. CHRONOS_DEFAULT_PROJECT env var
+    env_proj = os.environ.get("CHRONOS_DEFAULT_PROJECT")
+    if env_proj and env_proj.strip():
+        return normalize_board_name(env_proj.strip()), "env_var"
 
+    # 5. git remote origin
+    if git_root:
+        remote_board = _get_git_remote_repo_name(git_root)
+        if remote_board and (
+            remote_board in CANONICAL_BOARDS
+            or (
+                hasattr(store, "list_boards")
+                and any(b["name"] == remote_board for b in store.list_boards())
+            )
+        ):
+            return remote_board, "git_remote"
+
+    # 6. git root folder name
+    if git_root:
+        norm_root = normalize_board_name(git_root.name.lower())
+        if norm_root in CANONICAL_BOARDS:
+            return norm_root, "git_root"
+        dir_map = {
+            "chronosmanager": "chronosmanager-todo",
+            "athena": "athena-brain",
+            "metis": "metis-notes-keeper",
+            "mirage": "mirage-spoofing-system",
+            "argus": "argus-bot",
+            "behemoth": "behemoth-pentest",
+            "sybil": "sybil-recon",
+            "platform": "ops-meta",
+        }
+        if git_root.name.lower() in dir_map:
+            return dir_map[git_root.name.lower()], "git_root"
+
+    # 7. Path segments fallback
+    detected = _detect_board_from_path(eff_cwd)
+    if detected:
+        return detected, "path_scan"
+
+    # 8. Active task board
     try:
         active = store.get_active_task()
         if active and getattr(active, "board", None) and active.board:
-            return normalize_board_name(active.board)
+            return normalize_board_name(active.board), "active_task"
     except Exception:
         pass
 
-    return "talos"
+    return "talos", "fallback_default"
+
+
+def resolve_default_board(store: ChronosTaskStore, cwd: str | None = None) -> str:
+    board, _ = resolve_board_with_source(store, cwd)
+    return board
+
+
+def explain_board_routing(store: ChronosTaskStore, cwd_str: str | None = None) -> dict[str, Any]:
+    """Детальная диагностика цепочки разрешения доски канбана (Routing Explain Plan)."""
+    eff_cwd = Path(cwd_str or os.environ.get("TALOS_CWD") or ".").resolve()
+    git_root = _find_git_root(eff_cwd)
+    eval_chain: list[dict[str, Any]] = []
+
+    # 1. .chronos marker
+    dot_chr = _find_dot_chronos(eff_cwd, git_root)
+    if dot_chr:
+        eval_chain.append(
+            {
+                "source": "dot_chronos",
+                "status": "matched",
+                "board": dot_chr[0],
+                "detail": f"Файл маркера: {dot_chr[1]}",
+            }
+        )
+    else:
+        eval_chain.append(
+            {
+                "source": "dot_chronos",
+                "status": "not_found",
+                "detail": "Файл .chronos / .chronos.json / .chronos.yaml не найден",
+            }
+        )
+
+    # 2. talos.yaml
+    cfg_path = os.environ.get("TALOS_CONFIG") or os.path.join(str(eff_cwd), "talos.yaml")
+    talos_board: str | None = None
+    if os.path.isfile(cfg_path):
+        try:
+            import yaml
+
+            with open(cfg_path, encoding="utf-8") as f:
+                raw_yaml = yaml.safe_load(f) or {}
+                if isinstance(raw_yaml, dict):
+                    b = raw_yaml.get("board") or raw_yaml.get("settings", {}).get("board")
+                    if b and isinstance(b, str) and b.strip():
+                        talos_board = normalize_board_name(b.strip())
+        except Exception:
+            pass
+    if talos_board:
+        eval_chain.append(
+            {
+                "source": "talos_yaml",
+                "status": "matched" if not dot_chr else "shadowed",
+                "board": talos_board,
+                "detail": f"talos.yaml board = '{talos_board}' ({cfg_path})",
+            }
+        )
+    else:
+        eval_chain.append(
+            {
+                "source": "talos_yaml",
+                "status": "not_found",
+                "detail": f"Поле board не задано в talos.yaml ({cfg_path})",
+            }
+        )
+
+    # 3. is_active in DB
+    active_b = None
+    try:
+        active_b = store.get_active_board() if hasattr(store, "get_active_board") else None
+        if active_b and active_b.get("name"):
+            eval_chain.append(
+                {
+                    "source": "is_active_db",
+                    "status": ("matched" if (not dot_chr and not talos_board) else "shadowed"),
+                    "board": normalize_board_name(str(active_b["name"])),
+                    "detail": f"В БД выставлен флаг is_active = 1 ({active_b['name']})",
+                }
+            )
+        else:
+            eval_chain.append(
+                {
+                    "source": "is_active_db",
+                    "status": "not_set",
+                    "detail": "В БД нет доски с флагом is_active = 1",
+                }
+            )
+    except Exception:
+        pass
+
+    # 4. CHRONOS_DEFAULT_PROJECT env var
+    env_proj = os.environ.get("CHRONOS_DEFAULT_PROJECT")
+    if env_proj and env_proj.strip():
+        eval_chain.append(
+            {
+                "source": "env_var",
+                "status": (
+                    "matched" if (not dot_chr and not talos_board and not active_b) else "shadowed"
+                ),
+                "board": normalize_board_name(env_proj.strip()),
+                "detail": f"CHRONOS_DEFAULT_PROJECT = {env_proj}",
+            }
+        )
+    else:
+        eval_chain.append(
+            {
+                "source": "env_var",
+                "status": "not_set",
+                "detail": "CHRONOS_DEFAULT_PROJECT не задана",
+            }
+        )
+
+    # 5. git remote url
+    git_remote_board = _get_git_remote_repo_name(git_root) if git_root else None
+    if git_remote_board and (
+        git_remote_board in CANONICAL_BOARDS
+        or (
+            hasattr(store, "list_boards")
+            and any(b["name"] == git_remote_board for b in store.list_boards())
+        )
+    ):
+        eval_chain.append(
+            {
+                "source": "git_remote",
+                "status": (
+                    "matched"
+                    if (not dot_chr and not talos_board and not active_b and not env_proj)
+                    else "shadowed"
+                ),
+                "board": git_remote_board,
+                "detail": f"Git remote origin репозитория: {git_root}",
+            }
+        )
+    else:
+        eval_chain.append(
+            {
+                "source": "git_remote",
+                "status": "not_found" if not git_root else "unrecognized",
+                "detail": f"Remote URL {git_remote_board or 'не найден'}",
+            }
+        )
+
+    # 4. git root folder name
+    git_root_board: str | None = None
+    if git_root:
+        norm_root = normalize_board_name(git_root.name.lower())
+        if norm_root in CANONICAL_BOARDS:
+            git_root_board = norm_root
+        else:
+            dir_map = {
+                "chronosmanager": "chronosmanager-todo",
+                "athena": "athena-brain",
+                "metis": "metis-notes-keeper",
+                "mirage": "mirage-spoofing-system",
+                "argus": "argus-bot",
+                "behemoth": "behemoth-pentest",
+                "sybil": "sybil-recon",
+                "platform": "ops-meta",
+            }
+            if git_root.name.lower() in dir_map:
+                git_root_board = dir_map[git_root.name.lower()]
+
+    if git_root_board:
+        eval_chain.append(
+            {
+                "source": "git_root",
+                "status": (
+                    "matched"
+                    if (not dot_chr and not talos_board and not git_remote_board)
+                    else "shadowed"
+                ),
+                "board": git_root_board,
+                "detail": f"Корневой каталог git: {git_root.name} -> {git_root_board}",
+            }
+        )
+    else:
+        eval_chain.append(
+            {
+                "source": "git_root",
+                "status": "not_found",
+                "detail": f"Git root: {git_root}",
+            }
+        )
+
+    # 5. CHRONOS_DEFAULT_PROJECT env var
+    env_proj = os.environ.get("CHRONOS_DEFAULT_PROJECT")
+    if env_proj and env_proj.strip():
+        eval_chain.append(
+            {
+                "source": "env_var",
+                "status": (
+                    "matched"
+                    if not any(c["status"] == "matched" for c in eval_chain)
+                    else "shadowed"
+                ),
+                "board": normalize_board_name(env_proj.strip()),
+                "detail": f"CHRONOS_DEFAULT_PROJECT = {env_proj}",
+            }
+        )
+    else:
+        eval_chain.append(
+            {
+                "source": "env_var",
+                "status": "not_set",
+                "detail": "CHRONOS_DEFAULT_PROJECT не задана",
+            }
+        )
+
+    # 6. is_active in DB
+    try:
+        active_b = store.get_active_board() if hasattr(store, "get_active_board") else None
+        if active_b and active_b.get("name"):
+            eval_chain.append(
+                {
+                    "source": "is_active_db",
+                    "status": (
+                        "matched"
+                        if not any(c["status"] == "matched" for c in eval_chain)
+                        else "shadowed"
+                    ),
+                    "board": normalize_board_name(str(active_b["name"])),
+                    "detail": f"В БД выставлен флаг is_active = 1 ({active_b['name']})",
+                }
+            )
+    except Exception:
+        pass
+
+    # 7. path match fallback
+    path_detected = _detect_board_from_path(eff_cwd)
+    if path_detected:
+        eval_chain.append(
+            {
+                "source": "path_scan",
+                "status": (
+                    "matched"
+                    if not any(c["status"] == "matched" for c in eval_chain)
+                    else "shadowed"
+                ),
+                "board": path_detected,
+                "detail": f"Сегменты пути: {eff_cwd}",
+            }
+        )
+
+    # 8. active task in progress
+    try:
+        active_task = store.get_active_task()
+        if active_task and getattr(active_task, "board", None) and active_task.board:
+            eval_chain.append(
+                {
+                    "source": "active_task",
+                    "status": (
+                        "matched"
+                        if not any(c["status"] == "matched" for c in eval_chain)
+                        else "shadowed"
+                    ),
+                    "board": normalize_board_name(active_task.board),
+                    "detail": f"Текущая задача #{active_task.id} на доске '{active_task.board}'",
+                }
+            )
+    except Exception:
+        pass
+
+    # Итоговый выбор
+    selected_board, selected_source = resolve_board_with_source(store, str(eff_cwd))
+
+    return {
+        "selected_board": selected_board,
+        "selected_source": selected_source,
+        "cwd": str(eff_cwd),
+        "git_root": str(git_root) if git_root else None,
+        "evaluation_chain": eval_chain,
+    }
 
 
 def dispatch_tool(name: str, args: dict[str, Any]) -> Any:
@@ -241,6 +645,10 @@ def dispatch_tool(name: str, args: dict[str, Any]) -> Any:
         if not target:
             raise ValueError("Missing required argument: project")
         return store.set_active_board(target)
+    if name == "explain_board_routing":
+        return explain_board_routing(
+            store, str(args.get("cwd") or os.environ.get("TALOS_CWD") or ".")
+        )
     if name == "list_tasks":
         status = str(args["status"]) if args.get("status") else None
         project = str(args["project"]) if args.get("project") else None
@@ -291,8 +699,9 @@ def dispatch_tool(name: str, args: dict[str, Any]) -> Any:
         project_arg = str(args.get("project") or "").strip()
         if project_arg:
             project = normalize_board_name(project_arg)
+            board_source = "explicit_arg"
         else:
-            project = resolve_default_board(
+            project, board_source = resolve_board_with_source(
                 store, str(args.get("cwd") or os.environ.get("TALOS_CWD") or ".")
             )
 
@@ -309,6 +718,7 @@ def dispatch_tool(name: str, args: dict[str, Any]) -> Any:
             "status": card.status,
             "title": card.title,
             "board": getattr(card, "board", project),
+            "board_source": board_source,
         }
     if name == "update_task":
         patch = {
@@ -471,6 +881,7 @@ def get_phase_tools(store: ChronosTaskStore | None = None) -> list[dict]:
                 "list_boards",
                 "get_active_board",
                 "set_active_board",
+                "explain_board_routing",
                 "list_tasks",
                 "get_task",
                 "create_task",
@@ -496,6 +907,7 @@ def get_phase_tools(store: ChronosTaskStore | None = None) -> list[dict]:
                 "list_boards",
                 "get_active_board",
                 "set_active_board",
+                "explain_board_routing",
                 "create_subtask",
                 "update_task",
                 "move_task",
@@ -517,6 +929,7 @@ def get_phase_tools(store: ChronosTaskStore | None = None) -> list[dict]:
                 "list_boards",
                 "get_active_board",
                 "set_active_board",
+                "explain_board_routing",
                 "create_subtask",
                 "update_subtask",
                 "update_task",

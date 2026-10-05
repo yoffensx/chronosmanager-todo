@@ -47,6 +47,24 @@ TOOLS: list[dict] = [
         },
     },
     {
+        "name": "explain_board_routing",
+        "description": (
+            "Диагностический аудит маршрутизации досок (Routing Explain Plan): "
+            "показывает, какая доска будет выбрана для текущего окружения, какой источник сработал "
+            "(.chronos маркер, talos.yaml, git remote, имя папки репо, is_active в БД, переменная окружения) "
+            "и подробную цепочку проверки."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "cwd": {
+                    "type": "string",
+                    "description": "Рабочая директория для аудита (по умолчанию текущая)",
+                }
+            },
+        },
+    },
+    {
         "name": "list_tasks",
         "description": (
             "Список задач (опционально фильтр по статусу: To Do / Ready / In Progress / "
