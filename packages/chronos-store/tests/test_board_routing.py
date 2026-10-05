@@ -407,3 +407,88 @@ def test_mcp_init_repo_and_cache_invalidation(
     )
     assert task["board"] == "argus-bot"
     assert task["board_source"] == "dot_chronos"
+
+
+def test_mcp_task_description_normalization(
+    monkeypatch: pytest.MonkeyPatch, store: ChronosTaskStore
+) -> None:
+    """Проверка автоматической нормализации описания задачи в 4 канонические Markdown-секции."""
+    from chronos_mcp.server import dispatch_tool, normalize_task_description
+
+    monkeypatch.setattr("chronos_mcp.server._store", lambda: store)
+
+    raw = "1. Цель: интеграция шины NATS. 2. Файлы: services/bus.py. 3. DoD: тесты зелёные. 4. Ограничения: diff < 250."
+    normalized = normalize_task_description(raw)
+    assert "## 🎯 Цель и контекст" in normalized
+    assert "## 📂 Скоуп (файлы и модули)" in normalized
+    assert "## ✅ Критерии сдачи (DoD)" in normalized
+    assert "## 🛡️ Ограничения и инварианты" in normalized
+    assert "интеграция шины NATS" in normalized
+    assert "services/bus.py" in normalized
+
+    # При create_task сохраняется нормализованный вид
+    task = dispatch_tool(
+        "create_task",
+        {
+            "project": "talos",
+            "title": "Задача с нормализацией",
+            "description": raw,
+        },
+    )
+    full_task = dispatch_tool("get_task", {"id": task["id"]})
+    assert "## 🎯 Цель и контекст" in full_task["description"]
+    assert "## ✅ Критерии сдачи (DoD)" in full_task["description"]
+
+
+def test_mcp_decompose_task(monkeypatch: pytest.MonkeyPatch, store: ChronosTaskStore) -> None:
+    """Проверка инструмента авто-декомпозиции задачи."""
+    from chronos_mcp.server import dispatch_tool
+
+    monkeypatch.setattr("chronos_mcp.server._store", lambda: store)
+
+    desc = (
+        "## 🎯 Цель и контекст\nДобавить поддержку плагинов\n\n"
+        "## 📂 Скоуп (файлы и модули)\n- src/plugins.py\n- src/loader.py\n\n"
+        "## ✅ Критерии сдачи (DoD)\n- [ ] Написать загрузчик плагинов\n- [ ] Написать unit-тесты плагинов\n\n"
+        "## 🛡️ Ограничения и инварианты\ndiff_budget < 250"
+    )
+    task = dispatch_tool(
+        "create_task",
+        {
+            "project": "talos",
+            "title": "Фича плагинов",
+            "description": desc,
+        },
+    )
+
+    # Автоматическая декомпозиция
+    decomp = dispatch_tool("decompose_task", {"taskId": task["id"]})
+    assert decomp["created_count"] >= 2
+    assert len(decomp["subtasks"]) >= 2
+
+    # Проверяем через get_task
+    full = dispatch_tool("get_task", {"id": task["id"]})
+    assert len(full["subtasks"]) >= 2
+
+    # Явная декомпозиция со списком шагов
+    task2 = dispatch_tool(
+        "create_task",
+        {
+            "project": "talos",
+            "title": "Фича 2",
+            "description": "## 🎯 Цель и контекст\nПроверка\n## 📂 Скоуп (файлы и модули)\napp.py\n## ✅ Критерии сдачи (DoD)\nтесты\n## 🛡️ Ограничения и инварианты\nлимиты",
+        },
+    )
+    decomp2 = dispatch_tool(
+        "decompose_task",
+        {
+            "taskId": task2["id"],
+            "steps": [
+                "[core] Шаг 1: Интерфейсы в app.py",
+                "[core] Шаг 2: Реализация обработчика",
+                "[tests] Шаг 3: Проверка тестами",
+            ],
+        },
+    )
+    assert decomp2["created_count"] == 3
+    assert decomp2["subtasks"][0]["title"] == "[core] Шаг 1: Интерфейсы в app.py"

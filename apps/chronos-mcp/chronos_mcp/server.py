@@ -454,6 +454,240 @@ def init_repo_handler(store: ChronosTaskStore, args: dict[str, Any]) -> dict[str
     }
 
 
+def normalize_task_description(raw_text: str) -> str:
+    """Нормализует описание задачи в каноническую Markdown-структуру (4 секции):
+    - ## 🎯 Цель и контекст
+    - ## 📂 Скоуп (файлы и модули)
+    - ## ✅ Критерии сдачи (DoD)
+    - ## 🛡️ Ограничения и инварианты
+    """
+    text = (raw_text or "").strip()
+    if not text:
+        return text
+
+    # Если уже содержит канонические заголовки Markdown, оставляем как есть
+    if (
+        "## 🎯" in text
+        or "## 📂" in text
+        or "## ✅" in text
+        or "## 🛡️" in text
+        or ("## Цель" in text and "## DoD" in text)
+    ):
+        return text
+
+    goal_parts: list[str] = []
+    scope_parts: list[str] = []
+    dod_parts: list[str] = []
+    const_parts: list[str] = []
+
+    current_section = "goal"
+
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+
+        lower = line.lower()
+        if re.match(r"^(?:1[\).:]|\bцель\b|\bсуть\b|\bgoal\b)", lower):
+            current_section = "goal"
+            content = re.sub(
+                r"^(?:1[\).:]|\bцель\b|\bсуть\b|\bgoal\b)[\s:]*", "", line, flags=re.IGNORECASE
+            ).strip()
+            if content:
+                goal_parts.append(content)
+        elif re.match(r"^(?:2[\).:]|\bфайлы\b|\bскоуп\b|\bмодули\b|\bscope\b)", lower):
+            current_section = "scope"
+            content = re.sub(
+                r"^(?:2[\).:]|\bфайлы\b|\bскоуп\b|\bмодули\b|\bscope\b)[\s:]*",
+                "",
+                line,
+                flags=re.IGNORECASE,
+            ).strip()
+            if content:
+                scope_parts.append(content)
+        elif re.match(r"^(?:3[\).:]|\bdod\b|\bкритерии\b)", lower):
+            current_section = "dod"
+            content = re.sub(
+                r"^(?:3[\).:]|\bdod\b|\bкритерии(?: готовности| сдачи)?\b)[\s:]*",
+                "",
+                line,
+                flags=re.IGNORECASE,
+            ).strip()
+            if content:
+                dod_parts.append(content)
+        elif re.match(r"^(?:4[\).:]|\bограничения\b|\bинварианты\b|\bconstraints\b)", lower):
+            current_section = "const"
+            content = re.sub(
+                r"^(?:4[\).:]|\bограничения\b|\bинварианты\b|\bconstraints\b)[\s:]*",
+                "",
+                line,
+                flags=re.IGNORECASE,
+            ).strip()
+            if content:
+                const_parts.append(content)
+        else:
+            # Проверяем inline-маркеры в одной строке
+            if (
+                "2." in line
+                or "3." in line
+                or "файлы:" in lower
+                or "dod:" in lower
+                or "критерии:" in lower
+            ):
+                segments = re.split(
+                    r"(?=(?:[1-4][\).:]|\b(?:цель|файлы|скоуп|модули|dod|критерии|ограничения|инварианты)[\s:]))",
+                    line,
+                    flags=re.IGNORECASE,
+                )
+                for seg in segments:
+                    s_clean = seg.strip()
+                    if not s_clean:
+                        continue
+                    s_low = s_clean.lower()
+                    if re.match(r"^(?:1[\).:]|\bцель\b|\bсуть\b|\bgoal\b)", s_low):
+                        c = re.sub(
+                            r"^(?:1[\).:]|\bцель\b|\bсуть\b|\bgoal\b)[\s:]*",
+                            "",
+                            s_clean,
+                            flags=re.IGNORECASE,
+                        ).strip()
+                        if c:
+                            goal_parts.append(c)
+                    elif re.match(r"^(?:2[\).:]|\bфайлы\b|\bскоуп\b|\bмодули\b|\bscope\b)", s_low):
+                        c = re.sub(
+                            r"^(?:2[\).:]|\bфайлы\b|\bскоуп\b|\bмодули\b|\bscope\b)[\s:]*",
+                            "",
+                            s_clean,
+                            flags=re.IGNORECASE,
+                        ).strip()
+                        if c:
+                            scope_parts.append(c)
+                    elif re.match(r"^(?:3[\).:]|\bdod\b|\bкритерии\b)", s_low):
+                        c = re.sub(
+                            r"^(?:3[\).:]|\bdod\b|\bкритерии(?: готовности| сдачи)?\b)[\s:]*",
+                            "",
+                            s_clean,
+                            flags=re.IGNORECASE,
+                        ).strip()
+                        if c:
+                            dod_parts.append(c)
+                    elif re.match(
+                        r"^(?:4[\).:]|\bограничения\b|\bинварианты\b|\bconstraints\b)", s_low
+                    ):
+                        c = re.sub(
+                            r"^(?:4[\).:]|\bограничения\b|\bинварианты\b|\bconstraints\b)[\s:]*",
+                            "",
+                            s_clean,
+                            flags=re.IGNORECASE,
+                        ).strip()
+                        if c:
+                            const_parts.append(c)
+                    else:
+                        goal_parts.append(s_clean)
+            else:
+                if current_section == "goal":
+                    goal_parts.append(line)
+                elif current_section == "scope":
+                    scope_parts.append(line)
+                elif current_section == "dod":
+                    dod_parts.append(line)
+                else:
+                    const_parts.append(line)
+
+    goal_text = "\n".join(goal_parts).strip()
+    scope_text = "\n".join(scope_parts).strip()
+    dod_text = "\n".join(dod_parts).strip()
+    const_text = "\n".join(const_parts).strip()
+
+    if not (goal_text or scope_text or dod_text or const_text):
+        goal_text = text
+        scope_text = "Определяется в рамках скоупа подзадач"
+        dod_text = "Все unit-тесты и zero-trust гейты пройдены (100% pass)"
+        const_text = "diff_budget <= 250 SLOC, god_file_guard, строгая типизация"
+    else:
+        if not goal_text:
+            goal_text = text
+        if not scope_text:
+            scope_text = "Определяется в рамках скоупа подзадач"
+        if not dod_text:
+            dod_text = "Реализованный функционал протестирован и покрыт тестами"
+        if not const_text:
+            const_text = "diff_budget <= 250 SLOC, zero-trust гейты"
+
+    sections = [
+        f"## 🎯 Цель и контекст\n{goal_text}",
+        f"## 📂 Скоуп (файлы и модули)\n{scope_text}",
+        f"## ✅ Критерии сдачи (DoD)\n{dod_text}",
+        f"## 🛡️ Ограничения и инварианты\n{const_text}",
+    ]
+    return "\n\n".join(sections)
+
+
+def _generate_auto_steps(title: str, desc: str) -> list[str]:
+    """Генерирует базовые пошаговые этапы реализации на основе описания карточки."""
+    steps: list[str] = []
+    lines = desc.splitlines()
+    for line in lines:
+        cleaned = line.strip()
+        if (
+            cleaned.startswith("- [ ]")
+            or cleaned.startswith("- ")
+            or cleaned.startswith("* ")
+            or re.match(r"^\d+[\).]", cleaned)
+        ):
+            item = re.sub(r"^(?:-\s*\[\s*\]\s*|[-*]\s*|\d+[\).]\s*)", "", cleaned).strip()
+            if (
+                len(item) >= 10
+                and not item.startswith("#")
+                and not item.lower().startswith("цель")
+                and not item.lower().startswith("ограничения")
+            ):
+                steps.append(item)
+
+    if len(steps) >= 2:
+        return steps[:7]
+
+    return [
+        f"[design] Анализ требований и подготовка интерфейсов для: {title}",
+        f"[impl] Реализация основной логики и обработчиков для: {title}",
+        f"[tests] Unit-тестирование, интеграционная проверка и прогон гейтов для: {title}",
+    ]
+
+
+def decompose_task_handler(store: ChronosTaskStore, args: dict[str, Any]) -> dict[str, Any]:
+    """Декомпозирует задачу на пошаговый чеклист подзадач."""
+    task_id = str(args.get("taskId") or args.get("id") or "").strip()
+    if not task_id:
+        raise ValueError("Missing required argument: taskId")
+
+    card = store.get_task(task_id)
+    if not card:
+        raise ValueError(f"Задача {task_id} не найдена")
+
+    steps_arg = args.get("steps")
+    created_subtasks = []
+
+    if steps_arg and isinstance(steps_arg, list) and len(steps_arg) > 0:
+        steps = [str(s).strip() for s in steps_arg if str(s).strip()]
+    else:
+        desc = card.description or ""
+        steps = _generate_auto_steps(card.title, desc)
+
+    for step in steps:
+        if len(step) < 10:
+            step = f"[step] {step} (верификация)"
+        sub = store.create_subtask(task_id, step)
+        created_subtasks.append({"id": sub.id, "title": sub.title})
+
+    return {
+        "taskId": task_id,
+        "task_title": card.title,
+        "created_count": len(created_subtasks),
+        "subtasks": created_subtasks,
+        "message": f"Успешно создано {len(created_subtasks)} подзадач для задачи '{card.title}'.",
+    }
+
+
 def resolve_default_board(store: ChronosTaskStore, cwd: str | None = None) -> str:
     board, _ = resolve_board_with_source(store, cwd)
     return board
@@ -808,6 +1042,8 @@ def dispatch_tool(name: str, args: dict[str, Any]) -> Any:
                 "(3) критерии готовности (DoD), (4) ограничения и инварианты."
             )
 
+        description = normalize_task_description(description)
+
         project_arg = str(args.get("project") or "").strip()
         if project_arg:
             project = normalize_board_name(project_arg)
@@ -836,7 +1072,11 @@ def dispatch_tool(name: str, args: dict[str, Any]) -> Any:
         patch = {
             k: args[k] for k in ("title", "description", "priority") if args.get(k) is not None
         }
+        if "description" in patch and patch["description"]:
+            patch["description"] = normalize_task_description(str(patch["description"]))
         return store.update_task_fields(str(args["id"]), patch)
+    if name == "decompose_task":
+        return decompose_task_handler(store, args)
     if name == "move_task":
         if str(args.get("column")) == "Done":
             raise ValueError("Прямой move в Done запрещён — используйте finalize_task")
@@ -999,6 +1239,7 @@ def get_phase_tools(store: ChronosTaskStore | None = None) -> list[dict]:
                 "get_task",
                 "create_task",
                 "create_subtask",
+                "decompose_task",
                 "move_task",
                 "update_task",
                 "audit_tasks",
@@ -1023,6 +1264,7 @@ def get_phase_tools(store: ChronosTaskStore | None = None) -> list[dict]:
                 "init_repo",
                 "explain_board_routing",
                 "create_subtask",
+                "decompose_task",
                 "update_task",
                 "move_task",
                 "update_subtask",
@@ -1046,6 +1288,7 @@ def get_phase_tools(store: ChronosTaskStore | None = None) -> list[dict]:
                 "init_repo",
                 "explain_board_routing",
                 "create_subtask",
+                "decompose_task",
                 "update_subtask",
                 "update_task",
                 "move_task",

@@ -209,6 +209,25 @@ TOOLS: list[dict] = [
         },
     },
     {
+        "name": "decompose_task",
+        "description": (
+            "Автоматически декомпозировать задачу на пакет пошаговых подзадач (3–7 шагов). "
+            "Если steps не переданы, анализирует ТЗ карточки (DoD, файлы) и генерирует оптимальный чеклист выполнения."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "required": ["taskId"],
+            "properties": {
+                "taskId": {"type": "string", "description": "ID задачи для декомпозиции"},
+                "steps": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Опциональный список явных шагов реализации (каждый >= 10 символов)",
+                },
+            },
+        },
+    },
+    {
         "name": "update_subtask",
         "description": (
             "Отметить подзадачу выполненной (done=true). Вызывай ПОСЛЕ завершения каждого шага — "
