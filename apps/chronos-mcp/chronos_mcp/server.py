@@ -72,8 +72,15 @@ class ToolContext:
         )
 
 
+_STORE_CACHE: ChronosTaskStore | None = None
+_STORE_DB_PATH: str | None = None
+_WARNED_DEFAULT_BOARD: bool = False
+
+
 def get_store() -> ChronosTaskStore:
     """Фабрика стора: PG (CHRONOS_PG_DSN, схема chronos — ADR-0011) или SQLite."""
+    global _STORE_CACHE, _STORE_DB_PATH, _WARNED_DEFAULT_BOARD
+
     dsn = os.environ.get("CHRONOS_PG_DSN")
     if dsn:
         from chronos_store.chronos_pg import ChronosPgTaskStore
@@ -82,22 +89,29 @@ def get_store() -> ChronosTaskStore:
     db = DB_PATH or os.environ.get("CHRONOS_DB_PATH") or (str(_DEFAULT_DB) if _DEFAULT_DB else "")
     if not db:
         raise ValueError("CHRONOS_DB_PATH не задан (Chronos — единственный SSOT)")
-    store_instance = ChronosTaskStore(db)
-    # Предупреждение при старте: дефолтная доска отсутствует в БД → агент будет создавать в пустоту.
-    _def_proj = os.environ.get("CHRONOS_DEFAULT_PROJECT") or "talos"
-    try:
-        _active = [b["name"] for b in store_instance.list_boards()]
-        if _active and _def_proj not in _active:
-            import sys as _sys
 
-            _msg = (
-                f"[talos-chronos] WARNING: дефолтная доска {_def_proj!r} отсутствует в БД. "
-                f"Активные доски: {_active}. "
-                f"Задайте CHRONOS_DEFAULT_PROJECT=<имя_доски>."
-            )
-            print(_msg, file=_sys.stderr)
-    except Exception:
-        pass
+    if _STORE_CACHE is not None and _STORE_DB_PATH == db:
+        return _STORE_CACHE
+
+    store_instance = ChronosTaskStore(db)
+    _STORE_CACHE = store_instance
+    _STORE_DB_PATH = db
+
+    if not _WARNED_DEFAULT_BOARD:
+        _WARNED_DEFAULT_BOARD = True
+        env_def = os.environ.get("CHRONOS_DEFAULT_PROJECT")
+        if env_def:
+            try:
+                _active = [b["name"] for b in store_instance.list_boards()]
+                if _active and env_def not in _active:
+                    import sys as _sys
+
+                    print(
+                        f"[talos-chronos] INFO: CHRONOS_DEFAULT_PROJECT={env_def!r} не входит в активные доски {_active}.",
+                        file=_sys.stderr,
+                    )
+            except Exception:
+                pass
     return store_instance
 
 
@@ -249,52 +263,34 @@ def _detect_board_from_path(target_path: Path) -> str | None:
     return None
 
 
-def resolve_board_with_source(store: ChronosTaskStore, cwd: str | None = None) -> tuple[str, str]:
-    """Разрешает целевую доску канбана и возвращает кортеж (имя_доски, источник).
+@dataclass
+class _RoutingCacheEntry:
+    board: str
+    source: str
+    talos_mtime: float | None
+    dot_chronos_mtime: float | None
+    git_config_mtime: float | None
+    active_board_name: str | None
 
-    Приоритет разрешения:
-    1. .chronos marker-файл в репозитории (dot_chronos);
-    2. talos.yaml манифест (talos_yaml);
-    3. Явно установленная активная доска в БД (is_active_db);
-    4. Переменная окружения CHRONOS_DEFAULT_PROJECT (env_var);
-    5. Git remote origin URL репозитория (git_remote);
-    6. Имя корневого каталога git репозитория (git_root);
-    7. Сканирование сегментов пути рабочей директории (path_scan);
-    8. Доска текущей активной задачи (active_task);
-    9. Fallback: talos (fallback_default).
-    """
-    eff_cwd = Path(cwd or os.environ.get("TALOS_CWD") or ".").resolve()
-    git_root = _find_git_root(eff_cwd)
 
-    # 1. .chronos marker
-    dot_chr = _find_dot_chronos(eff_cwd, git_root)
-    if dot_chr:
-        return dot_chr[0], "dot_chronos"
+_ROUTING_CACHE: dict[str, _RoutingCacheEntry] = {}
 
-    # 2. talos.yaml
-    cfg_path = os.environ.get("TALOS_CONFIG") or os.path.join(str(eff_cwd), "talos.yaml")
-    if os.path.isfile(cfg_path):
-        try:
-            import yaml
 
-            with open(cfg_path, encoding="utf-8") as f:
-                raw_yaml = yaml.safe_load(f) or {}
-                if isinstance(raw_yaml, dict):
-                    b = raw_yaml.get("board") or raw_yaml.get("settings", {}).get("board")
-                    if b and isinstance(b, str) and b.strip():
-                        return normalize_board_name(b.strip()), "talos_yaml"
-        except Exception:
-            pass
-
-    # 3. is_active in DB
+def _get_file_mtime(p: Path | None) -> float | None:
     try:
-        if hasattr(store, "get_active_board"):
-            active_b = store.get_active_board()
-            if active_b and active_b.get("name"):
-                return normalize_board_name(str(active_b["name"])), "is_active_db"
+        return p.stat().st_mtime if p and p.is_file() else None
     except Exception:
-        pass
+        return None
 
+
+def _invalidate_routing_cache() -> None:
+    _ROUTING_CACHE.clear()
+
+
+def _resolve_fallback_sources(
+    store: ChronosTaskStore, eff_cwd: Path, git_root: Path | None
+) -> tuple[str, str]:
+    """Вспомогательный каскад: env_var -> git remote -> git root -> path scan -> active task -> default."""
     # 4. CHRONOS_DEFAULT_PROJECT env var
     env_proj = os.environ.get("CHRONOS_DEFAULT_PROJECT")
     if env_proj and env_proj.strip():
@@ -344,6 +340,118 @@ def resolve_board_with_source(store: ChronosTaskStore, cwd: str | None = None) -
         pass
 
     return "talos", "fallback_default"
+
+
+def resolve_board_with_source(store: ChronosTaskStore, cwd: str | None = None) -> tuple[str, str]:
+    """Разрешает целевую доску канбана и возвращает кортеж (имя_доски, источник).
+
+    Поддерживает in-memory кэширование с автоматической инвалидацией по mtime
+    конфигурационных файлов (.chronos, talos.yaml, .git/config) и состоянию is_active в БД.
+    """
+    eff_cwd = Path(cwd or os.environ.get("TALOS_CWD") or ".").resolve()
+    git_root = _find_git_root(eff_cwd)
+
+    # Проверка mtime для быстрого кэша
+    dot_chr_res = _find_dot_chronos(eff_cwd, git_root)
+    dot_chr_file = Path(dot_chr_res[1]) if dot_chr_res else None
+    dot_chr_mtime = _get_file_mtime(dot_chr_file)
+
+    cfg_path = os.environ.get("TALOS_CONFIG") or os.path.join(str(eff_cwd), "talos.yaml")
+    talos_file = Path(cfg_path)
+    talos_mtime = _get_file_mtime(talos_file)
+
+    git_cfg_file = (git_root / ".git" / "config") if git_root else None
+    git_cfg_mtime = _get_file_mtime(git_cfg_file)
+
+    active_b: str | None = None
+    try:
+        if hasattr(store, "get_active_board"):
+            active_b_dict = store.get_active_board()
+            if active_b_dict and active_b_dict.get("name"):
+                active_b = str(active_b_dict["name"])
+    except Exception:
+        pass
+
+    cache_key = str(eff_cwd)
+    cached = _ROUTING_CACHE.get(cache_key)
+    if (
+        cached is not None
+        and cached.talos_mtime == talos_mtime
+        and cached.dot_chronos_mtime == dot_chr_mtime
+        and cached.git_config_mtime == git_cfg_mtime
+        and cached.active_board_name == active_b
+    ):
+        return cached.board, cached.source
+
+    # 1. .chronos marker
+    if dot_chr_res:
+        board, src = dot_chr_res[0], "dot_chronos"
+    elif talos_file.is_file():
+        talos_b = None
+        try:
+            import yaml
+
+            with open(talos_file, encoding="utf-8") as f:
+                raw_yaml = yaml.safe_load(f) or {}
+                if isinstance(raw_yaml, dict):
+                    b = raw_yaml.get("board") or raw_yaml.get("settings", {}).get("board")
+                    if b and isinstance(b, str) and b.strip():
+                        talos_b = normalize_board_name(b.strip())
+        except Exception:
+            pass
+        if talos_b:
+            board, src = talos_b, "talos_yaml"
+        elif active_b:
+            board, src = normalize_board_name(active_b), "is_active_db"
+        else:
+            board, src = _resolve_fallback_sources(store, eff_cwd, git_root)
+    elif active_b:
+        board, src = normalize_board_name(active_b), "is_active_db"
+    else:
+        board, src = _resolve_fallback_sources(store, eff_cwd, git_root)
+
+    _ROUTING_CACHE[cache_key] = _RoutingCacheEntry(
+        board=board,
+        source=src,
+        talos_mtime=talos_mtime,
+        dot_chronos_mtime=dot_chr_mtime,
+        git_config_mtime=git_cfg_mtime,
+        active_board_name=active_b,
+    )
+    return board, src
+
+
+def init_repo_handler(store: ChronosTaskStore, args: dict[str, Any]) -> dict[str, Any]:
+    """Инициализирует маркерный файл .chronos в корне проекта с привязкой к указанной доске."""
+    board_raw = str(args.get("board") or args.get("project") or "").strip()
+    if not board_raw:
+        raise ValueError("Missing required argument: board (или project)")
+
+    board = normalize_board_name(board_raw)
+    try:
+        existing = [b["name"] for b in store.list_boards()]
+        if existing and board not in existing and board not in CANONICAL_BOARDS:
+            raise ValueError(
+                f"Доска '{board}' не найдена в Chronos. Доступные активные доски: {', '.join(existing)}"
+            )
+    except Exception:
+        pass
+
+    eff_cwd = Path(str(args.get("cwd") or os.environ.get("TALOS_CWD") or ".")).resolve()
+    git_root = _find_git_root(eff_cwd)
+    target_dir = git_root or eff_cwd
+
+    target_file = target_dir / ".chronos"
+    target_file.write_text(f"board: {board}\n", encoding="utf-8")
+
+    _invalidate_routing_cache()
+
+    return {
+        "success": True,
+        "board": board,
+        "file": str(target_file),
+        "message": f"Маркерный файл .chronos успешно создан ({target_file}). Новые задачи этого проекта автоматически направляются в доску '{board}'.",
+    }
 
 
 def resolve_default_board(store: ChronosTaskStore, cwd: str | None = None) -> str:
@@ -644,7 +752,11 @@ def dispatch_tool(name: str, args: dict[str, Any]) -> Any:
         target = str(args.get("project") or args.get("board") or "")
         if not target:
             raise ValueError("Missing required argument: project")
-        return store.set_active_board(target)
+        res = store.set_active_board(target)
+        _invalidate_routing_cache()
+        return res
+    if name == "init_repo":
+        return init_repo_handler(store, args)
     if name == "explain_board_routing":
         return explain_board_routing(
             store, str(args.get("cwd") or os.environ.get("TALOS_CWD") or ".")
@@ -881,6 +993,7 @@ def get_phase_tools(store: ChronosTaskStore | None = None) -> list[dict]:
                 "list_boards",
                 "get_active_board",
                 "set_active_board",
+                "init_repo",
                 "explain_board_routing",
                 "list_tasks",
                 "get_task",
@@ -907,6 +1020,7 @@ def get_phase_tools(store: ChronosTaskStore | None = None) -> list[dict]:
                 "list_boards",
                 "get_active_board",
                 "set_active_board",
+                "init_repo",
                 "explain_board_routing",
                 "create_subtask",
                 "update_task",
@@ -929,6 +1043,7 @@ def get_phase_tools(store: ChronosTaskStore | None = None) -> list[dict]:
                 "list_boards",
                 "get_active_board",
                 "set_active_board",
+                "init_repo",
                 "explain_board_routing",
                 "create_subtask",
                 "update_subtask",

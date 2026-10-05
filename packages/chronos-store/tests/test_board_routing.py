@@ -366,3 +366,44 @@ def test_mcp_explain_board_routing(
     assert "evaluation_chain" in report
     assert len(report["evaluation_chain"]) > 0
     assert report["cwd"] == str(repo_dir.resolve())
+
+
+def test_mcp_init_repo_and_cache_invalidation(
+    monkeypatch: pytest.MonkeyPatch, store: ChronosTaskStore, tmp_path: Path
+) -> None:
+    """Проверка создания .chronos через init_repo и автоматической инвалидации кэша."""
+    from chronos_mcp.server import dispatch_tool
+
+    monkeypatch.setattr("chronos_mcp.server._store", lambda: store)
+
+    repo_dir = tmp_path / "new_project_dir"
+    repo_dir.mkdir(parents=True)
+
+    # Изначально доска определяется по дефолту/папке
+    init_rep = dispatch_tool(
+        "init_repo",
+        {
+            "board": "argus-bot",
+            "cwd": str(repo_dir),
+        },
+    )
+    assert init_rep["success"] is True
+    assert init_rep["board"] == "argus-bot"
+
+    # Файл .chronos физически создан
+    chronos_file = repo_dir / ".chronos"
+    assert chronos_file.exists()
+    assert "board: argus-bot" in chronos_file.read_text(encoding="utf-8")
+
+    # Теперь create_task пишет в argus-bot
+    desc = "Цель: проверка init_repo. Файлы: main.py. DoD: тесты green. Ограничения: diff < 250."
+    task = dispatch_tool(
+        "create_task",
+        {
+            "title": "Задача после init_repo",
+            "description": desc,
+            "cwd": str(repo_dir),
+        },
+    )
+    assert task["board"] == "argus-bot"
+    assert task["board_source"] == "dot_chronos"
