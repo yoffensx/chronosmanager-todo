@@ -236,7 +236,11 @@ test("board-multi-selection: массовая архивация выбранн�
 		"b2",
 		expect.any(String),
 	);
-	expect(screen.queryByLabelText(translate("selectedBoards", "ru"))).toBeNull();
+	await waitFor(() => {
+		expect(
+			screen.queryByLabelText(translate("selectedBoards", "ru")),
+		).toBeNull();
+	});
 });
 
 test("board-multi-selection: массовое удаление выбранных досок", async () => {

@@ -83,6 +83,12 @@ pub fn init_plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R, std::op
             sql: normalize_sql(include_str!("../../../../packages/db-schema/migrations/0011_drop_updated_at_triggers.sql")),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 12,
+            description: "boards is_active flag for agent routing and focus",
+            sql: normalize_sql(include_str!("../../../../packages/db-schema/migrations/0012_boards_is_active.sql")),
+            kind: MigrationKind::Up,
+        },
     ];
 
     tauri_plugin_sql::Builder::default()

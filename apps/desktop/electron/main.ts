@@ -222,6 +222,11 @@ const MIGRATIONS: { version: number; file: string; description: string }[] = [
 		description:
 			"drop tasks/boards updated_at triggers (bump перенесён в UPDATE)",
 	},
+	{
+		version: 12,
+		file: "0012_boards_is_active.sql",
+		description: "boards is_active flag for agent routing and focus",
+	},
 ];
 
 function migrationsDir(): string {

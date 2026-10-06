@@ -1,96 +1,64 @@
 {
-  "tables": {
-    "boards": [
-      "archived_at",
-      "color",
-      "created_at",
-      "group_name",
-      "id",
-      "name",
-      "position",
-      "updated_at"
-    ],
-    "calendar_events": [
-      "all_day",
-      "calendar_id",
-      "description",
-      "id",
-      "start",
-      "title",
-      "uid"
-    ],
-    "calendars": [
-      "color",
-      "google_calendar_id",
-      "id",
-      "last_synced_at",
-      "name",
-      "source",
-      "updated_at",
-      "url"
-    ],
-    "columns": [
-      "board_id",
-      "id",
-      "kind",
-      "name",
-      "position",
-      "wip_limit"
-    ],
-    "labels": [
-      "color",
-      "id",
-      "name"
-    ],
-    "subtasks": [
-      "done",
-      "due_date",
-      "id",
-      "position",
-      "task_id",
-      "title"
-    ],
-    "task_labels": [
-      "label_id",
-      "task_id"
-    ],
-    "tasks": [
-      "archived_at",
-      "board_id",
-      "column_id",
-      "completed_at",
-      "created_at",
-      "deleted_at",
-      "dependency_ids",
-      "description",
-      "due_date",
-      "due_end",
-      "focus_seconds",
-      "has_due_time",
-      "id",
-      "position",
-      "priority",
-      "recurrence",
-      "recurrence_count",
-      "recurrence_days",
-      "recurrence_end",
-      "recurrence_interval",
-      "title",
-      "updated_at"
-    ],
-    "templates": [
-      "created_at",
-      "id",
-      "kind",
-      "name",
-      "payload",
-      "updated_at"
-    ]
-  },
-  "allowed_operations": [
-    "SELECT",
-    "INSERT",
-    "UPDATE",
-    "DELETE"
-  ]
+	"tables": {
+		"boards": [
+			"archived_at",
+			"color",
+			"created_at",
+			"group_name",
+			"id",
+			"is_active",
+			"name",
+			"position",
+			"updated_at"
+		],
+		"calendar_events": [
+			"all_day",
+			"calendar_id",
+			"description",
+			"id",
+			"start",
+			"title",
+			"uid"
+		],
+		"calendars": [
+			"color",
+			"google_calendar_id",
+			"id",
+			"last_synced_at",
+			"name",
+			"source",
+			"updated_at",
+			"url"
+		],
+		"columns": ["board_id", "id", "kind", "name", "position", "wip_limit"],
+		"labels": ["color", "id", "name"],
+		"subtasks": ["done", "due_date", "id", "position", "task_id", "title"],
+		"task_labels": ["label_id", "task_id"],
+		"tasks": [
+			"archived_at",
+			"board_id",
+			"column_id",
+			"completed_at",
+			"created_at",
+			"deleted_at",
+			"dependency_ids",
+			"description",
+			"due_date",
+			"due_end",
+			"focus_seconds",
+			"has_due_time",
+			"id",
+			"position",
+			"priority",
+			"recurrence",
+			"recurrence_count",
+			"recurrence_days",
+			"recurrence_end",
+			"recurrence_interval",
+			"title",
+			"updated_at"
+		],
+		"templates": ["created_at", "id", "kind", "name", "payload", "updated_at"]
+	},
+	"allowed_operations": ["SELECT", "INSERT", "UPDATE", "DELETE"]
 }
