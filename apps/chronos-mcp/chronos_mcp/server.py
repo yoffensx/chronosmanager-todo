@@ -1165,6 +1165,17 @@ def dispatch_tool(name: str, args: dict[str, Any]) -> Any:
                         f"Гейты без актуального PASS для снимка '{now_hash}': {', '.join(stale)}. "
                         f"Повторите run_all_gates (с тем же session, если использовали)."
                     )
+        # T3 (ADR-0008): TOCTOU guard — снапшот перепроверяется непосредственно
+        # перед коммитом Done; мутация между гейтами и finalize отменяет сдачу.
+        if not skip_gates and cwd:
+            from talos_gates.verifier import get_snapshot_hash
+
+            fresh = get_snapshot_hash(cwd)
+            if fresh != gate_result.get("snapshot_hash"):
+                raise ValueError(
+                    "finalize_task отклонён (TOCTOU): снапшот изменился между "
+                    "гейтами и коммитом — повторите run_all_gates и finalize"
+                )
         out = store.finalize_task(
             task_id,
             str(args.get("summary")) if args.get("summary") else None,
@@ -1312,11 +1323,31 @@ if Server is not None:
     async def _list_tools() -> list:
         import mcp.types as types
 
+        from chronos_mcp.schemas import tool_registry_metadata
+
         tools_to_expose = get_phase_tools()
-        return [
-            types.Tool(name=t["name"], description=t["description"], inputSchema=t["inputSchema"])
-            for t in tools_to_expose
-        ]
+        exposed: list[types.Tool] = []
+        for t in tools_to_expose:
+            meta = tool_registry_metadata(t)
+            annotations = types.ToolAnnotations(
+                readOnlyHint=meta["risk"] == "low",
+                destructiveHint=meta["risk"] == "high",
+            )
+            exposed.append(
+                types.Tool(
+                    name=t["name"],
+                    description=t["description"],
+                    inputSchema=t["inputSchema"],
+                    annotations=annotations,
+                    meta={
+                        "schema_hash": meta["schema_hash"],
+                        "registry_version": meta["registry_version"],
+                        "model_visible": meta["model_visible"],
+                        "risk": meta["risk"],
+                    },
+                )
+            )
+        return exposed
 
     @server.call_tool()
     async def _call_tool(name: str, arguments: dict[str, Any] | None) -> list:
@@ -1325,11 +1356,34 @@ if Server is not None:
 
         norm = _normalize_tool_name(name)
         if name not in (_TOOL_NAMES | _TOOL_ALIASES):
+            from chronos_mcp.audit import audit_tool_call
+
+            audit_tool_call(
+                name,
+                accepted=False,
+                rejection_class="unknown_tool",
+                session=(arguments or {}).get("session"),
+                arguments=arguments,
+            )
             raise ValueError(f"Unknown tool: {name}")
         try:
             result = dispatch_tool(name, arguments or {})
         except Exception as exc:
+            from chronos_mcp.audit import audit_tool_call
+
+            audit_tool_call(
+                norm,
+                accepted=False,
+                rejection_class=type(exc).__name__,
+                session=(arguments or {}).get("session"),
+                arguments=arguments,
+            )
             raise ValueError(f"Error: {exc}") from exc
+        from chronos_mcp.audit import audit_tool_call
+
+        audit_tool_call(
+            norm, accepted=True, session=(arguments or {}).get("session"), arguments=arguments
+        )
         text = (
             result
             if isinstance(result, str)

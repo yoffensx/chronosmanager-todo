@@ -408,3 +408,72 @@ TOOLS: list[dict] = [
         },
     },
 ]
+
+
+# ---------------------------------------------------------------------------
+# Zero-Trust tool registry (T1, ADR-0008 aegis-harness): authoritative
+# per-tool metadata exposed via tools/list annotations + meta. Model
+# visibility is false for EVERY chronos tool by construction: the model
+# plane never selects coordination/finalize/gates tools.
+# ---------------------------------------------------------------------------
+
+TOOL_REGISTRY_VERSION = "chronos-tool-registry-v1"
+_SUPPORTED_REGISTRY_VERSIONS: tuple[str, ...] = (TOOL_REGISTRY_VERSION,)
+
+_FINALIZE_TOOLS = frozenset({"finalize_task"})
+_GATES_TOOLS = frozenset({"run_gate", "run_all_gates"})
+
+
+def _schema_hash(tool: dict) -> str:
+    """sha256 of the canonical inputSchema (stable across dict key order)."""
+    import hashlib
+    import json as _json
+
+    return hashlib.sha256(
+        _json.dumps(tool.get("inputSchema", {}), sort_keys=True).encode("utf-8")
+    ).hexdigest()
+
+
+def _tool_risk(name: str) -> str:
+    if name in _FINALIZE_TOOLS or name in _GATES_TOOLS:
+        return "high"
+    if name.startswith(("list_", "get_", "search_", "explain_", "audit_")):
+        return "low"
+    return "medium"
+
+
+def tool_registry_metadata(tool: dict) -> dict[str, object]:
+    """Authoritative metadata for one tool (T1): ids, hashes, classes."""
+    name = tool["name"]
+    return {
+        "tool_id": name,
+        "schema_hash": _schema_hash(tool),
+        "plane": "coordinator",
+        "model_visible": False,
+        "risk": _tool_risk(name),
+        "registry_version": TOOL_REGISTRY_VERSION,
+    }
+
+
+def tool_registry() -> list[dict[str, object]]:
+    """Full registry (byte-stable: sorted by tool_id, canonical dict build)."""
+    return [tool_registry_metadata(t) for t in sorted(TOOLS, key=lambda t: t["name"])]
+
+
+def tool_registry_hash() -> str:
+    """Registry fingerprint bound into audit receipts (T4)."""
+    import hashlib
+    import json as _json
+
+    return hashlib.sha256(
+        _json.dumps(tool_registry(), sort_keys=True).encode("utf-8")
+    ).hexdigest()
+
+
+def assert_registry_version(version: str) -> None:
+    """Fail-closed on an unknown registry version (contract T1)."""
+    if version not in _SUPPORTED_REGISTRY_VERSIONS:
+        raise ValueError(
+            f"unsupported tool registry version {version!r} "
+            f"(supported: {list(_SUPPORTED_REGISTRY_VERSIONS)})"
+        )
