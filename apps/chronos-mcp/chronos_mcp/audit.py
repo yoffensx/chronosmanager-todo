@@ -41,8 +41,19 @@ def session_fingerprint(session: object) -> str | None:
 
 
 def _rotate_if_needed(path: Path) -> None:
-    if path.exists() and path.stat().st_size > _AUDIT_MAX_BYTES:
-        path.replace(path.with_suffix(path.suffix + ".1"))
+    from chronos_mcp import audit as _mod
+
+    max_bytes = getattr(_mod, "_AUDIT_MAX_BYTES", _AUDIT_MAX_BYTES)
+    if path.exists() and path.stat().st_size > max_bytes:
+        target = Path(str(path) + ".1")
+        for _ in range(5):
+            try:
+                if target.exists():
+                    target.unlink(missing_ok=True)
+                path.replace(target)
+                break
+            except Exception:
+                time.sleep(0.02)
 
 
 def audit_tool_call(

@@ -265,6 +265,23 @@ class ChronosTaskStore(BaseTaskStore):
             except sqlite3.DatabaseError:
                 con.rollback()
                 raise RuntimeError(f"migration {version} ({fname}) failed") from None
+        self._ensure_locks_table(con)
+
+    @staticmethod
+    def _ensure_locks_table(con: sqlite3.Connection) -> None:
+        con.execute(
+            """
+            CREATE TABLE IF NOT EXISTS locks (
+                task_id TEXT PRIMARY KEY,
+                session_id TEXT NOT NULL,
+                agent TEXT NOT NULL,
+                acquired_at REAL NOT NULL,
+                ttl_expires_at REAL NOT NULL,
+                mutation_lock INTEGER NOT NULL DEFAULT 0
+            )
+            """
+        )
+        con.execute("CREATE INDEX IF NOT EXISTS idx_locks_session ON locks(session_id)")
 
     @staticmethod
     def _adopt_runner_parity(con: sqlite3.Connection, applied: set[int]) -> set[int]:
@@ -1026,3 +1043,209 @@ class ChronosTaskStore(BaseTaskStore):
             priority=str(r["priority"] or "medium"),
             board=str(r["board_name"]) if "board_name" in r.keys() else "",
         )
+
+    # -- lock manager (SSOT в БД, ADR-0015) ----------------------------------
+    def acquire_lock(
+        self,
+        task_id: str,
+        session_id: str,
+        agent: str = "generic-agent",
+        ttl_sec: int = 3600,
+        task_meta: dict[str, object] | None = None,
+    ) -> tuple[bool, str | None]:
+        now = time.time()
+        meta_mutation_lock = bool(task_meta and task_meta.get("mutation_lock"))
+        with self._conn() as con:
+            self._ensure_locks_table(con)
+            cur = con.execute(
+                "SELECT session_id, agent, acquired_at, ttl_expires_at, mutation_lock FROM locks WHERE task_id = ?",
+                (task_id,),
+            )
+            row = cur.fetchone()
+            if row is not None:
+                expires_at = float(row["ttl_expires_at"])
+                current_session = str(row["session_id"])
+                current_agent = str(row["agent"])
+                is_mutation = bool(row["mutation_lock"])
+                if expires_at > now:
+                    if current_session != session_id:
+                        mins_left = max(0, int((expires_at - now) / 60))
+                        if is_mutation:
+                            return False, (
+                                f"Задача '{task_id}' под мьютацией (mutation lock) — "
+                                f"изменения запрещены до снятия ареста. "
+                                f"Аренда у агента '{current_agent}' "
+                                f"(сессия '{current_session}'), осталось {mins_left} мин."
+                            )
+                        return False, (
+                            f"Задача '{task_id}' уже залочена агентом '{current_agent}' "
+                            f"(сессия '{current_session}'). Осталось аренды: {mins_left} мин."
+                        )
+                    final_mutation = is_mutation
+                else:
+                    final_mutation = meta_mutation_lock
+            else:
+                if meta_mutation_lock:
+                    return False, (
+                        f"Задача '{task_id}' помечена mutation_lock в meta — "
+                        f"захват чужой сессией заблокирован до снятия ареста."
+                    )
+                final_mutation = False
+
+            expires_at = now + ttl_sec
+            con.execute(
+                """
+                INSERT OR REPLACE INTO locks (task_id, session_id, agent, acquired_at, ttl_expires_at, mutation_lock)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (task_id, session_id, agent, now, expires_at, int(final_mutation)),
+            )
+            con.commit()
+            return True, None
+
+    def release_lock(self, task_id: str, session_id: str | None = None) -> bool:
+        now = time.time()
+        with self._conn() as con:
+            self._ensure_locks_table(con)
+            cur = con.execute(
+                "SELECT session_id, ttl_expires_at FROM locks WHERE task_id = ?",
+                (task_id,),
+            )
+            row = cur.fetchone()
+            if row is None:
+                return True
+            if session_id and str(row["session_id"]) != session_id:
+                if float(row["ttl_expires_at"]) > now:
+                    return False
+            con.execute("DELETE FROM locks WHERE task_id = ?", (task_id,))
+            con.commit()
+            return True
+
+    def get_lock(self, task_id: str) -> Any | None:
+        from talos_core.lock_manager import TaskLock
+        now = time.time()
+        with self._conn() as con:
+            self._ensure_locks_table(con)
+            cur = con.execute(
+                "SELECT task_id, session_id, agent, acquired_at, ttl_expires_at, mutation_lock FROM locks WHERE task_id = ?",
+                (task_id,),
+            )
+            row = cur.fetchone()
+            if row is None:
+                return None
+            expires_at = float(row["ttl_expires_at"])
+            if expires_at <= now:
+                return None
+            return TaskLock(
+                task_id=str(row["task_id"]),
+                agent_name=str(row["agent"]),
+                session_id=str(row["session_id"]),
+                acquired_at=float(row["acquired_at"]),
+                expires_at=expires_at,
+                mutation_lock=bool(row["mutation_lock"]),
+            )
+
+    def get_session_task(self, session_id: str) -> Any | None:
+        from talos_core.lock_manager import TaskLock
+        now = time.time()
+        with self._conn() as con:
+            self._ensure_locks_table(con)
+            cur = con.execute(
+                """
+                SELECT task_id, session_id, agent, acquired_at, ttl_expires_at, mutation_lock
+                FROM locks
+                WHERE session_id = ? AND ttl_expires_at > ?
+                ORDER BY acquired_at DESC
+                LIMIT 1
+                """,
+                (session_id, now),
+            )
+            row = cur.fetchone()
+            if row is None:
+                return None
+            return TaskLock(
+                task_id=str(row["task_id"]),
+                agent_name=str(row["agent"]),
+                session_id=str(row["session_id"]),
+                acquired_at=float(row["acquired_at"]),
+                expires_at=float(row["ttl_expires_at"]),
+                mutation_lock=bool(row["mutation_lock"]),
+            )
+
+    def is_locked(
+        self,
+        task_id: str,
+        session_id: str | None = None,
+        task_meta: dict[str, object] | None = None,
+    ) -> bool:
+        if task_meta and task_meta.get("mutation_lock"):
+            return True
+        lk = self.get_lock(task_id)
+        if not lk:
+            return False
+        if session_id and lk.session_id == session_id:
+            return False
+        return True
+
+    def set_mutation_lock(
+        self, task_id: str, session_id: str, enabled: bool = True, ttl_sec: int = 3600
+    ) -> tuple[bool, str | None]:
+        now = time.time()
+        with self._conn() as con:
+            self._ensure_locks_table(con)
+            cur = con.execute(
+                "SELECT session_id, agent, acquired_at, ttl_expires_at, mutation_lock FROM locks WHERE task_id = ?",
+                (task_id,),
+            )
+            row = cur.fetchone()
+            if row is not None and float(row["ttl_expires_at"]) > now:
+                current_session = str(row["session_id"])
+                if current_session != session_id:
+                    return False, (
+                        f"Мьютация-арест задачи '{task_id}' может менять только "
+                        f"владелец lease (сессия '{current_session}')."
+                    )
+                con.execute(
+                    "UPDATE locks SET mutation_lock = ? WHERE task_id = ?",
+                    (int(enabled), task_id),
+                )
+                con.commit()
+                return True, None
+            if not enabled:
+                return True, None
+            expires_at = now + ttl_sec
+            con.execute(
+                """
+                INSERT OR REPLACE INTO locks (task_id, session_id, agent, acquired_at, ttl_expires_at, mutation_lock)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (task_id, session_id, "mutation-lock", now, expires_at, 1),
+            )
+            con.commit()
+            return True, None
+
+    def list_active_locks(self) -> dict[str, Any]:
+        from talos_core.lock_manager import TaskLock
+        now = time.time()
+        with self._conn() as con:
+            self._ensure_locks_table(con)
+            cur = con.execute(
+                """
+                SELECT task_id, session_id, agent, acquired_at, ttl_expires_at, mutation_lock
+                FROM locks
+                WHERE ttl_expires_at > ?
+                """,
+                (now,),
+            )
+            res: dict[str, TaskLock] = {}
+            for row in cur.fetchall():
+                lk = TaskLock(
+                    task_id=str(row["task_id"]),
+                    agent_name=str(row["agent"]),
+                    session_id=str(row["session_id"]),
+                    acquired_at=float(row["acquired_at"]),
+                    expires_at=float(row["ttl_expires_at"]),
+                    mutation_lock=bool(row["mutation_lock"]),
+                )
+                res[lk.task_id] = lk
+            return res

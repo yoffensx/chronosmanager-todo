@@ -407,6 +407,56 @@ TOOLS: list[dict] = [
             },
         },
     },
+    {
+        "name": "format_commit_message",
+        "description": (
+            "Generate a structured Conventional Commit message based on a Chronos task card. "
+            "Includes inferred or explicit type, scope, title summary, action tag [closes: <id>], "
+            "subtasks checklist, invariants, gates, and task metadata."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "description": "Task ID (or exact title). If omitted, uses active In Progress / Ready task.",
+                },
+                "type": {
+                    "type": "string",
+                    "description": "Commit type: feat, fix, refactor, test, docs, chore, perf, ci, build, style, etc. (auto-inferred if omitted).",
+                },
+                "scope": {
+                    "type": "string",
+                    "description": "Commit scope, e.g. mcp, core, store, api, tui (auto-inferred if omitted).",
+                },
+                "summary": {
+                    "type": "string",
+                    "description": "Short commit summary (auto-cleaned from task title if omitted).",
+                },
+                "action": {
+                    "type": "string",
+                    "enum": ["closes", "fixes", "refs", "none"],
+                    "description": "Task linkage action tag in header: closes -> [closes: <id>], fixes -> [fixes: <id>], refs -> [task: <id>], none -> no tag. Default: closes.",
+                },
+                "include_subtasks": {
+                    "type": "boolean",
+                    "description": "Whether to include subtasks checklist in the commit body (default: true).",
+                },
+                "include_invariants": {
+                    "type": "boolean",
+                    "description": "Whether to include invariants and gates in the commit body (default: true).",
+                },
+                "breaking_change": {
+                    "type": "string",
+                    "description": "Optional description of a breaking change for the BREAKING CHANGE footer/section.",
+                },
+                "body": {
+                    "type": "string",
+                    "description": "Optional extra body text to append to the commit description.",
+                },
+            },
+        },
+    },
 ]
 
 
@@ -437,7 +487,7 @@ def _schema_hash(tool: dict) -> str:
 def _tool_risk(name: str) -> str:
     if name in _FINALIZE_TOOLS or name in _GATES_TOOLS:
         return "high"
-    if name.startswith(("list_", "get_", "search_", "explain_", "audit_")):
+    if name.startswith(("list_", "get_", "search_", "explain_", "audit_", "format_")):
         return "low"
     return "medium"
 

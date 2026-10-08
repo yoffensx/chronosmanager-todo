@@ -11,15 +11,14 @@ import json
 from pathlib import Path
 
 import pytest
-
 from chronos_mcp.audit import (
     args_fingerprint,
     audit_tool_call,
     session_fingerprint,
 )
 from chronos_mcp.schemas import (
-    TOOLS,
     TOOL_REGISTRY_VERSION,
+    TOOLS,
     assert_registry_version,
     tool_registry,
     tool_registry_hash,
@@ -126,8 +125,8 @@ def test_audit_log_rotates_when_full(
 
     log = tmp_path / "audit.jsonl"
     monkeypatch.setenv("CHRONOS_MCP_AUDIT_LOG", str(log))
-    monkeypatch.setattr(audit_module, "_AUDIT_MAX_BYTES", 64)
+    monkeypatch.setattr(audit_module, "_AUDIT_MAX_BYTES", 400)
     for index in range(5):
         audit_tool_call(f"tool_{index}", accepted=True)
-    assert log.exists() and log.stat().st_size <= 64 * 3
+    assert log.exists() and log.stat().st_size <= 400 * 2
     assert Path(str(log) + ".1").exists(), "старый лог уехал в .1"

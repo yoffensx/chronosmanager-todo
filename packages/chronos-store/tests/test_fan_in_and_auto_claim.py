@@ -98,3 +98,56 @@ def test_get_context_skips_card_without_subtasks(
 
     assert store.get_task(bare.id).status == "Ready"  # type: ignore[union-attr]
     assert store.get_task(good.id).status == "In Progress"  # type: ignore[union-attr]
+
+
+def test_get_context_db_backed_lock_cross_workspace_race(tmp_path: Path) -> None:
+    """Два независимых экземпляра ChronosTaskStore к одной SQLite БД (меж-workspace эмуляция):
+    первая сессия забирает задачу, вторая получает отказ по блокировке."""
+    from chronos_mcp.handlers import get_context_handler
+
+    db_file = tmp_path / "shared_todo.db"
+    store_ws1 = ChronosTaskStore(db_file)
+    store_ws2 = ChronosTaskStore(db_file)
+
+    card = _ready_with_subtask(store_ws1, "общая задача")
+
+    # Сессия 1 из workspace 1 забирает задачу
+    res1 = get_context_handler(store_ws1, {"session": "session-ws-1", "agent": "agent-1"})
+    assert card.id in res1
+    task1 = store_ws1.get_task(card.id)
+    assert task1 is not None and task1.status == "In Progress"
+
+    # Сессия 2 из workspace 2 обращается к той же БД
+    res2 = get_context_handler(store_ws2, {"session": "session-ws-2", "agent": "agent-2"})
+    assert "Все доступные задачи залочены другими сессиями" in res2
+    assert "session-ws-2" in res2
+
+    # Сессия 1 повторно обращается и успешно получает свою захваченную задачу
+    res1_re = get_context_handler(store_ws1, {"session": "session-ws-1", "agent": "agent-1"})
+    assert card.id in res1_re
+
+
+def test_get_context_db_backed_lock_release_and_reclaim(tmp_path: Path) -> None:
+    """Освобождение лока в БД позволяет другой сессии захватить задачу."""
+    from chronos_mcp.handlers import get_context_handler
+
+    db_file = tmp_path / "shared_todo.db"
+    store_ws1 = ChronosTaskStore(db_file)
+    store_ws2 = ChronosTaskStore(db_file)
+
+    card = _ready_with_subtask(store_ws1, "переходящая задача")
+
+    # Сессия 1 забирает задачу
+    res1 = get_context_handler(store_ws1, {"session": "session-ws-1"})
+    assert card.id in res1
+
+    # Сессия 1 освобождает лок
+    assert store_ws1.release_lock(card.id, session_id="session-ws-1") is True
+
+    # Сессия 2 теперь может работать с задачей
+    # В статусе In Progress: get_session_task найдет ее если перепривязать или вызвать acquire_lock
+    # Либо возвращаем в Ready для auto-claim
+    store_ws1.set_task_status(card.id, "Ready")
+    res2 = get_context_handler(store_ws2, {"session": "session-ws-2"})
+    assert card.id in res2
+

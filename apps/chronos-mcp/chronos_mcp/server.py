@@ -24,6 +24,7 @@ from chronos_store.chronos_sqlite import (
 )
 
 from chronos_mcp.handlers import (
+    format_commit_message_handler,
     get_context_handler,
     resolve_gate_config,
     run_all_gates_handler,
@@ -86,7 +87,7 @@ def get_store() -> ChronosTaskStore:
         from chronos_store.chronos_pg import ChronosPgTaskStore
 
         return ChronosPgTaskStore(dsn)  # type: ignore[return-value]
-    db = DB_PATH or os.environ.get("CHRONOS_DB_PATH") or (str(_DEFAULT_DB) if _DEFAULT_DB else "")
+    db = os.environ.get("CHRONOS_DB_PATH") or DB_PATH or (str(_DEFAULT_DB) if _DEFAULT_DB else "")
     if not db:
         raise ValueError("CHRONOS_DB_PATH не задан (Chronos — единственный SSOT)")
 
@@ -858,7 +859,7 @@ def explain_board_routing(store: ChronosTaskStore, cwd_str: str | None = None) -
                     else "shadowed"
                 ),
                 "board": git_root_board,
-                "detail": f"Корневой каталог git: {git_root.name} -> {git_root_board}",
+                "detail": f"Корневой каталог git: {git_root.name if git_root else ''} -> {git_root_board}",
             }
         )
     else:
@@ -1222,6 +1223,8 @@ def dispatch_tool(name: str, args: dict[str, Any]) -> Any:
         intent_p = args.get("intent")
         spec = enhance_prompt(raw_p, override_intent=intent_p)
         return format_markdown_spec(spec)
+    if name == "format_commit_message":
+        return format_commit_message_handler(store, args)
     raise ValueError(f"Unknown tool: {name}")
 
 
@@ -1256,6 +1259,7 @@ def get_phase_tools(store: ChronosTaskStore | None = None) -> list[dict]:
                 "audit_tasks",
                 "suggest_improvements",
                 "enhance_prompt",
+                "format_commit_message",
             }
             return [t for t in TOOLS if t["name"] in allowed_names]
 
@@ -1283,6 +1287,7 @@ def get_phase_tools(store: ChronosTaskStore | None = None) -> list[dict]:
                 "audit_tasks",
                 "suggest_improvements",
                 "enhance_prompt",
+                "format_commit_message",
             }
             return [t for t in TOOLS if t["name"] in allowed_names]
 
@@ -1307,6 +1312,7 @@ def get_phase_tools(store: ChronosTaskStore | None = None) -> list[dict]:
                 "audit_tasks",
                 "suggest_improvements",
                 "enhance_prompt",
+                "format_commit_message",
             }
             return [t for t in TOOLS if t["name"] in allowed_names]
 
@@ -1339,7 +1345,7 @@ if Server is not None:
                     description=t["description"],
                     inputSchema=t["inputSchema"],
                     annotations=annotations,
-                    meta={
+                    meta={  # type: ignore[call-arg]
                         "schema_hash": meta["schema_hash"],
                         "registry_version": meta["registry_version"],
                         "model_visible": meta["model_visible"],

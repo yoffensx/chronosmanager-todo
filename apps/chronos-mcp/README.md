@@ -20,7 +20,7 @@
 
 ---
 
-## 🛠️ Матрица 15 инструментов (`chronos__*`)
+## 🛠️ Матрица 16 инструментов (`chronos__*`)
 
 | # | Инструмент | Параметры | Назначение |
 |:-:|:---|:---|:---|
@@ -33,12 +33,13 @@
 | 7 | `chronos__create_subtask` | `task_id`, `title` | Декомпозиция активной задачи на шаги чеклиста. |
 | 8 | `chronos__update_subtask` | `id`, `title?`, `done?` | Отметка прогресса выполнения шага (`done=true`). |
 | 9 | `chronos__search_tasks` | `query`, `project?` | Полнотекстовый поиск по задачам. |
-| 10 | `chronos__run_gate` | `gate: str` | Детерминированный запуск указанного гейта из `talos.yaml`. |
-| 11 | `chronos__run_all_gates` | *(нет)* | Полный запуск пайплайна (14 гейтов). Маскируется до закрытия всех сабтасков. |
-| 12 | `chronos__finalize_task` | `task_id`, `force?`, `force_reason?` | **Единственный путь в Done.** Проверяет: 100% сабтасков `done`, 100% гейтов зеленые, хеш верификации неизменен. Ответ содержит `unblocked_children` (список id/title) и `unblocked_count` — fan-in alert о дочерних задачах, промоутнутых в `Ready`. |
-| 13 | `chronos__audit_tasks` | `project?` | Авто-аудит доски: поиск зависших карточек, сиротских подзадач, циклов. |
-| 14 | `chronos__suggest_improvements`| `path?` | AST-анализ (`CodeAdvisor`) кодовой базы с выдачей рекомендаций (P0/P1/P2). |
-| 15 | `chronos__enhance_prompt` | `prompt: str` | Интеллектуальное структурирование ТЗ (`PromptEnhancer`): генерация гейт-контрактов. |
+| 10 | `chronos__format_commit_message` | `id?`, `type?`, `scope?`, `summary?`, `action?`, `include_subtasks?`, `include_invariants?`, `breaking_change?`, `body?` | **Детерминированный генератор Conventional Commit сообщений** по карточке задачи: автоматический инференс типа (`feat`, `fix`, `refactor` и др.), скоупа, очистка заголовка, action-тег `[closes: <id>]` / `[fixes: <id>]` / `[task: <id>]`, чеклист выполненных подзадач, инварианты и метаданные. Read-only. |
+| 11 | `chronos__run_gate` | `gate: str` | Детерминированный запуск указанного гейта из `talos.yaml`. |
+| 12 | `chronos__run_all_gates` | *(нет)* | Полный запуск пайплайна (14 гейтов). Маскируется до закрытия всех сабтасков. |
+| 13 | `chronos__finalize_task` | `task_id`, `force?`, `force_reason?` | **Единственный путь в Done.** Проверяет: 100% сабтасков `done`, 100% гейтов зеленые, хеш верификации неизменен. Ответ содержит `unblocked_children` (список id/title) и `unblocked_count` — fan-in alert о дочерних задачах, промоутнутых в `Ready`. |
+| 14 | `chronos__audit_tasks` | `project?` | Авто-аудит доски: поиск зависших карточек, сиротских подзадач, циклов. |
+| 15 | `chronos__suggest_improvements`| `path?` | AST-анализ (`CodeAdvisor`) кодовой базы с выдачей рекомендаций (P0/P1/P2). |
+| 16 | `chronos__enhance_prompt` | `prompt: str` | Интеллектуальное структурирование ТЗ (`PromptEnhancer`): генерация гейт-контрактов. |
 
 ---
 

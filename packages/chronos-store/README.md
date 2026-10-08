@@ -51,6 +51,18 @@ packages/chronos-store/
 
 ---
 
+## 🔒 Распределённые блокировки и аренды (Database Locks SSOT)
+
+Для предотвращения меж-workspace гонок при `auto-claim` сессий, блокировки (`leases`) хранятся непосредственно в таблице `locks` базы данных:
+- `task_id` (PRIMARY KEY)
+- `session_id`, `agent`
+- `acquired_at`, `ttl_expires_at`
+- `mutation_lock` (булевый флаг ареста мутаций)
+
+> **Обратная совместимость:** Переменная `TALOS_LOCKS_PATH` и файл `.talos/locks.json` объявлены устаревшими (`DeprecationWarning`). Все новые сессии и агенты используют транзакционную БД как единый источник правды.
+
+---
+
 ## 🧪 Тестирование
 
 ```bash

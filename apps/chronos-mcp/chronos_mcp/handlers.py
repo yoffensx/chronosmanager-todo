@@ -22,9 +22,99 @@ def resolve_gate_config(cwd: str) -> TalosPipelineConfig | None:
         return None
 
 
+def _resolve_single_gate(gate_name: str, cfg: TalosPipelineConfig | None) -> dict[str, Any]:
+    """Разрешает конфигурацию одиночного гейта из talos.yaml или встроенных."""
+    if cfg is not None and gate_name in cfg.gates:
+        return {gate_name: cfg.gates[gate_name]}
+
+    builtin_gates = {
+        "quality_guard": "python -m talos_gates.quality_guard",
+        "god_file_guard": "python -m talos_gates.god_file_guard",
+        "test_tamper_guard": "python -m talos_gates.test_tamper --strict",
+        "ast_security_guard": "python -m talos_gates.ast_guard --strict",
+    }
+    if gate_name not in builtin_gates:
+        raise ValueError(
+            f"Гейт '{gate_name}' не найден ни в talos.yaml, ни в встроенных. "
+            f"Доступные встроенные: {list(builtin_gates)}"
+        )
+    from talos_core.config import GateDefinition
+
+    return {gate_name: GateDefinition(command=builtin_gates[gate_name])}
+
+
+def _resolve_all_gates(cfg: TalosPipelineConfig | None) -> dict[str, Any]:
+    """Разрешает полный набор гейтов."""
+    if cfg is not None and cfg.gates:
+        return cfg.gates
+
+    from talos_core.config import GateDefinition
+
+    return {
+        "test_tamper_guard": GateDefinition(
+            command="python -m talos_gates.test_tamper --strict", fail_fast=True
+        ),
+        "ast_security_guard": GateDefinition(
+            command="python -m talos_gates.ast_guard --strict", fail_fast=True
+        ),
+        "quality_guard": GateDefinition(
+            command="python -m talos_gates.quality_guard", fail_fast=True
+        ),
+        "god_file_guard": GateDefinition(
+            command="python -m talos_gates.god_file_guard", fail_fast=False
+        ),
+    }
+
+
+def _save_gate_verification(
+    store: Any,
+    task_id: str | None,
+    gate_name: str,
+    snapshot_hash: str,
+    result: Any,
+    cwd: str,
+    session_id: str,
+) -> None:
+    """Сохраняет запись верификации в VerificationStore."""
+    if not task_id or not hasattr(store, "path") or not store.path:
+        return
+    try:
+        from talos_gates.verifier import VerificationStore
+
+        vstore = VerificationStore(str(store.path))
+        vstore.save(
+            task_id=task_id,
+            gate_name=gate_name,
+            snapshot_hash=snapshot_hash,
+            passed=result.passed,
+            exit_code=result.exit_code,
+            output=result.output,
+            duration_sec=result.duration_sec,
+            cwd=cwd,
+            session_id=session_id,
+        )
+    except Exception:
+        pass
+
+
+def _sync_task_status(
+    store: ChronosTaskStore, task_id: str | None, passed: bool, fail_reason: str
+) -> None:
+    """Синхронизирует статус задачи в зависимости от прохождения гейтов."""
+    if not task_id:
+        return
+    if not passed:
+        store.block_task(task_id, reason=fail_reason)
+    else:
+        task = store.get_task(task_id)
+        if task and task.status == "Blocked":
+            store.unblock_task(task_id)
+
+
 def run_gate_handler(store: ChronosTaskStore, args: dict[str, Any]) -> dict[str, Any]:
     """Запускает один гейт по имени."""
     from talos_gates.runner import GateRunner
+    from talos_gates.verifier import get_snapshot_hash
 
     gate_name = str(args.get("gate") or "")
     if not gate_name:
@@ -35,66 +125,33 @@ def run_gate_handler(store: ChronosTaskStore, args: dict[str, Any]) -> dict[str,
     session_id = str(args.get("session") or "")
 
     cfg = resolve_gate_config(cwd)
-    if cfg is None or gate_name not in cfg.gates:
-        builtin_gates = {
-            "quality_guard": "python -m talos_gates.quality_guard",
-            "god_file_guard": "python -m talos_gates.god_file_guard",
-            "test_tamper_guard": "python -m talos_gates.test_tamper --strict",
-            "ast_security_guard": "python -m talos_gates.ast_guard --strict",
-        }
-        if gate_name not in builtin_gates:
-            raise ValueError(
-                f"Гейт '{gate_name}' не найден ни в talos.yaml, ни в встроенных. "
-                f"Доступные встроенные: {list(builtin_gates)}"
-            )
-        from talos_core.config import GateDefinition
-
-        gates = {gate_name: GateDefinition(command=builtin_gates[gate_name])}
-    else:
-        gates = {gate_name: cfg.gates[gate_name]}
+    gates = _resolve_single_gate(gate_name, cfg)
 
     runner = GateRunner(gates, cwd=cwd)
     result = runner.run_gate(gate_name)
 
-    # optional-гейт (advisory): провал не блокирует lifecycle задачи
     skipped_advisory = result.status == "skipped" and not result.passed
-
     if task_id is None:
         active = store.get_active_task()
         task_id = active.id if active else None
 
-    if task_id and not skipped_advisory:
-        if not result.passed:
-            store.block_task(task_id, reason=f"Gate failed: {gate_name} (exit {result.exit_code})")
-        else:
-            task = store.get_task(task_id)
-            if task and task.status == "Blocked":
-                store.unblock_task(task_id)
+    if not skipped_advisory:
+        _sync_task_status(
+            store, task_id, result.passed, f"Gate failed: {gate_name} (exit {result.exit_code})"
+        )
 
-    snapshot_hash = result.snapshot or ""
-    if not snapshot_hash:
-        from talos_gates.verifier import get_snapshot_hash
+    snapshot_hash = result.snapshot or get_snapshot_hash(cwd)
+    _save_gate_verification(store, task_id, gate_name, snapshot_hash, result, cwd, session_id)
 
-        snapshot_hash = get_snapshot_hash(cwd)
-
-    if task_id and hasattr(store, "path") and store.path:
-        try:
-            from talos_gates.verifier import VerificationStore
-
-            vstore = VerificationStore(str(store.path))
-            vstore.save(
-                task_id=task_id,
-                gate_name=gate_name,
-                snapshot_hash=snapshot_hash,
-                passed=result.passed,
-                exit_code=result.exit_code,
-                output=result.output,
-                duration_sec=result.duration_sec,
-                cwd=cwd,
-                session_id=session_id,
-            )
-        except Exception:
-            pass
+    lifecycle = (
+        "advisory_skipped"
+        if skipped_advisory
+        else "blocked"
+        if not result.passed and task_id
+        else "unblocked"
+        if result.passed
+        else "no_task"
+    )
 
     return {
         "gate": gate_name,
@@ -105,96 +162,29 @@ def run_gate_handler(store: ChronosTaskStore, args: dict[str, Any]) -> dict[str,
         "output": result.output[:4000] if result.output else "",
         "task_id": task_id,
         "snapshot_hash": snapshot_hash,
-        "lifecycle": (
-            "advisory_skipped"
-            if skipped_advisory
-            else "blocked"
-            if not result.passed and task_id
-            else "unblocked"
-            if result.passed
-            else "no_task"
-        ),
+        "lifecycle": lifecycle,
     }
 
 
-def run_all_gates_handler(store: ChronosTaskStore, args: dict[str, Any]) -> dict[str, Any]:
-    """Прогоняет все гейты из talos.yaml."""
-    from talos_gates.runner import GateRunner
+def _save_all_gate_verifications(
+    store: Any,
+    task_id: str | None,
+    results: list[Any],
+    current_snapshot: str,
+    cwd: str,
+    session_id: str,
+) -> None:
+    """Сохраняет записи верификации для всех выполненных гейтов."""
+    for r in results:
+        if not (r.status == "skipped" and r.passed):
+            _save_gate_verification(
+                store, task_id, r.gate_name, r.snapshot or current_snapshot, r, cwd, session_id
+            )
 
-    task_id = str(args["task_id"]) if args.get("task_id") else None
-    cwd = str(args.get("cwd") or os.environ.get("TALOS_CWD") or ".")
-    session_id = str(args.get("session") or "")
 
-    if task_id is None:
-        active = store.get_active_task()
-        task_id = active.id if active else None
-
-    cfg = resolve_gate_config(cwd)
-    if cfg is None or not cfg.gates:
-        from talos_core.config import GateDefinition
-
-        gates = {
-            "test_tamper_guard": GateDefinition(
-                command="python -m talos_gates.test_tamper --strict", fail_fast=True
-            ),
-            "ast_security_guard": GateDefinition(
-                command="python -m talos_gates.ast_guard --strict", fail_fast=True
-            ),
-            "quality_guard": GateDefinition(
-                command="python -m talos_gates.quality_guard", fail_fast=True
-            ),
-            "god_file_guard": GateDefinition(
-                command="python -m talos_gates.god_file_guard", fail_fast=False
-            ),
-        }
-    else:
-        gates = cfg.gates
-
-    runner = GateRunner(gates, cwd=cwd)
-    results = runner.run_all()
-
-    # optional-гейты (advisory) не блокируют: failed — только блокирующие провалы
-    failed = [r for r in results if not r.passed and r.status != "skipped"]
-    all_passed = len(failed) == 0
-
-    if task_id:
-        if not all_passed:
-            reason = f"Gates failed: {', '.join(r.gate_name for r in failed)}"
-            store.block_task(task_id, reason=reason)
-        else:
-            task = store.get_task(task_id)
-            if task and task.status == "Blocked":
-                store.unblock_task(task_id)
-
-    from talos_gates.verifier import get_snapshot_hash
-
-    current_snapshot = get_snapshot_hash(cwd)
-
-    if task_id and hasattr(store, "path") and store.path:
-        try:
-            from talos_gates.verifier import VerificationStore
-
-            vstore = VerificationStore(str(store.path))
-            for r in results:
-                if r.status == "skipped" and r.passed:
-                    # optional-гейт исключён из пакетного прогона — не прогонялся,
-                    # фиктивный PASS в Verifier не пишем
-                    continue
-                vstore.save(
-                    task_id=task_id,
-                    gate_name=r.gate_name,
-                    snapshot_hash=r.snapshot or current_snapshot,
-                    passed=r.passed,
-                    exit_code=r.exit_code,
-                    output=r.output,
-                    duration_sec=r.duration_sec,
-                    cwd=cwd,
-                    session_id=session_id,
-                )
-        except Exception:
-            pass
-
-    summary = [
+def _build_gate_summary(results: list[Any], current_snapshot: str) -> list[dict[str, Any]]:
+    """Формирует список сводки результатов гейтов."""
+    return [
         {
             "gate": r.gate_name,
             "passed": r.passed,
@@ -207,6 +197,44 @@ def run_all_gates_handler(store: ChronosTaskStore, args: dict[str, Any]) -> dict
         for r in results
     ]
 
+
+def run_all_gates_handler(store: ChronosTaskStore, args: dict[str, Any]) -> dict[str, Any]:
+    """Прогоняет все гейты из talos.yaml."""
+    from talos_gates.runner import GateRunner
+    from talos_gates.verifier import get_snapshot_hash
+
+    task_id = str(args["task_id"]) if args.get("task_id") else None
+    cwd = str(args.get("cwd") or os.environ.get("TALOS_CWD") or ".")
+    session_id = str(args.get("session") or "")
+
+    if task_id is None:
+        active = store.get_active_task()
+        task_id = active.id if active else None
+
+    cfg = resolve_gate_config(cwd)
+    gates = _resolve_all_gates(cfg)
+
+    runner = GateRunner(gates, cwd=cwd)
+    results = runner.run_all()
+
+    failed = [r for r in results if not r.passed and r.status != "skipped"]
+    all_passed = len(failed) == 0
+
+    reason = f"Gates failed: {', '.join(r.gate_name for r in failed)}" if not all_passed else ""
+    _sync_task_status(store, task_id, all_passed, reason)
+
+    current_snapshot = get_snapshot_hash(cwd)
+    _save_all_gate_verifications(store, task_id, results, current_snapshot, cwd, session_id)
+    summary = _build_gate_summary(results, current_snapshot)
+
+    lifecycle = (
+        f"blocked (reason: {', '.join(r.gate_name for r in failed)})"
+        if not all_passed and task_id
+        else "unblocked"
+        if all_passed and task_id
+        else "no_task"
+    )
+
     return {
         "all_passed": all_passed,
         "total": len(results),
@@ -214,15 +242,10 @@ def run_all_gates_handler(store: ChronosTaskStore, args: dict[str, Any]) -> dict
         "failed": len(failed),
         "task_id": task_id,
         "snapshot_hash": current_snapshot,
-        "lifecycle": (
-            f"blocked (reason: {', '.join(r.gate_name for r in failed)})"
-            if not all_passed and task_id
-            else "unblocked"
-            if all_passed and task_id
-            else "no_task"
-        ),
+        "lifecycle": lifecycle,
         "gates": summary,
     }
+
 
 
 def get_context_handler(store: ChronosTaskStore, args: dict[str, Any]) -> str:
@@ -236,11 +259,21 @@ def get_context_handler(store: ChronosTaskStore, args: dict[str, Any]) -> str:
         # Auto-claim без session: анонимная сессия проходит тот же lock-контур,
         # что и именованная (паритет: лок + промоция In Progress).
         session = f"anon-{uuid4().hex[:8]}"
-    target = store.get_active_task()
-    lock_manager = LockManager(os.environ.get("TALOS_LOCKS_PATH") or ".talos/locks.json")
+    if os.environ.get("TALOS_LOCKS_PATH"):
+        import warnings
+
+        warnings.warn(
+            "TALOS_LOCKS_PATH is deprecated; locks are stored in the database SSOT",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        lock_manager = LockManager(lock_file=os.environ["TALOS_LOCKS_PATH"])
+    else:
+        lock_manager = LockManager(store=store)
+    target = None
     held = lock_manager.get_session_task(session)
     if held:
-        target = store.get_task(held.task_id) or target
+        target = store.get_task(held.task_id)
     if target is None:
         for candidate in store.get_ready_candidates():
             if lock_manager.is_locked(candidate.id, session_id=session, task_meta=candidate.meta):
@@ -266,3 +299,39 @@ def get_context_handler(store: ChronosTaskStore, args: dict[str, Any]) -> str:
     cfg = resolve_gate_config(str(args.get("cwd") or os.environ.get("TALOS_CWD") or "."))
     budget = cfg.settings.context_budget_tokens if cfg else None
     return WindowedContextProjector.project_task(target, context_budget_tokens=budget).to_yaml()
+
+
+def format_commit_message_handler(store: ChronosTaskStore, args: dict[str, Any]) -> dict[str, Any]:
+    """Обработчик генерации Conventional Commit сообщения по карточке задачи."""
+    from chronos_mcp.commit_formatter import format_commit_from_task
+
+    task_id = str(args.get("id") or args.get("task_id") or "").strip()
+    target = None
+
+    if task_id:
+        target = store.get_task(task_id)
+        if target is None:
+            raise ValueError(f"Задача '{task_id}' не найдена в Chronos SSOT")
+    else:
+        target = store.get_active_task()
+        if target is None:
+            candidates = store.get_ready_candidates() if hasattr(store, "get_ready_candidates") else []
+            if candidates:
+                target = candidates[0]
+
+    if target is None:
+        raise ValueError("Задача не указана и нет активной задачи в работе ('In Progress' / 'Ready')")
+
+    res = format_commit_from_task(
+        target,
+        override_type=str(args["type"]) if args.get("type") else None,
+        override_scope=str(args["scope"]) if args.get("scope") is not None else None,
+        override_summary=str(args["summary"]) if args.get("summary") else None,
+        action=str(args.get("action") or "closes"),
+        include_subtasks=bool(args.get("include_subtasks", True)),
+        include_invariants=bool(args.get("include_invariants", True)),
+        include_gates=bool(args.get("include_gates", True)),
+        breaking_change=str(args["breaking_change"]) if args.get("breaking_change") else None,
+        extra_body=str(args["body"]) if args.get("body") else None,
+    )
+    return res.to_dict()
