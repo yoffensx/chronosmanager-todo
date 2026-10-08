@@ -131,6 +131,7 @@ CANONICAL_BOARDS: frozenset[str] = frozenset(
         "sybil-recon",
         "patched-chromium",
         "aegis-harness",
+        "talos-supervisor",
         "chronosmanager-todo",
         "metis-notes-keeper",
         "poe-bot",
