@@ -13,12 +13,12 @@ if TYPE_CHECKING:
 
 def resolve_gate_config(cwd: str) -> TalosPipelineConfig | None:
     """Загружает talos.yaml из cwd или TALOS_CONFIG. Возвращает None если не найден."""
-    from talos_core.config import TalosPipelineConfig
-
-    cfg_path = os.environ.get("TALOS_CONFIG") or os.path.join(cwd, "talos.yaml")
     try:
+        from talos_core.config import TalosPipelineConfig
+
+        cfg_path = os.environ.get("TALOS_CONFIG") or os.path.join(cwd, "talos.yaml")
         return TalosPipelineConfig.load_from_file(cfg_path)
-    except (FileNotFoundError, Exception):
+    except (ImportError, FileNotFoundError, Exception):
         return None
 
 
@@ -248,28 +248,45 @@ def run_all_gates_handler(store: ChronosTaskStore, args: dict[str, Any]) -> dict
 
 
 
-def get_context_handler(store: ChronosTaskStore, args: dict[str, Any]) -> str:
-    """Оконная проекция активной задачи."""
-    from talos_core.lock_manager import LockManager
-    from talos_core.projector import WindowedContextProjector
+def _project_context_fallback(target: TaskCard, lease_generation: int = 1) -> str:
+    subtasks_list = "\n".join([f"  - id: '{s.id}'\n    title: '{s.title}'\n    done: {str(s.done).lower()}" for s in target.subtasks])
+    return f"""task_id: '{target.id}'
+title: '{target.title}'
+status: '{target.status}'
+priority: '{target.priority}'
+board: '{target.board}'
+lease_generation: {lease_generation}
+description: |
+  {target.description}
+subtasks:
+{subtasks_list}
+"""
 
+
+def get_context_handler(store: ChronosTaskStore, args: dict[str, Any]) -> str:
+    """Оконная проекция активной задачи с поддержкой Zero-Trust Task Leases (ADR-0013)."""
     session = str(args.get("session")) if args.get("session") else None
     agent = str(args.get("agent") or "agent")
     if session is None:
         # Auto-claim без session: анонимная сессия проходит тот же lock-контур,
         # что и именованная (паритет: лок + промоция In Progress).
         session = f"anon-{uuid4().hex[:8]}"
-    if os.environ.get("TALOS_LOCKS_PATH"):
-        import warnings
 
-        warnings.warn(
-            "TALOS_LOCKS_PATH is deprecated; locks are stored in the database SSOT",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        lock_manager = LockManager(lock_file=os.environ["TALOS_LOCKS_PATH"])
-    else:
-        lock_manager = LockManager(store=store)
+    try:
+        from talos_core.lock_manager import LockManager
+        if os.environ.get("TALOS_LOCKS_PATH"):
+            import warnings
+            warnings.warn(
+                "TALOS_LOCKS_PATH is deprecated; locks are stored in the database SSOT",
+                DeprecationWarning,
+                stacklevel=2,
+            )
+            lock_manager = LockManager(lock_file=os.environ["TALOS_LOCKS_PATH"])
+        else:
+            lock_manager = LockManager(store=store)
+    except ImportError:
+        lock_manager = store  # store напрямую реализует acquire_lock/release_lock/is_locked/get_session_task
+
     target = None
     held = lock_manager.get_session_task(session)
     if held:
@@ -296,9 +313,22 @@ def get_context_handler(store: ChronosTaskStore, args: dict[str, Any]) -> str:
             return f"Все доступные задачи залочены другими сессиями; сессия '{session}' ожидает освобождения."
     if not target:
         return "Нет активной задачи в статусе 'In Progress'."
+
+    # Захват lease в SQLite SSOT (ADR-0013)
+    lease = store.acquire_lease(target.id, holder=session, ttl_seconds=300)
+    lease_gen = lease.generation
+
     cfg = resolve_gate_config(str(args.get("cwd") or os.environ.get("TALOS_CWD") or "."))
     budget = cfg.settings.context_budget_tokens if cfg else None
-    return WindowedContextProjector.project_task(target, context_budget_tokens=budget).to_yaml()
+
+    try:
+        from talos_core.projector import WindowedContextProjector
+        res_yaml = WindowedContextProjector.project_task(target, context_budget_tokens=budget).to_yaml()
+        if "lease_generation:" not in res_yaml:
+            res_yaml += f"\nlease_generation: {lease_gen}\n"
+        return res_yaml
+    except ImportError:
+        return _project_context_fallback(target, lease_generation=lease_gen)
 
 
 def format_commit_message_handler(store: ChronosTaskStore, args: dict[str, Any]) -> dict[str, Any]:

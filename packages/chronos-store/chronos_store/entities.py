@@ -19,6 +19,25 @@ class Subtask:
 
 
 @dataclass
+class TaskLease:
+    task_id: str
+    holder: str
+    generation: int
+    expires_at: str
+    created_at: str = ""
+
+
+@dataclass
+class TaskLock:
+    task_id: str
+    agent_name: str
+    session_id: str
+    acquired_at: float
+    expires_at: float
+    mutation_lock: bool = False
+
+
+@dataclass
 class TaskCard:
     id: str
     title: str

@@ -457,6 +457,33 @@ TOOLS: list[dict] = [
             },
         },
     },
+    {
+        "name": "renew_lease",
+        "description": "Renew active task lease heartbeat with fencing token verification (ADR-0013).",
+        "inputSchema": {
+            "type": "object",
+            "required": ["task_id", "holder"],
+            "properties": {
+                "task_id": {"type": "string"},
+                "holder": {"type": "string"},
+                "generation": {"type": "number", "description": "Current lease generation fencing token"},
+                "ttl_seconds": {"type": "number", "description": "Lease TTL in seconds (default 300)"},
+            },
+        },
+    },
+    {
+        "name": "release_lease",
+        "description": "Release task lease on completion or transfer (ADR-0013).",
+        "inputSchema": {
+            "type": "object",
+            "required": ["task_id", "holder"],
+            "properties": {
+                "task_id": {"type": "string"},
+                "holder": {"type": "string"},
+                "generation": {"type": "number", "description": "Current lease generation fencing token"},
+            },
+        },
+    },
 ]
 
 

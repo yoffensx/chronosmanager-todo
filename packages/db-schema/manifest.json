@@ -72,6 +72,12 @@
 			"file": "0012_boards_is_active.sql",
 			"description": "board is_active marker + unique index (активная рабочая доска)",
 			"sha384": "784ddfe2406d53c2bb06b190d43423e784908af7e40245a6f6840a45f0204734f7d16670459ae33510f114ea2fea03cc"
+		},
+		{
+			"version": 13,
+			"file": "0013_task_leases.sql",
+			"description": "task_leases & idempotency_keys (Zero-Trust Leases, Fencing & Durable Execution, ADR-0013)",
+			"sha384": "3f160e952c607e2709839f6b1cfb1c94be10ad6110345b89d9c5d2bf69e051ab90a1aab293e95f2d2940b251faabed94"
 		}
 	]
 }

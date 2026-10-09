@@ -48,6 +48,8 @@
 | 9 | `0009_boards_archive_group.sql` | архив и группы досок: `boards.archived_at`, `boards.group_name` |
 | 10 | `0010_performance_indexes.sql` | индексы горячих запросов снапшота (`deleted_at, position` и др.) |
 | 11 | `0011_drop_updated_at_triggers.sql` | демонтаж триггеров `tasks/boards_updated_at`: бамп `updated_at` — в самих UPDATE |
+| 12 | `0012_boards_is_active.sql` | активная рабочая доска `boards.is_active` + уникальный индекс |
+| 13 | `0013_task_leases.sql` | task_leases (Zero-Trust Leases & Fencing) + idempotency_keys (ADR-0013) |
 
 **Шим-колонки (исключение из правила «только миграцией»):** `columns.wip_limit` и
 `tasks.dependency_ids` исторически добавлялись runtime-шимом GUI

@@ -1,21 +1,25 @@
-# ADR-0003: Версионированные SQL-миграции, два раннера
+# ADR-0003: Версионированные SQL-миграции и единый SSOT manifest.json
 
-- **Статус:** accepted
-- **Дата:** 2026-09-30
+- **Статус:** accepted (уточнен по ADR-0008/0012)
+- **Дата:** 2026-09-30 (актуализирован 2026-10-09)
 
 ## Контекст
 
-Два рантайма (Tauri sqlx + Electron better-sqlite3) могли разойтись по схеме.
+Рантаймы десктопа (Tauri 2 sqlx) и Python MCP/REST сервера (`chronos_sqlite.py`, `chronos_pg.py`) должны иметь 100% строгий паритет схемы без расхождений.
 
 ## Решение
 
+- Единый SSOT схемы — каталог `packages/db-schema/migrations/` и декларативный манифест `packages/db-schema/manifest.json`.
 - Один домен — один файл `NNNN_<домен>.sql`, номера только вперёд; внутри файла — таблицы + его индексы/триггеры.
-- Иммутабельность после релиза; фикс — новой миграцией.
-- Регистрация в двух раннерах: `src-tauri/src/db.rs` (трекинг `_sqlx_migrations`) + `electron/main.ts` (трекинг `schema_migrations`).
-- Контракт `tests/schema-contract.test.cjs` падает при рассинхроне.
+- Иммутабельность после релиза; фикс — новой версионированной миграцией.
+- Исполнение в рантаймах:
+  - Tauri 2 Rust: `apps/desktop/src-tauri/src/db.rs` (трекинг `_sqlx_migrations`).
+  - Python / REST / MCP: `chronos_store.chronos_sqlite` (трекинг `schema_migrations`).
+- Легаси Electron-раннер полностью удален.
+- Контракт `tests/test_migration_parity.py` и `tests/schema-contract.test.cjs` валидирует хэши sha384 миграций.
 - `IF NOT EXISTS` — осознанно (сходимость на БД до трекинга); `PRAGMA foreign_keys` — на соединении, не в миграциях.
 
 ## Последствия
 
-- Схема эволюционирует без потерь данных; repair старых БД — одним `DELETE FROM _sqlx_migrations`.
-- Правила и шимы — `src-tauri/database/README.md`.
+- Схема эволюционирует без потерь данных; 100% паритет всех раннеров и wheel package-data.
+- Правила и схема — `packages/db-schema/README.md`.

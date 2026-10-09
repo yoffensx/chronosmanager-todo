@@ -71,8 +71,8 @@
 - [ ] **Idempotency Keys:**
   - Таблица `idempotency_keys` (`key`, `operation`, `result_json`, `created_at`).
   - Защита от двойного `finalize_task` и дублирования подзадач при ретраях оркестратора (кейс c21).
-- [ ] **Интеграция с Durable Orchestrator (Temporal / Волна 3):**
-  - Поддержка связки с workflow-рантаймом Temporal (`SolveTaskWorkflow` / `CoordinatorWorkflow`).
+- [x] **Интеграция с Durable Orchestrator (Temporal / Волна 3):**
+  - Поддержка связки с workflow-рантаймом Temporal (`SolveTaskWorkflow` / `CoordinatorWorkflow` в `aegis-harness`, ADR-0009).
   - Outbox-события `chronos.card_moved.v1` в NATS JetStream для бессерверного запуска workflow.
   - Обязательная проверка PASS-квитанции `VerificationStore` перед переводом в Done (`finalize_task`).
 - [ ] **Устранение расхождений миграций и раннеров (Волна 0):**

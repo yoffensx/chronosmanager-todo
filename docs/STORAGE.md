@@ -97,15 +97,30 @@ Chronosmanager поддерживает несколько бэкендов хр
 
 ## 4. Жизненный цикл миграций
 
-Миграции располагаются в `packages/db-schema/migrations/` (SSOT схемы, ADR-0008; `0001_core_kanban.sql` .. `0011_drop_updated_at_triggers.sql`), правила ведения — [packages/db-schema/README.md](../packages/db-schema/README.md).
+Миграции располагаются в `packages/db-schema/migrations/` (SSOT схемы, ADR-0008; `0001_core_kanban.sql` .. `0013_task_leases.sql`), декларативный реестр — `packages/db-schema/manifest.json`.
+
+### Таблица миграций (SSOT manifest.json):
+| Версия | Файл | Описание |
+| :--- | :--- | :--- |
+| 1 | `0001_core_kanban.sql` | core kanban: boards, columns, tasks |
+| 2 | `0002_labels.sql` | labels and task_labels |
+| 3 | `0003_subtasks.sql` | subtasks |
+| 4 | `0004_calendar.sql` | calendars and calendar_events |
+| 5 | `0005_templates.sql` | templates |
+| 6 | `0006_columns_kind_blocked.sql` | column kinds (todo/in_progress/blocked/done) + seed Blocked |
+| 7 | `0007_columns_kind_ready.sql` | column kind ready + seed Ready (модель Hermes, ADR-0006) |
+| 8 | `0008_canonical_column_names.sql` | canonical column names + position index |
+| 9 | `0009_boards_archive_group.sql` | board archive + board groups (sidebar АКТИВ/АРХИВ, кластеризация) |
+| 10 | `0010_performance_indexes.sql` | performance indexes for snapshot queries (deleted_at+position и др.) |
+| 11 | `0011_drop_updated_at_triggers.sql` | drop tasks/boards updated_at triggers (bump перенесён в UPDATE) |
+| 12 | `0012_boards_is_active.sql` | board is_active marker + unique index (активная рабочая доска) |
+| 13 | `0013_task_leases.sql` | task_leases & idempotency_keys (Zero-Trust Leases, Fencing & Durable Execution, ADR-0013) |
 
 ### Правила добавления миграций:
 1. **Строго последовательная нумерация:** Новые миграции именуются как `NNNN_<домен>.sql`.
 2. **Иммутабельность:** После выпуска релиза модифицировать существующие файлы миграций строго запрещено. Любые исправления выполняются только через новую накатываемую миграцию.
-3. **Паритет раннеров:** Миграция обязательно регистрируется в обоих раннерах:
-   - `apps/desktop/src-tauri/src/db.rs` (Tauri прод-рантайм);
-   - `electron/main.ts` (второй раннер для контрактного теста).
-4. **Автоматический контроль:** Тест `tests/schema-contract.test.cjs` проверяет соответствие зарегистрированных миграций файлам на диске и завершается ошибкой при рассинхронизации.
+3. **Единый SSOT манифест:** Миграция обязательно регистрируется в `packages/db-schema/manifest.json` со своим sha384.
+4. **Автоматический контроль:** Тест `tests/test_migration_parity.py` проверяет соответствие зарегистрированных миграций файлам на диске и завершается ошибкой при рассинхронизации.
 
 ---
 
@@ -118,4 +133,4 @@ Chronosmanager поддерживает несколько бэкендов хр
 DELETE FROM _sqlx_migrations;
 ```
 
-После перезапуска приложения sqlx повторно применит миграции 0001–0011. Так как все скрипты содержат конструкции `CREATE TABLE IF NOT EXISTS`, пользовательские данные сохраняются в полном объеме.
+После перезапуска приложения sqlx повторно применит миграции 0001–0013. Так как все скрипты содержат конструкции `CREATE TABLE IF NOT EXISTS`, пользовательские данные сохраняются в полном объеме.

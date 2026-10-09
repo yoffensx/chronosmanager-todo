@@ -1,0 +1,31 @@
+{
+  "count": 25,
+  "tools": [
+    "list_projects",
+    "list_boards",
+    "get_active_board",
+    "set_active_board",
+    "explain_board_routing",
+    "init_repo",
+    "list_tasks",
+    "get_task",
+    "create_task",
+    "update_task",
+    "move_task",
+    "create_subtask",
+    "decompose_task",
+    "update_subtask",
+    "get_context",
+    "search_tasks",
+    "finalize_task",
+    "audit_tasks",
+    "run_gate",
+    "run_all_gates",
+    "suggest_improvements",
+    "enhance_prompt",
+    "format_commit_message",
+    "renew_lease",
+    "release_lease"
+  ],
+  "sha256": "29eb02f2b5d401afa7011e3923e5114ccd712093206d806d177a1456c319ad9c"
+}

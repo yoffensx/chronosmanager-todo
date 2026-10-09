@@ -72,7 +72,6 @@ def test_get_context_auto_claim_without_session_promotes_and_locks(
     store: ChronosTaskStore, locks_path: Path
 ) -> None:
     from chronos_mcp.handlers import get_context_handler
-    from talos_core.lock_manager import LockManager
 
     card = _ready_with_subtask(store, "auto-claim цель")
 
@@ -81,9 +80,8 @@ def test_get_context_auto_claim_without_session_promotes_and_locks(
     assert card.id in text
     claimed = store.get_task(card.id)
     assert claimed is not None and claimed.status == "In Progress"
-    # Анонимная сессия держит лок — второй вызов не перехватит задачу
-    lm = LockManager(str(locks_path))
-    assert lm.is_locked(card.id, session_id="other-session")
+    # Анонимная сессия держит лок в SSOT — второй вызов не перехватит задачу
+    assert store.is_locked(card.id, session_id="other-session")
 
 
 def test_get_context_skips_card_without_subtasks(

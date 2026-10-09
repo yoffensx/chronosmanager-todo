@@ -85,7 +85,10 @@ class BusE2ETest(unittest.TestCase):
             from chronos_api.bus import Materializer
 
             m = Materializer(TEST_NATS_URL, "", "", self.store)
-            asyncio.create_task(m.start())
+            background_tasks: set[asyncio.Task] = set()
+            task = asyncio.create_task(m.start())
+            background_tasks.add(task)
+            task.add_done_callback(background_tasks.discard)
             for _ in range(40):  # до 20 с на дрейф до карточки
                 await asyncio.sleep(0.5)
                 hits = [c for c in self.store.list_tasks() if c.id and "example.com" in c.title]

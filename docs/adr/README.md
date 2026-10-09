@@ -13,8 +13,8 @@
 | **0006** | [0006-kanban-lifecycle.md](0006-kanban-lifecycle.md) | Канонические роли колонок (`kind`) и жизненный цикл задач | ✅ accepted | 2026-09-30 |
 | **0007** | [0007-github-releases-and-distribution.md](0007-github-releases-and-distribution.md) | GitHub Releases, дистрибуция инсталляторов и стабилизация репозитория | ✅ accepted | 2026-10-01 |
 | **0008** | [0008-monorepo-taxonomy-db-schema-ssot.md](0008-monorepo-taxonomy-db-schema-ssot.md) | Монорепо-таксономия (apps/services/packages/tools) и единый SSOT схемы в packages/db-schema | ✅ accepted | 2026-10-02 |
-| **0009** | — | Зарезервировано / синхронизация таксономии Aegis | ℹ️ reserved | 2026-10-02 |
-| **0010** | — | Зарезервировано / интеграция Talos Supervisor | ℹ️ reserved | 2026-10-02 |
-| **0011** | — | Зарезервировано / перенос в meta-репозиторий (ADR-0011 aegis-platform) | ℹ️ reserved | 2026-10-02 |
+| **0009** | [0009-reserved-aegis-taxonomy-sync.md](0009-reserved-aegis-taxonomy-sync.md) | Зарезервировано / синхронизация таксономии Aegis | ℹ️ reserved | 2026-10-02 |
+| **0010** | [0010-reserved-talos-supervisor-integration.md](0010-reserved-talos-supervisor-integration.md) | Зарезервировано / интеграция Talos Supervisor | ℹ️ reserved | 2026-10-02 |
+| **0011** | [0011-reserved-meta-repo-transfer.md](0011-reserved-meta-repo-transfer.md) | ChronosPgTaskStore и REST API для платформы | ✅ accepted | 2026-10-02 |
 | **0012** | [0012-root-taxonomy-ops-and-edge.md](0012-root-taxonomy-ops-and-edge.md) | Уточнение корня: ops/, edge=services, ликвидация gui//scripts//supabase/ | ✅ accepted | 2026-10-02 |
 | **0013** | [0013-task-leases-fencing-and-durable-orchestration.md](0013-task-leases-fencing-and-durable-orchestration.md) | Zero-Trust Task Leases, Fencing Tokens и интеграция с Durable Orchestrator (Temporal) | ✅ accepted | 2026-10-09 |

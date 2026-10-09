@@ -30,35 +30,28 @@ function copyDatabaseMigrations(): Plugin {
 	};
 }
 
-// Прод-CSP для десктоп-сборок (Electron грузит file://, Tauri — свой протокол;
-// dev-сервер не трогаем: vite-пreamble/HMR требуют inline-скриптов). Значение
-// синхронно app.security.csp в src-tauri/tauri.conf.json — меняй оба места.
-const DESKTOP_CSP = [
-	"default-src 'self'",
-	"script-src 'self' https://accounts.google.com",
-	// Шрифты самохостятся (gui/app/fonts.css) — Google Fonts CDN из CSP убран.
-	"style-src 'self' 'unsafe-inline'",
-	"font-src 'self' data:",
-	"img-src 'self' data: blob:",
-	"connect-src 'self' ipc: http://ipc.localhost tauri: http://tauri.localhost https://*.supabase.co wss://*.supabase.co https://*.googleapis.com https://accounts.google.com",
-	"frame-src https://accounts.google.com",
-	"object-src 'none'",
-	"base-uri 'self'",
-	"form-action 'self'",
-].join("; ");
-
 // Injects the CSP meta tag only into the built dist/index.html.
+// SSOT: app.security.csp из src-tauri/tauri.conf.json (ADR-0005)
 function cspMeta(): Plugin {
 	return {
 		name: "chronos-csp-meta",
 		apply: "build",
 		transformIndexHtml() {
+			const tauriConfPath = path.resolve(__dirname, "src-tauri/tauri.conf.json");
+			let csp = "";
+			if (fs.existsSync(tauriConfPath)) {
+				const conf = JSON.parse(fs.readFileSync(tauriConfPath, "utf-8"));
+				csp = conf?.app?.security?.csp || "";
+			}
+			if (!csp) {
+				throw new Error("CSP configuration not found in src-tauri/tauri.conf.json");
+			}
 			return [
 				{
 					tag: "meta",
 					attrs: {
 						"http-equiv": "Content-Security-Policy",
-						content: DESKTOP_CSP,
+						content: csp,
 					},
 					injectTo: "head-prepend",
 				},

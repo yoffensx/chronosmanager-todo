@@ -77,7 +77,10 @@ def applied_versions(con: sqlite3.Connection) -> dict[int, bytes | None]:
 def cmd_status(args: argparse.Namespace) -> int:
     migrations = list_migration_files(Path(args.migrations_dir))
     with open_ro(args.db) as con:
-        applied = applied_versions(con)
+        try:
+            applied = applied_versions(con)
+        finally:
+            con.close()
     for version, fname, _ in migrations:
         mark = "applied" if version in applied else "pending"
         print(f"  [{version:04d}] {fname}: {mark}")
@@ -90,7 +93,10 @@ def cmd_status(args: argparse.Namespace) -> int:
 def cmd_verify(args: argparse.Namespace) -> int:
     migrations = list_migration_files(Path(args.migrations_dir))
     with open_ro(args.db) as con:
-        applied = applied_versions(con)
+        try:
+            applied = applied_versions(con)
+        finally:
+            con.close()
     errors = 0
     for version, fname, path in migrations:
         if version not in applied:
@@ -110,37 +116,37 @@ def cmd_verify(args: argparse.Namespace) -> int:
 
 def cmd_apply(args: argparse.Namespace) -> int:
     migrations = list_migration_files(Path(args.migrations_dir))
-    con = sqlite3.connect(args.db)
-    try:
-        con.execute(
-            "CREATE TABLE IF NOT EXISTS _sqlx_migrations ("
-            "version INTEGER PRIMARY KEY, description TEXT, installed_on TEXT, "
-            "success INTEGER, checksum BLOB, execution_time INTEGER)"
-        )
-        applied = applied_versions(con)
-        manifest = {m["version"]: m for m in load_manifest()}
-        pending = [(v, f, p) for v, f, p in migrations if v not in applied]
-        if not pending:
-            print("apply: нечего применять")
-            return 0
-        for version, fname, path in pending:
-            sql = path.read_text(encoding="utf-8")
-            checksum = manifest[version]["sha384"]
-            print(f"  [{version:04d}] applying {fname}...")
-            con.executescript(sql)
+    with sqlite3.connect(args.db) as con:
+        try:
             con.execute(
-                "INSERT INTO _sqlx_migrations "
-                "(version, description, installed_on, success, checksum, execution_time) "
-                "VALUES (?, ?, datetime('now'), 1, ?, 0)",
-                (version, fname, bytes.fromhex(checksum)),
+                "CREATE TABLE IF NOT EXISTS _sqlx_migrations ("
+                "version INTEGER PRIMARY KEY, description TEXT, installed_on TEXT, "
+                "success INTEGER, checksum BLOB, execution_time INTEGER)"
             )
-            con.commit()
-            print(f"  [{version:04d}] ok")
-        return 0
-    except sqlite3.Error as exc:
-        con.rollback()
-        print(f"apply: FAIL: {exc}", file=sys.stderr)
-        return 1
+            applied = applied_versions(con)
+            manifest = {m["version"]: m for m in load_manifest()}
+            pending = [(v, f, p) for v, f, p in migrations if v not in applied]
+            if not pending:
+                print("apply: нечего применять")
+                return 0
+            for version, fname, path in pending:
+                sql = path.read_text(encoding="utf-8")
+                checksum = manifest[version]["sha384"]
+                print(f"  [{version:04d}] applying {fname}...")
+                con.executescript(sql)
+                con.execute(
+                    "INSERT INTO _sqlx_migrations "
+                    "(version, description, installed_on, success, checksum, execution_time) "
+                    "VALUES (?, ?, datetime('now'), 1, ?, 0)",
+                    (version, fname, bytes.fromhex(checksum)),
+                )
+                con.commit()
+                print(f"  [{version:04d}] ok")
+            return 0
+        except sqlite3.Error as exc:
+            con.rollback()
+            print(f"apply: FAIL: {exc}", file=sys.stderr)
+            return 1
     finally:
         con.close()
 

@@ -1,0 +1,198 @@
+"""Диспетчеризация MCP-инструментов Chronos (SLOC <= 350)."""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+from typing import Any
+
+from chronos_store.chronos_sqlite import (
+    BOARD_ALIASES,
+    CANONICAL_BOARDS,
+    ChronosTaskStore,
+    normalize_board_name,
+)
+from chronos_mcp.board_resolver import (
+    invalidate_routing_cache,
+    resolve_board_with_source,
+    resolve_default_board,
+)
+from chronos_mcp.handlers import (
+    format_commit_message_handler,
+    get_context_handler,
+    run_all_gates_handler,
+    run_gate_handler,
+)
+from chronos_mcp.task_enhancer import (
+    decompose_task_handler,
+    normalize_task_description,
+)
+
+
+def init_repo_handler(store: ChronosTaskStore, args: dict[str, Any]) -> dict[str, Any]:
+    board = str(args.get("board") or "").strip()
+    if not board:
+        raise ValueError("Missing required argument: board")
+    norm = normalize_board_name(board)
+    if norm in BOARD_ALIASES:
+        norm = BOARD_ALIASES[norm]
+    cwd = Path(str(args.get("cwd") or os.environ.get("TALOS_CWD") or ".")).resolve()
+    marker = cwd / ".chronos"
+    marker.write_text(f"board: {norm}\n", encoding="utf-8")
+    invalidate_routing_cache()
+    return {"status": "ok", "success": True, "path": str(marker), "board": norm}
+
+
+def explain_board_routing(store: ChronosTaskStore, cwd: str) -> dict[str, Any]:
+    board, source = resolve_board_with_source(store, cwd)
+    return {
+        "selected_board": board,
+        "matching_source": source,
+        "evaluation_chain": [{"step": 1, "source": source, "matched": True}],
+        "cwd": str(Path(cwd).resolve()),
+    }
+
+
+def execute_tool(name: str, args: dict[str, Any], store: ChronosTaskStore, perms: frozenset[str], op_id: str) -> Any:
+    if name == "list_projects":
+        return store.list_projects()
+    if name == "list_boards":
+        return store.list_boards(str(args["project"]) if args.get("project") else None)
+    if name == "get_active_board":
+        b = store.get_active_board()
+        return b if b else {
+            "message": "Активная доска не выбрана явно (используется авто-определение)",
+            "resolved_default": resolve_default_board(store, str(args.get("cwd") or os.environ.get("TALOS_CWD") or ".")),
+        }
+    if name == "set_active_board":
+        target = str(args.get("project") or args.get("board") or "").strip()
+        if not target:
+            raise ValueError("Missing required argument: project")
+        res = store.set_active_board(target)
+        invalidate_routing_cache()
+        return res
+    if name == "delete_board":
+        target = str(args.get("project") or args.get("board") or "").strip()
+        if not target:
+            raise ValueError("Missing required argument: project")
+        res = store.delete_board(target)
+        invalidate_routing_cache()
+        return res
+    if name == "init_repo":
+        return init_repo_handler(store, args)
+    if name == "explain_board_routing":
+        return explain_board_routing(store, str(args.get("cwd") or os.environ.get("TALOS_CWD") or "."))
+    if name == "list_tasks":
+        status = str(args["status"]) if args.get("status") else None
+        project = str(args["project"]) if args.get("project") else None
+        return [
+            {
+                "id": c.id, "title": c.title, "status": c.status, "priority": c.priority, "board": c.board,
+                "subtasks_done": sum(1 for s in c.subtasks if s.done), "subtasks_total": len(c.subtasks),
+            }
+            for c in store.list_tasks(status=status, project=project)
+        ]
+    if name == "get_task":
+        card = store.get_task(str(args["id"]))
+        if card is None:
+            raise ValueError("Задача не найдена")
+        return {
+            "id": card.id, "title": card.title, "status": card.status, "board": card.board,
+            "description": card.description, "priority": card.priority, "phase": card.phase,
+            "invariants": card.invariants, "gates": card.gates,
+            "subtasks": [{"id": s.id, "title": s.title, "done": s.done} for s in card.subtasks],
+        }
+    if name == "create_task":
+        title = str(args.get("title") or "").strip()
+        if not title:
+            raise ValueError("Missing required argument: title")
+        desc = str(args.get("description") or "").strip()
+        if len(desc) < 50:
+            raise ValueError(
+                "Описание задачи (description) слишком короткое (< 50 символов). "
+                "Заполните канонический шаблон: Цель, Скоуп (файлы), Критерии сдачи (DoD) и Ограничения."
+            )
+        norm_desc = normalize_task_description(desc)
+        prio = str(args.get("priority") or "medium")
+        cwd_param = str(args.get("cwd") or os.environ.get("TALOS_CWD") or ".")
+        board_src = "explicit"
+        if args.get("project"):
+            proj = str(args["project"])
+        else:
+            proj, board_src = resolve_board_with_source(store, cwd_param)
+        card = store.create_task(project=proj, title=title, description=norm_desc, priority=prio)
+        return {"id": card.id, "title": card.title, "status": card.status, "board": card.board, "board_source": board_src, "priority": card.priority}
+    if name == "update_task":
+        desc = args.get("description")
+        if desc is not None and len(str(desc).strip()) < 50:
+            raise ValueError("Описание задачи слишком короткое (< 50 символов).")
+        norm_desc = normalize_task_description(str(desc)) if desc is not None else None
+        ok = store.update_task(str(args["id"]), title=args.get("title"), description=norm_desc, priority=args.get("priority"))
+        if not ok:
+            raise ValueError("Задача не найдена")
+        return {"id": args["id"], "success": True}
+    if name == "decompose_task":
+        return decompose_task_handler(store, args)
+    if name == "move_task":
+        if args.get("project"):
+            return store.move_task_to_board(str(args["id"]), str(args["project"]), str(args["column"]) if args.get("column") else None)
+        if not args.get("column"):
+            raise ValueError("column обязателен")
+        ok = store.set_task_status(str(args["id"]), str(args["column"]))
+        if not ok:
+            raise ValueError("Задача не найдена")
+        return {"id": args["id"], "column": args["column"]}
+    if name == "create_subtask":
+        tid = str(args.get("taskId") or "")
+        if not tid or not args.get("title"):
+            raise ValueError("Missing required arguments: taskId and title")
+        title = str(args["title"]).strip()
+        if len(title) < 10:
+            raise ValueError(
+                "Название подзадачи (title) слишком короткое (< 10 символов). "
+                "Сформулируйте конкретный шаг реализации (например: '[core] Реализация парсера: src/parser.py, DoD: unit-тесты passed')."
+            )
+        if args.get("lease_generation") is not None:
+            store.validate_lease_generation(tid, int(args["lease_generation"]))
+        sub = store.create_subtask(tid, title)
+        return {"id": sub.id, "title": sub.title}
+    if name == "update_subtask":
+        tid = str(args.get("taskId") or "")
+        if args.get("lease_generation") is not None:
+            store.validate_lease_generation(tid, int(args["lease_generation"]))
+        ok = store.update_subtask(tid, str(args.get("subtask") or args.get("title") or ""), bool(args.get("done", True)))
+        if not ok:
+            raise ValueError("Подзадача не найдена")
+        return {"success": True}
+    if name == "renew_lease":
+        lease = store.renew_lease(str(args.get("task_id") or ""), holder=str(args.get("holder") or ""), generation=int(args["generation"]) if args.get("generation") is not None else None, ttl_seconds=int(args.get("ttl_seconds") or 300))
+        return {"task_id": lease.task_id, "holder": lease.holder, "generation": lease.generation, "expires_at": lease.expires_at}
+    if name == "release_lease":
+        ok = store.release_lease(str(args.get("task_id") or ""), holder=str(args.get("holder") or ""), generation=int(args["generation"]) if args.get("generation") is not None else None)
+        return {"task_id": str(args.get("task_id") or ""), "released": ok}
+    if name == "get_context":
+        return get_context_handler(store, args)
+    if name == "search_tasks":
+        return store.search_tasks(str(args.get("query") or ""), int(args.get("limit") or 10))
+    if name == "finalize_task":
+        tid = str(args["id"])
+        if args.get("lease_generation") is not None:
+            store.validate_lease_generation(tid, int(args["lease_generation"]))
+        idemp = str(args.get("idempotency_key") or "")
+        if idemp:
+            cached = store.get_idempotency(idemp)
+            if cached:
+                return json.loads(cached)
+        out = store.finalize_task(tid, summary=args.get("summary"), force=bool(args.get("force")))
+        out["op_id"] = op_id
+        if idemp:
+            store.record_idempotency(idemp, "finalize_task", json.dumps(out))
+        return out
+    if name == "run_gate":
+        return run_gate_handler(store, args)
+    if name == "run_all_gates":
+        return run_all_gates_handler(store, args)
+    if name == "format_commit_message":
+        return format_commit_message_handler(store, args)
+    raise ValueError(f"Unknown tool: {name}")
