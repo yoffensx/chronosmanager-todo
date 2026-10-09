@@ -7,7 +7,7 @@
 ## 🏁 Веха 0: Фундамент и первый релиз (v0.1.0) — ✅ ВЫПОЛНЕНО
 
 - [x] **Миграция на Tauri 2:** полный отказ от Electron в прод-пайплайне в пользу легковесного Rust-рантайма.
-- [x] **SQLite как единый источник правды (SSOT):** версионированные миграции 0001–0011, иммутабельная схема.
+- [x] **SQLite как единый источник правды (SSOT):** версионированные миграции 0001–0012, иммутабельная схема по `packages/db-schema/manifest.json`.
 - [x] **Kanban Lifecycle Engine:** канонические роли `todo → ready → in_progress → blocked → done`, WIP-лимиты.
 - [x] **Календарное планирование:** интерактивные сетки месяца, недели и дня, движок повторений задач (daily, weekly, monthly, weekdays).
 - [x] **Pomodoro-таймер:** сессии глубокого фокуса, интеграция со статистикой и нативными уведомлениями Windows.
@@ -56,6 +56,42 @@
 - [ ] **chronos-api v0.2:** PG-адаптер `ChronosPgTaskStore` + издатель/потребитель шины (outbox), сборка и публикация образа.
 - [ ] **CLI/TUI:** `aegis task ls/add/move/done` с `--aggregate`, `link_commit_task` на карточках chronos, канбан-вкладка в TUI.
 - [ ] **Миграция второго писателя:** `athena-brain/chronos-client.ts` (прямой `node:sqlite` в `todo.db`) → `chronos-sdk`.
+
+---
+
+## ⚡ Веха 2.6: Zero-Trust Task Leases, Fencing & Durable Execution (ADR-0013) — В ПЛАНЕ
+
+- [ ] **Task Leases в SQLite SSOT (Волна 1):**
+  - Миграция `0013_task_leases.sql` (`task_id`, `holder`, `generation`, `expires_at`, `created_at`) в одной транзакции с `revision`.
+  - Ликвидация внешнего `locks.json` в пользу ACID-транзакций в SQLite.
+- [ ] **Fencing Tokens & Heartbeat:**
+  - `chronos__get_context` возвращает fencing-токен `lease_generation`.
+  - Мутации (`chronos__update_subtask`, `chronos__run_gate`, `chronos__finalize_task`) отклоняются без валидного `lease_generation` (защита от зомби-воркеров, кейс c22).
+  - Инструменты MCP `chronos__renew_lease` и `chronos__release_lease` с коротким TTL (300 с) и heartbeat-продлением.
+- [ ] **Idempotency Keys:**
+  - Таблица `idempotency_keys` (`key`, `operation`, `result_json`, `created_at`).
+  - Защита от двойного `finalize_task` и дублирования подзадач при ретраях оркестратора (кейс c21).
+- [ ] **Интеграция с Durable Orchestrator (Temporal / Волна 3):**
+  - Поддержка связки с workflow-рантаймом Temporal (`SolveTaskWorkflow` / `CoordinatorWorkflow`).
+  - Outbox-события `chronos.card_moved.v1` в NATS JetStream для бессерверного запуска workflow.
+  - Обязательная проверка PASS-квитанции `VerificationStore` перед переводом в Done (`finalize_task`).
+- [ ] **Устранение расхождений миграций и раннеров (Волна 0):**
+  - Единая переменная `CHRONOS_MIGRATIONS_DIR`, чтение манифеста из package-data wheel + тест установки из wheel в чистом venv.
+  - Депрекация и удаление легаси Electron-мигратора в `apps/desktop/electron`; паритет 3 раннеров (Rust/Node/Python) по sha384 в `schema-contract.test.cjs`.
+  - Автоматическая генерация снапшота инструментов в `apps/chronos-mcp/tools.snapshot.json` для тестов паритета в Talos и Harness.
+  - Снапшот `todo.db` + `VACUUM INTO` перед накатом, тест отката, CSP из одного источника (`tauri.conf.json`).
+- [ ] **Детализация Wave 1–4 (улучшение 2026-10-09):** heartbeat каждые TTL/3, lease-reaper, outbox `chronos.card_moved.v1`, методика M1 по `x-worker-id` + ABAB, O-минус file-checkpoint до Temporal, очереди/лимиты/mTLS/codec/SLO, кэш-формат `talos-gate-json/v1` — см. карточки `aegis-harness` (Волны 0–4 + desktop).
+
+---
+
+## 📦 Веха 2.7: Chronos Desktop Product + Token Security (Волна 5, независима)
+
+- [ ] **Export/Import:** JSON full-backup + Markdown-экспорт, import с dry-run, round-trip тесты.
+- [ ] **Quick Capture:** `Win+Alt+N` <200мс, фолбэк трей-меню.
+- [ ] **Подпись и обновления:** Authenticode MSI/NSIS, Tauri Updater staged 10%→100%.
+- [ ] **CSP единый:** генерация meta из `tauri.conf.json` + тест равенства.
+- [ ] **OAuth-токен:** Windows Credential Manager (`secure-store`/DPAPI), миграция из localStorage, запрет `localStorage.*token` тестом.
+- [ ] **Снапшоты БД:** ротация 10, `integrity_check` после restore.
 
 ---
 
