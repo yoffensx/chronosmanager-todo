@@ -45,7 +45,7 @@ chronosmanager/
 │   │   ├── src-tauri/          # Rust-бэкенд: конфиг, Rust-код (миграции вшиваются из packages/db-schema)
 │   │   ├── electron/           # Контрактный раннер миграций (второй раннер, вне прод-сборки)
 │   │   └── src/                # Entrypoint React (App, роутинг, глобальные стили)
-│   └── chronos-mcp/            # Python Chronos MCP (17 инструментов chronos__*, ex talos/apps/chronos-mcp)
+│   └── chronos-mcp/            # Python Chronos MCP (25 инструментов chronos__*, ex talos/apps/chronos-mcp)
 ├── packages/                   # Переиспользуемые библиотеки (ADR-0008)
 │   ├── db-schema/              # SSOT миграций SQLite и правил схемы
 │   ├── core/                   # @chronos/core — доменная логика без I/O
