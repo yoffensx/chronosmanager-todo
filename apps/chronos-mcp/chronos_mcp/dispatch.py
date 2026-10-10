@@ -9,10 +9,10 @@ from typing import Any
 
 from chronos_store.chronos_sqlite import (
     BOARD_ALIASES,
-    CANONICAL_BOARDS,
     ChronosTaskStore,
     normalize_board_name,
 )
+
 from chronos_mcp.board_resolver import (
     invalidate_routing_cache,
     resolve_board_with_source,

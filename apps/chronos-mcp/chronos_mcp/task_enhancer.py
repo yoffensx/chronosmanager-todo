@@ -11,12 +11,6 @@ from chronos_store.chronos_sqlite import ChronosTaskStore
 def normalize_task_description(desc: str) -> str:
     """Приводит описание задачи к 4 каноническим секциям Markdown."""
     raw = (desc or "").strip()
-    sections = [
-        "## 🎯 Цель и контекст",
-        "## 📂 Скоуп (файлы и модули)",
-        "## ✅ Критерии сдачи (DoD)",
-        "## 🛡️ Ограничения и инварианты",
-    ]
 
     has_canonical = all(s in raw for s in ["Цель", "Скоуп", "Критерии", "Ограничения"])
     if has_canonical:
@@ -70,17 +64,16 @@ def decompose_task_handler(store: ChronosTaskStore, args: dict[str, Any]) -> dic
         steps = [str(s).strip() for s in args["steps"] if len(str(s).strip()) >= 10]
     else:
         # Автогенерация шагов из описания (секций DoD или файлов)
-        raw_dod = ""
         for line in card.description.splitlines():
             if line.strip().startswith("- [ ]") or line.strip().startswith("- "):
-                clean = line.strip().lstrip("- [ ]").lstrip("- ").strip()
+                clean = line.strip().removeprefix("- [ ]").removeprefix("- ").strip()
                 if len(clean) >= 10:
                     steps.append(f"[core] {clean}")
 
         if not steps:
             steps = [
                 f"[core] Разработка и реализация {card.title[:30]}: src/, DoD: unit-тесты green",
-                f"[test] Написание тестов и верификация: tests/, DoD: make test passed",
+                "[test] Написание тестов и верификация: tests/, DoD: make test passed",
             ]
 
     created = []

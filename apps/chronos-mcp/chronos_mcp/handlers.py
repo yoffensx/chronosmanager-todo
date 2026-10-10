@@ -8,6 +8,7 @@ from uuid import uuid4
 
 if TYPE_CHECKING:
     from chronos_store.chronos_sqlite import ChronosTaskStore
+    from chronos_store.entities import TaskCard
     from talos_core.config import TalosPipelineConfig
 
 
