@@ -8,7 +8,9 @@ if TYPE_CHECKING:
     from chronos_store.chronos_sqlite import ChronosTaskStore
 
 
-def _suggest_next_action(pending_subs: list, total: int, done_count: int, task_title: str = "") -> str:
+def _suggest_next_action(
+    pending_subs: list, total: int, done_count: int, task_title: str = ""
+) -> str:
     """Генерирует умную подсказку следующего шага через TALOS Tool Router (Jev Oracle + FastPath + Cache)."""
     if total == 0:
         return "💡 Следующий шаг: вызовите decompose_task или create_subtask"
@@ -18,6 +20,7 @@ def _suggest_next_action(pending_subs: list, total: int, done_count: int, task_t
     active_title = pending_subs[0].title
     try:
         from talos_core.operations.tool_router import route_next_action
+
         rec = route_next_action(
             task_title=task_title,
             active_subtask=active_title,
@@ -62,7 +65,9 @@ def format_focus_footer(store: ChronosTaskStore | None) -> str:
         else:
             step_text = "⚠ подзадачи не созданы — декомпозируй через create_subtask"
 
-        suggestion = _suggest_next_action(pending, total, done_count, task_title=getattr(task, "title", ""))
+        suggestion = _suggest_next_action(
+            pending, total, done_count, task_title=getattr(task, "title", "")
+        )
         bar = "─" * 60
         return (
             f"\n{bar}\n"

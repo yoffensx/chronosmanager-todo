@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import os
-import sqlite3
 from pathlib import Path
 
 
@@ -45,7 +44,9 @@ def _find_schema_base_and_migrations_dir() -> tuple[Path, Path]:
         mig_dir = repo_base / "migrations" if (repo_base / "migrations").is_dir() else repo_base
         return repo_base, mig_dir
 
-    raise RuntimeError("db-schema не найден: manifest.json отсутствует в CHRONOS_MIGRATIONS_DIR, chronos_store/db_schema и packages/db-schema")
+    raise RuntimeError(
+        "db-schema не найден: manifest.json отсутствует в CHRONOS_MIGRATIONS_DIR, chronos_store/db_schema и packages/db-schema"
+    )
 
 
 def _manifest_migrations() -> tuple[tuple[int, str, str], ...]:
@@ -108,9 +109,8 @@ DISSOLVED_BOARDS = {
     "aegis-platform": "Доска 'aegis-platform' расформирована. Используйте доменные доски или ops-meta."
 }
 
-DOMAIN_BOARDS_HINT = (
-    "Доступные доменные доски:\n"
-    + "\n".join(f"  • {k:<24} — {v}" for k, v in CANONICAL_BOARDS.items())
+DOMAIN_BOARDS_HINT = "Доступные доменные доски:\n" + "\n".join(
+    f"  • {k:<24} — {v}" for k, v in CANONICAL_BOARDS.items()
 )
 
 CHRONOS_KINDS = ("todo", "ready", "in_progress", "blocked", "done")

@@ -117,7 +117,10 @@ def infer_commit_type(title: str, description: str = "") -> str:
     title_lower = clean_title.lower()
 
     # 3. Ключевые слова в заголовке
-    if any(k in title_lower for k in ("fix", "bug", "hotfix", "исправление", "починить", "баг", "ошибка")):
+    if any(
+        k in title_lower
+        for k in ("fix", "bug", "hotfix", "исправление", "починить", "баг", "ошибка")
+    ):
         return "fix"
     if any(k in title_lower for k in ("refactor", "рефакторинг", "переработка", "чистка")):
         return "refactor"
@@ -149,8 +152,19 @@ def infer_commit_scope(title: str, board: str = "") -> str:
     if bm:
         tag = bm.group(1).strip().lower()
         if tag not in (
-            "feat", "fix", "bugfix", "hotfix", "refactor", "test",
-            "tests", "docs", "doc", "chore", "perf", "sec", "security",
+            "feat",
+            "fix",
+            "bugfix",
+            "hotfix",
+            "refactor",
+            "test",
+            "tests",
+            "docs",
+            "doc",
+            "chore",
+            "perf",
+            "sec",
+            "security",
         ):
             # Если тег заканчивается на -mcp (e.g. chronos-mcp) -> mcp или полное имя
             return tag
@@ -247,7 +261,7 @@ def format_commit_from_task(
     commit_type = (override_type.strip().lower() if override_type else None) or infer_commit_type(
         task.title, task.description
     )
-    scope = (override_scope.strip().lower() if override_scope is not None else None)
+    scope = override_scope.strip().lower() if override_scope is not None else None
     if scope is None:
         scope = infer_commit_scope(task.title, task.board)
 
@@ -307,7 +321,9 @@ def format_commit_from_task(
     footer = "\n".join(footer_lines)
 
     full_body = "\n\n".join(body_sections).strip()
-    full_message = f"{header}\n\n{full_body}\n\n{footer}".strip() if full_body else f"{header}\n\n{footer}"
+    full_message = (
+        f"{header}\n\n{full_body}\n\n{footer}".strip() if full_body else f"{header}\n\n{footer}"
+    )
 
     return FormattedCommit(
         task_id=task.id,

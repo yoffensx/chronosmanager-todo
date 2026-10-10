@@ -21,15 +21,27 @@ def normalize_task_description(desc: str) -> str:
     dod = "- [ ] Реализация завершена и проверена тестами"
     invariants = "diff < 250 строк, чистая архитектура"
 
-    m_goal = re.search(r"(?:Цель|Goal)[:\s]+(.*?)(?=(?:Файлы|Files|DoD|Критерии|Ограничения|$))", raw, re.DOTALL | re.IGNORECASE)
+    m_goal = re.search(
+        r"(?:Цель|Goal)[:\s]+(.*?)(?=(?:Файлы|Files|DoD|Критерии|Ограничения|$))",
+        raw,
+        re.DOTALL | re.IGNORECASE,
+    )
     if m_goal:
         goal = m_goal.group(1).strip()
 
-    m_files = re.search(r"(?:Файлы|Files|Scope)[:\s]+(.*?)(?=(?:DoD|Критерии|Ограничения|Цель|$))", raw, re.DOTALL | re.IGNORECASE)
+    m_files = re.search(
+        r"(?:Файлы|Files|Scope)[:\s]+(.*?)(?=(?:DoD|Критерии|Ограничения|Цель|$))",
+        raw,
+        re.DOTALL | re.IGNORECASE,
+    )
     if m_files:
         files = m_files.group(1).strip()
 
-    m_dod = re.search(r"(?:DoD|Критерии|Acceptance)[:\s]+(.*?)(?=(?:Ограничения|Invariants|Файлы|Цель|$))", raw, re.DOTALL | re.IGNORECASE)
+    m_dod = re.search(
+        r"(?:DoD|Критерии|Acceptance)[:\s]+(.*?)(?=(?:Ограничения|Invariants|Файлы|Цель|$))",
+        raw,
+        re.DOTALL | re.IGNORECASE,
+    )
     if m_dod:
         dod = m_dod.group(1).strip()
 

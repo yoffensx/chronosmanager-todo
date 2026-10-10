@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
+
 import pytest
+from chronos_mcp.handlers import get_context_handler
+from chronos_mcp.server import ToolContext, dispatch_tool
 
 from chronos_store.chronos_sqlite import ChronosTaskStore
-from chronos_mcp.handlers import get_context_handler
-from chronos_mcp.server import dispatch_tool, ToolContext
 
 
 @pytest.fixture
@@ -75,7 +75,13 @@ def test_fencing_token_zombie_protection_c22(store: ChronosTaskStore) -> None:
     with pytest.raises(ValueError, match="STALE_LEASE_GENERATION"):
         dispatch_tool(
             "finalize_task",
-            {"id": task_id, "force": True, "reason": "testing", "skip_gates": True, "lease_generation": 1},
+            {
+                "id": task_id,
+                "force": True,
+                "reason": "testing",
+                "skip_gates": True,
+                "lease_generation": 1,
+            },
             store_override=store,
             ctx_override=ctx,
         )
@@ -94,7 +100,13 @@ def test_idempotency_keys_c21(store: ChronosTaskStore) -> None:
     # Первый вызов finalize_task
     res1 = dispatch_tool(
         "finalize_task",
-        {"id": task_id, "force": True, "reason": "first attempt", "skip_gates": True, "idempotency_key": "idemp-req-123"},
+        {
+            "id": task_id,
+            "force": True,
+            "reason": "first attempt",
+            "skip_gates": True,
+            "idempotency_key": "idemp-req-123",
+        },
         store_override=store,
         ctx_override=ctx,
     )
@@ -103,7 +115,13 @@ def test_idempotency_keys_c21(store: ChronosTaskStore) -> None:
     # Повторный вызов после сетевого сбоя/ретрая Temporal с тем же idempotency_key
     res2 = dispatch_tool(
         "finalize_task",
-        {"id": task_id, "force": True, "reason": "retry attempt", "skip_gates": True, "idempotency_key": "idemp-req-123"},
+        {
+            "id": task_id,
+            "force": True,
+            "reason": "retry attempt",
+            "skip_gates": True,
+            "idempotency_key": "idemp-req-123",
+        },
         store_override=store,
         ctx_override=ctx,
     )

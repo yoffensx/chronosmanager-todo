@@ -248,9 +248,13 @@ def run_all_gates_handler(store: ChronosTaskStore, args: dict[str, Any]) -> dict
     }
 
 
-
 def _project_context_fallback(target: TaskCard, lease_generation: int = 1) -> str:
-    subtasks_list = "\n".join([f"  - id: '{s.id}'\n    title: '{s.title}'\n    done: {str(s.done).lower()}" for s in target.subtasks])
+    subtasks_list = "\n".join(
+        [
+            f"  - id: '{s.id}'\n    title: '{s.title}'\n    done: {str(s.done).lower()}"
+            for s in target.subtasks
+        ]
+    )
     return f"""task_id: '{target.id}'
 title: '{target.title}'
 status: '{target.status}'
@@ -275,9 +279,12 @@ def get_context_handler(store: ChronosTaskStore, args: dict[str, Any]) -> str:
 
     try:
         from talos_core.lock_manager import LockManager
+
         lock_manager = LockManager(store=store)
     except ImportError:
-        lock_manager = store  # store напрямую реализует acquire_lock/release_lock/is_locked/get_session_task
+        lock_manager = (
+            store  # store напрямую реализует acquire_lock/release_lock/is_locked/get_session_task
+        )
 
     target = None
     held = lock_manager.get_session_task(session)
@@ -285,7 +292,9 @@ def get_context_handler(store: ChronosTaskStore, args: dict[str, Any]) -> str:
         target = store.get_task(held.task_id)
     if target is None:
         active = store.get_active_task()
-        if active and not lock_manager.is_locked(active.id, session_id=session, task_meta=active.meta):
+        if active and not lock_manager.is_locked(
+            active.id, session_id=session, task_meta=active.meta
+        ):
             target = active
     if target is None:
         for candidate in store.get_ready_candidates():
@@ -319,7 +328,10 @@ def get_context_handler(store: ChronosTaskStore, args: dict[str, Any]) -> str:
 
     try:
         from talos_core.projector import WindowedContextProjector
-        res_yaml = WindowedContextProjector.project_task(target, context_budget_tokens=budget).to_yaml()
+
+        res_yaml = WindowedContextProjector.project_task(
+            target, context_budget_tokens=budget
+        ).to_yaml()
         if "lease_generation:" not in res_yaml:
             res_yaml += f"\nlease_generation: {lease_gen}\n"
         return res_yaml
@@ -341,12 +353,16 @@ def format_commit_message_handler(store: ChronosTaskStore, args: dict[str, Any])
     else:
         target = store.get_active_task()
         if target is None:
-            candidates = store.get_ready_candidates() if hasattr(store, "get_ready_candidates") else []
+            candidates = (
+                store.get_ready_candidates() if hasattr(store, "get_ready_candidates") else []
+            )
             if candidates:
                 target = candidates[0]
 
     if target is None:
-        raise ValueError("Задача не указана и нет активной задачи в работе ('In Progress' / 'Ready')")
+        raise ValueError(
+            "Задача не указана и нет активной задачи в работе ('In Progress' / 'Ready')"
+        )
 
     res = format_commit_from_task(
         target,

@@ -466,8 +466,14 @@ TOOLS: list[dict] = [
             "properties": {
                 "task_id": {"type": "string"},
                 "holder": {"type": "string"},
-                "generation": {"type": "number", "description": "Current lease generation fencing token"},
-                "ttl_seconds": {"type": "number", "description": "Lease TTL in seconds (default 300)"},
+                "generation": {
+                    "type": "number",
+                    "description": "Current lease generation fencing token",
+                },
+                "ttl_seconds": {
+                    "type": "number",
+                    "description": "Lease TTL in seconds (default 300)",
+                },
             },
         },
     },
@@ -480,7 +486,10 @@ TOOLS: list[dict] = [
             "properties": {
                 "task_id": {"type": "string"},
                 "holder": {"type": "string"},
-                "generation": {"type": "number", "description": "Current lease generation fencing token"},
+                "generation": {
+                    "type": "number",
+                    "description": "Current lease generation fencing token",
+                },
             },
         },
     },
@@ -542,9 +551,7 @@ def tool_registry_hash() -> str:
     import hashlib
     import json as _json
 
-    return hashlib.sha256(
-        _json.dumps(tool_registry(), sort_keys=True).encode("utf-8")
-    ).hexdigest()
+    return hashlib.sha256(_json.dumps(tool_registry(), sort_keys=True).encode("utf-8")).hexdigest()
 
 
 def assert_registry_version(version: str) -> None:

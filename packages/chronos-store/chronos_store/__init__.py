@@ -6,13 +6,15 @@
 
 from chronos_store.chronos_sqlite import (
     BOARD_ALIASES,
-    CANONICAL_BOARDS,
-    DISSOLVED_BOARDS,
-    DOMAIN_BOARDS_HINT,
     ChronosTaskStore,
     normalize_board_name,
 )
 from chronos_store.entities import BaseTaskStore, Subtask, TaskCard
+from chronos_store.sqlite_schema import (
+    CANONICAL_BOARDS,
+    DISSOLVED_BOARDS,
+    DOMAIN_BOARDS_HINT,
+)
 
 __all__ = [
     "BOARD_ALIASES",

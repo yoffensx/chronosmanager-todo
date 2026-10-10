@@ -9,10 +9,10 @@ from pathlib import Path
 
 from chronos_store.chronos_sqlite import (
     BOARD_ALIASES,
-    CANONICAL_BOARDS,
     ChronosTaskStore,
     normalize_board_name,
 )
+from chronos_store.sqlite_schema import CANONICAL_BOARDS
 
 
 def _find_git_root(cwd: Path) -> Path | None:

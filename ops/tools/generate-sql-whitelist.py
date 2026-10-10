@@ -48,7 +48,11 @@ def extract_schema_tables(migrations_dir: Path) -> dict[str, set[str]]:
             body = m.group(2)
             for line in body.split("\n"):
                 line = line.strip().rstrip(",")
-                col_match = re.match(r"^([a-z0-9_]+)\s+(?:TEXT|INTEGER|REAL|BLOB|NUMERIC|DATETIME)\b", line, re.IGNORECASE)
+                col_match = re.match(
+                    r"^([a-z0-9_]+)\s+(?:TEXT|INTEGER|REAL|BLOB|NUMERIC|DATETIME)\b",
+                    line,
+                    re.IGNORECASE,
+                )
                 if col_match:
                     tables[tname].add(col_match.group(1).lower())
 
@@ -82,11 +86,15 @@ def extract_d1_proxy_rules(d1_file: Path) -> list[str]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--check", action="store_true", help="Только проверить без перезаписи")
+    parser.add_argument(
+        "--check", action="store_true", help="Только проверить без перезаписи"
+    )
     args = parser.parse_args()
 
     tables = extract_schema_tables(MIGRATIONS_DIR)
-    print(f"SSOT: найдено {len(tables)} таблиц в миграциях: {', '.join(sorted(tables.keys()))}")
+    print(
+        f"SSOT: найдено {len(tables)} таблиц в миграциях: {', '.join(sorted(tables.keys()))}"
+    )
 
     whitelist_data = {
         "tables": {k: sorted(v) for k, v in sorted(tables.items())},
@@ -99,12 +107,18 @@ def main() -> int:
             return 1
         current = json.loads(OUTPUT_JSON.read_text(encoding="utf-8"))
         if current != whitelist_data:
-            print(f"[-] Манифест {OUTPUT_JSON} устарел относительно миграций", file=sys.stderr)
+            print(
+                f"[-] Манифест {OUTPUT_JSON} устарел относительно миграций",
+                file=sys.stderr,
+            )
             return 1
         print("[+] Манифест актуален")
         return 0
 
-    OUTPUT_JSON.write_text(json.dumps(whitelist_data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    OUTPUT_JSON.write_text(
+        json.dumps(whitelist_data, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
     print(f"[+] Сгенерирован манифест схемы: {OUTPUT_JSON}")
     return 0
 

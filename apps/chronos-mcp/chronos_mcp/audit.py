@@ -28,9 +28,7 @@ def audit_log_path() -> Path:
 def args_fingerprint(arguments: dict[str, object] | None) -> str:
     """Fingerprint аргументов: только sha256, никогда не raw-значения."""
     return hashlib.sha256(
-        json.dumps(arguments or {}, sort_keys=True, ensure_ascii=False, default=str).encode(
-            "utf-8"
-        )
+        json.dumps(arguments or {}, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")
     ).hexdigest()
 
 

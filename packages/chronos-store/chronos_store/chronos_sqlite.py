@@ -17,10 +17,6 @@ from chronos_store.sqlite_boards import SqliteBoardOperations
 from chronos_store.sqlite_leases import SqliteLeaseManager
 from chronos_store.sqlite_schema import (
     BOARD_ALIASES,
-    CANONICAL_BOARDS,
-    CHRONOS_KINDS,
-    DISSOLVED_BOARDS,
-    DOMAIN_BOARDS_HINT,
     DONE_KEEP_VISIBLE,
     KIND_TO_NAME,
     MIGRATIONS,
@@ -58,14 +54,18 @@ class ChronosTaskStore(BaseTaskStore):
             self._sweep_all_done_windows(con)
 
     def _normalize_legacy_lifecycle(self, con: sqlite3.Connection) -> None:
-        has_tasks = con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tasks'").fetchone()
+        has_tasks = con.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='tasks'"
+        ).fetchone()
         if not has_tasks:
             return
         cols = {str(r[1]) for r in con.execute("PRAGMA table_info(tasks)")}
         if "dependency_ids" not in cols:
             return
         # 1. Застрявшие в Blocked без '## Blocked'
-        blocked_rows = con.execute("SELECT t.id, t.board_id, t.description, t.dependency_ids FROM tasks t JOIN columns c ON c.id = t.column_id WHERE (c.kind = 'blocked' OR c.name = 'Blocked') AND t.deleted_at IS NULL AND t.dependency_ids IS NOT NULL").fetchall()
+        blocked_rows = con.execute(
+            "SELECT t.id, t.board_id, t.description, t.dependency_ids FROM tasks t JOIN columns c ON c.id = t.column_id WHERE (c.kind = 'blocked' OR c.name = 'Blocked') AND t.deleted_at IS NULL AND t.dependency_ids IS NOT NULL"
+        ).fetchall()
         for row in blocked_rows:
             desc = row["description"] or ""
             if "## Blocked" in desc:
@@ -77,7 +77,9 @@ class ChronosTaskStore(BaseTaskStore):
             con.execute("UPDATE tasks SET column_id = ? WHERE id = ?", (cid, row["id"]))
 
         # 2. To Do с полностью закрытыми dependency_ids -> перевод в Ready
-        todo_rows = con.execute("SELECT t.id, t.board_id, t.dependency_ids FROM tasks t JOIN columns c ON c.id = t.column_id WHERE (c.kind = 'todo' OR c.name = 'To Do') AND t.deleted_at IS NULL AND t.dependency_ids IS NOT NULL").fetchall()
+        todo_rows = con.execute(
+            "SELECT t.id, t.board_id, t.dependency_ids FROM tasks t JOIN columns c ON c.id = t.column_id WHERE (c.kind = 'todo' OR c.name = 'To Do') AND t.deleted_at IS NULL AND t.dependency_ids IS NOT NULL"
+        ).fetchall()
         for row in todo_rows:
             deps = self._parse_dep_ids(row["dependency_ids"])
             if deps and self._unfinished_deps_count(con, deps) == 0:
@@ -85,27 +87,33 @@ class ChronosTaskStore(BaseTaskStore):
                 con.execute("UPDATE tasks SET column_id = ? WHERE id = ?", (cid, row["id"]))
 
     def _sweep_done_window(self, con: sqlite3.Connection, board_id: str) -> None:
-        has_tasks = con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tasks'").fetchone()
+        has_tasks = con.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='tasks'"
+        ).fetchone()
         if not has_tasks:
             return
         cols = {str(r[1]) for r in con.execute("PRAGMA table_info(tasks)")}
         if "archived_at" not in cols:
             return
         cid = self._column_id(con, board_id, "Done")
-        now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+        now = (
+            datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+        )
         rows = con.execute(
             "SELECT id FROM tasks WHERE board_id = ? AND column_id = ? AND deleted_at IS NULL AND archived_at IS NULL ORDER BY COALESCE(completed_at, updated_at, created_at) DESC, position DESC",
-            (board_id, cid)
+            (board_id, cid),
         ).fetchall()
         if len(rows) > DONE_KEEP_VISIBLE:
             stale_ids = [str(r["id"]) for r in rows[DONE_KEEP_VISIBLE:]]
             con.execute(
-                f"UPDATE tasks SET archived_at = ?, updated_at = ? WHERE id IN ({','.join(['?']*len(stale_ids))})",
-                [now, now, *stale_ids]
+                f"UPDATE tasks SET archived_at = ?, updated_at = ? WHERE id IN ({','.join(['?'] * len(stale_ids))})",
+                [now, now, *stale_ids],
             )
 
     def _sweep_all_done_windows(self, con: sqlite3.Connection) -> None:
-        has_boards = con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='boards'").fetchone()
+        has_boards = con.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='boards'"
+        ).fetchone()
         if not has_boards:
             return
         for b in con.execute("SELECT id FROM boards").fetchall():
@@ -130,8 +138,12 @@ class ChronosTaskStore(BaseTaskStore):
             con.close()
 
     def _reject_legacy_v1(self, con: sqlite3.Connection) -> None:
-        has_tasks = con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tasks'").fetchone()
-        has_projects = con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='projects'").fetchone()
+        has_tasks = con.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='tasks'"
+        ).fetchone()
+        has_projects = con.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='projects'"
+        ).fetchone()
         if has_tasks and has_projects:
             cols = {str(r[1]) for r in con.execute("PRAGMA table_info(tasks)")}
             if "position" not in cols:
@@ -139,13 +151,20 @@ class ChronosTaskStore(BaseTaskStore):
 
     def _apply_migrations(self, con: sqlite3.Connection) -> None:
         con.execute(SCHEMA_MIGRATIONS_DDL)
-        applied = {int(r[0]) for r in con.execute("SELECT version FROM schema_migrations").fetchall()}
-        has_sqlx = con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='_sqlx_migrations'").fetchone()
+        applied = {
+            int(r[0]) for r in con.execute("SELECT version FROM schema_migrations").fetchall()
+        }
+        has_sqlx = con.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='_sqlx_migrations'"
+        ).fetchone()
         if has_sqlx:
             for r in con.execute("SELECT version FROM _sqlx_migrations").fetchall():
                 v = int(r[0])
                 if v not in applied:
-                    con.execute("INSERT OR IGNORE INTO schema_migrations (version, description) VALUES (?, ?)", (v, f"adopted from sqlx v{v}"))
+                    con.execute(
+                        "INSERT OR IGNORE INTO schema_migrations (version, description) VALUES (?, ?)",
+                        (v, f"adopted from sqlx v{v}"),
+                    )
                     applied.add(v)
         mig_dir = _canonical_migrations_dir()
         for version, fname, desc in MIGRATIONS:
@@ -156,8 +175,13 @@ class ChronosTaskStore(BaseTaskStore):
                 try:
                     con.executescript(sql)
                 except sqlite3.OperationalError as err:
-                    raise RuntimeError(f"Failed to apply migration {version} ({fname}): {err}") from err
-            con.execute("INSERT INTO schema_migrations (version, description) VALUES (?, ?)", (version, desc))
+                    raise RuntimeError(
+                        f"Failed to apply migration {version} ({fname}): {err}"
+                    ) from err
+            con.execute(
+                "INSERT INTO schema_migrations (version, description) VALUES (?, ?)",
+                (version, desc),
+            )
 
     # -- Board Operations ---------------------------------------------------
     def list_projects(self) -> list[dict[str, Any]]:
@@ -181,12 +205,22 @@ class ChronosTaskStore(BaseTaskStore):
         card = self.get_task(task_id)
         if not card:
             raise ValueError(f"Задача '{task_id}' не найдена")
-        return {"id": card.id, "title": card.title, "description": card.description, "priority": card.priority}
+        return {
+            "id": card.id,
+            "title": card.title,
+            "description": card.description,
+            "priority": card.priority,
+        }
+
     def list_boards(self, project: str | None = None) -> list[dict[str, Any]]:
-        with self._conn() as con: return SqliteBoardOperations.list_boards(con, project)
+        with self._conn() as con:
+            return SqliteBoardOperations.list_boards(con, project)
+
     def block_task(self, task_id: str, reason: str = "") -> bool:
         with self._conn() as con:
-            row = con.execute("SELECT description FROM tasks WHERE id = ? AND deleted_at IS NULL", (task_id,)).fetchone()
+            row = con.execute(
+                "SELECT description FROM tasks WHERE id = ? AND deleted_at IS NULL", (task_id,)
+            ).fetchone()
             if not row:
                 return False
             if reason:
@@ -194,12 +228,16 @@ class ChronosTaskStore(BaseTaskStore):
                 block_marker = f"\n\n## Blocked\n{reason}"
                 if "## Blocked" not in desc:
                     new_desc = (desc + block_marker).strip()
-                    con.execute("UPDATE tasks SET description = ? WHERE id = ?", (new_desc, task_id))
+                    con.execute(
+                        "UPDATE tasks SET description = ? WHERE id = ?", (new_desc, task_id)
+                    )
         return self.set_task_status(task_id, "Blocked")
 
     def unblock_task(self, task_id: str) -> bool:
         with self._conn() as con:
-            row = con.execute("SELECT id FROM tasks WHERE id = ? AND deleted_at IS NULL", (task_id,)).fetchone()
+            row = con.execute(
+                "SELECT id FROM tasks WHERE id = ? AND deleted_at IS NULL", (task_id,)
+            ).fetchone()
             if not row:
                 return False
         return self.set_task_status(task_id, "In Progress")
@@ -210,8 +248,10 @@ class ChronosTaskStore(BaseTaskStore):
             params: list[Any] = []
             if project:
                 norm = normalize_board_name(project)
-                if norm in BOARD_ALIASES: norm = BOARD_ALIASES[norm]
-                query += " AND b.name = ?"; params.append(norm)
+                if norm in BOARD_ALIASES:
+                    norm = BOARD_ALIASES[norm]
+                query += " AND b.name = ?"
+                params.append(norm)
             rows = con.execute(query, params).fetchall()
             summary = {"To Do": 0, "Ready": 0, "In Progress": 0, "Blocked": 0, "Done": 0}
             for r in rows:
@@ -223,36 +263,69 @@ class ChronosTaskStore(BaseTaskStore):
 
     def audit_tasks(self, project: str | None = None) -> dict[str, Any]:
         with self._conn() as con:
-            rows = con.execute("SELECT t.id, t.title, t.dependency_ids FROM tasks t WHERE t.deleted_at IS NULL AND t.dependency_ids IS NOT NULL").fetchall()
+            rows = con.execute(
+                "SELECT t.id, t.title, t.dependency_ids FROM tasks t WHERE t.deleted_at IS NULL AND t.dependency_ids IS NOT NULL"
+            ).fetchall()
             waiting = []
             for r in rows:
                 deps = self._parse_dep_ids(r["dependency_ids"])
                 unfin = self._unfinished_deps_count(con, deps)
                 if unfin > 0:
-                    waiting.append({"id": str(r["id"]), "title": str(r["title"]), "open_dependencies": unfin})
+                    waiting.append(
+                        {"id": str(r["id"]), "title": str(r["title"]), "open_dependencies": unfin}
+                    )
             return {"waiting": waiting}
+
     def get_active_board(self) -> dict[str, Any] | None:
-        with self._conn() as con: return SqliteBoardOperations.get_active_board(con)
+        with self._conn() as con:
+            return SqliteBoardOperations.get_active_board(con)
+
     def set_active_board(self, project: str) -> dict[str, Any]:
-        with self._conn() as con: return SqliteBoardOperations.set_active_board(con, project)
+        with self._conn() as con:
+            return SqliteBoardOperations.set_active_board(con, project)
+
     def delete_board(self, project: str) -> dict[str, Any]:
-        with self._conn() as con: return SqliteBoardOperations.delete_board(con, project)
+        with self._conn() as con:
+            return SqliteBoardOperations.delete_board(con, project)
+
     def _resolve_board_id(self, con: sqlite3.Connection, project: str | None) -> str:
         return SqliteBoardOperations.resolve_board_id(con, project)
+
     def _column_id(self, con: sqlite3.Connection, board_id: str, status_or_kind: str) -> str:
         return SqliteBoardOperations.column_id(con, board_id, status_or_kind)
 
     # -- Task CRUD ----------------------------------------------------------
-    def create_task(self, project: str, title: str, description: str = "", priority: str = "medium", column: str | None = None, invariants: list[str] | None = None, gates: list[str] | None = None, dependency_ids: list[str] | None = None, task_id: str | None = None) -> TaskCard:
+    def create_task(
+        self,
+        project: str,
+        title: str,
+        description: str = "",
+        priority: str = "medium",
+        column: str | None = None,
+        invariants: list[str] | None = None,
+        gates: list[str] | None = None,
+        dependency_ids: list[str] | None = None,
+        task_id: str | None = None,
+    ) -> TaskCard:
         tid = task_id or str(uuid.uuid4())
-        now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+        now = (
+            datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+        )
         with self._conn() as con:
             bid = self._resolve_board_id(con, project)
             b_name = con.execute("SELECT name FROM boards WHERE id = ?", (bid,)).fetchone()["name"]
             parsed_deps = self._parse_dep_ids(dependency_ids) if dependency_ids else []
             if column is None and description in (
-                "To Do", "Ready", "In Progress", "Blocked", "Done",
-                "todo", "ready", "in_progress", "blocked", "done",
+                "To Do",
+                "Ready",
+                "In Progress",
+                "Blocked",
+                "Done",
+                "todo",
+                "ready",
+                "in_progress",
+                "blocked",
+                "done",
             ):
                 column = description
                 description = ""
@@ -262,7 +335,10 @@ class ChronosTaskStore(BaseTaskStore):
 
             resolved_deps: list[str] = []
             for dep in parsed_deps:
-                exists = con.execute("SELECT id, dependency_ids FROM tasks WHERE (id = ? OR title = ?) AND deleted_at IS NULL", (dep, dep)).fetchone()
+                exists = con.execute(
+                    "SELECT id, dependency_ids FROM tasks WHERE (id = ? OR title = ?) AND deleted_at IS NULL",
+                    (dep, dep),
+                ).fetchone()
                 if not exists:
                     raise ValueError(f"Неизвестная зависимость {dep} для задачи {title}")
                 real_dep_id = str(exists["id"])
@@ -270,7 +346,9 @@ class ChronosTaskStore(BaseTaskStore):
                     raise ValueError(f"Задача {tid} не может зависеть от самой себя")
                 dep_deps = self._parse_dep_ids(exists["dependency_ids"])
                 if tid in dep_deps or title in dep_deps:
-                    raise ValueError(f"Циклическая зависимость: {tid} и {dep} зависят друг от друга")
+                    raise ValueError(
+                        f"Циклическая зависимость: {tid} и {dep} зависят друг от друга"
+                    )
                 resolved_deps.append(real_dep_id)
             parsed_deps = resolved_deps
 
@@ -283,18 +361,42 @@ class ChronosTaskStore(BaseTaskStore):
             cid = self._column_id(con, bid, actual_col)
             col_row = con.execute("SELECT name FROM columns WHERE id = ?", (cid,)).fetchone()
             card_status = col_row["name"] if col_row else actual_col
-            pos_row = con.execute("SELECT COALESCE(MAX(position), -1) AS p FROM tasks WHERE column_id = ?", (cid,)).fetchone()
+            pos_row = con.execute(
+                "SELECT COALESCE(MAX(position), -1) AS p FROM tasks WHERE column_id = ?", (cid,)
+            ).fetchone()
             pos = int(pos_row["p"]) + 1 if pos_row else 0
             cols = {str(r[1]) for r in con.execute("PRAGMA table_info(tasks)")}
-            t_cols = ["id", "column_id", "board_id", "title", "description", "priority", "position", "created_at", "updated_at"]
+            t_cols = [
+                "id",
+                "column_id",
+                "board_id",
+                "title",
+                "description",
+                "priority",
+                "position",
+                "created_at",
+                "updated_at",
+            ]
             t_vals = [tid, cid, bid, title, description, priority, pos, now, now]
             if "dependency_ids" in cols:
-                t_cols.append("dependency_ids"); t_vals.append(json.dumps(parsed_deps) if parsed_deps else None)
-            con.execute(f"INSERT INTO tasks ({', '.join(t_cols)}) VALUES ({', '.join(['?']*len(t_vals))})", t_vals)
-            return TaskCard(id=tid, title=title, status=card_status, description=description, priority=priority, board=str(b_name))
+                t_cols.append("dependency_ids")
+                t_vals.append(json.dumps(parsed_deps) if parsed_deps else None)
+            con.execute(
+                f"INSERT INTO tasks ({', '.join(t_cols)}) VALUES ({', '.join(['?'] * len(t_vals))})",
+                t_vals,
+            )
+            return TaskCard(
+                id=tid,
+                title=title,
+                status=card_status,
+                description=description,
+                priority=priority,
+                board=str(b_name),
+            )
 
     def get_task(self, task_id: str) -> TaskCard | None:
-        with self._conn() as con: return SqliteTaskQueries.get_task(con, task_id)
+        with self._conn() as con:
+            return SqliteTaskQueries.get_task(con, task_id)
 
     def list_tasks(self, status: str | None = None, project: str | None = None) -> list[TaskCard]:
         with self._conn() as con:
@@ -302,98 +404,189 @@ class ChronosTaskStore(BaseTaskStore):
             params: list[Any] = []
             if project:
                 norm = normalize_board_name(project)
-                if norm in BOARD_ALIASES: norm = BOARD_ALIASES[norm]
-                query += " AND b.name = ?"; params.append(norm)
+                if norm in BOARD_ALIASES:
+                    norm = BOARD_ALIASES[norm]
+                query += " AND b.name = ?"
+                params.append(norm)
             if status:
                 kind = TALOS_TO_KIND.get(status, NAME_TO_KIND.get(status, status))
-                query += " AND (c.kind = ? OR c.name = ?)"; params.extend([kind, status])
+                query += " AND (c.kind = ? OR c.name = ?)"
+                params.extend([kind, status])
             query += " ORDER BY t.position"
             rows = con.execute(query, params).fetchall()
             res = []
             for r in rows:
-                subs = [Subtask(id=str(sr["id"]), title=str(sr["title"]), done=bool(sr["done"])) for sr in con.execute("SELECT id, title, done FROM subtasks WHERE task_id = ? ORDER BY position", (str(r["id"]),)).fetchall()]
-                res.append(TaskCard(id=str(r["id"]), title=str(r["title"]), status=str(r["status"]), description=str(r["description"] or ""), priority=str(r["priority"]), board=str(r["board"]), subtasks=subs))
+                subs = [
+                    Subtask(id=str(sr["id"]), title=str(sr["title"]), done=bool(sr["done"]))
+                    for sr in con.execute(
+                        "SELECT id, title, done FROM subtasks WHERE task_id = ? ORDER BY position",
+                        (str(r["id"]),),
+                    ).fetchall()
+                ]
+                res.append(
+                    TaskCard(
+                        id=str(r["id"]),
+                        title=str(r["title"]),
+                        status=str(r["status"]),
+                        description=str(r["description"] or ""),
+                        priority=str(r["priority"]),
+                        board=str(r["board"]),
+                        subtasks=subs,
+                    )
+                )
             return res
 
     def set_task_status(self, task_id: str, new_status: str) -> bool:
         with self._conn() as con:
-            row = con.execute("SELECT board_id FROM tasks WHERE id = ? AND deleted_at IS NULL", (task_id,)).fetchone()
-            if not row: return False
+            row = con.execute(
+                "SELECT board_id FROM tasks WHERE id = ? AND deleted_at IS NULL", (task_id,)
+            ).fetchone()
+            if not row:
+                return False
             bid = str(row["board_id"])
             cid = self._column_id(con, bid, new_status)
-            now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+            now = (
+                datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3]
+                + "Z"
+            )
             if new_status.lower() in ("done",):
-                con.execute("UPDATE tasks SET column_id = ?, completed_at = ?, updated_at = ? WHERE id = ?", (cid, now, now, task_id))
+                con.execute(
+                    "UPDATE tasks SET column_id = ?, completed_at = ?, updated_at = ? WHERE id = ?",
+                    (cid, now, now, task_id),
+                )
                 self._sweep_done_window(con, bid)
             else:
-                con.execute("UPDATE tasks SET column_id = ?, completed_at = NULL, updated_at = ? WHERE id = ?", (cid, now, task_id))
+                con.execute(
+                    "UPDATE tasks SET column_id = ?, completed_at = NULL, updated_at = ? WHERE id = ?",
+                    (cid, now, task_id),
+                )
             return True
 
-    def finalize_task(self, task_id: str, summary: str | None = None, force: bool = False) -> dict[str, Any]:
+    def finalize_task(
+        self, task_id: str, summary: str | None = None, force: bool = False
+    ) -> dict[str, Any]:
         with self._conn() as con:
-            row = con.execute("SELECT t.board_id, t.title, c.name as cur_status FROM tasks t JOIN columns c ON c.id = t.column_id WHERE t.id = ? AND t.deleted_at IS NULL", (task_id,)).fetchone()
-            if not row: raise ValueError(f"Задача '{task_id}' не найдена")
+            row = con.execute(
+                "SELECT t.board_id, t.title, c.name as cur_status FROM tasks t JOIN columns c ON c.id = t.column_id WHERE t.id = ? AND t.deleted_at IS NULL",
+                (task_id,),
+            ).fetchone()
+            if not row:
+                raise ValueError(f"Задача '{task_id}' не найдена")
             if not force:
-                open_subs = con.execute("SELECT COUNT(*) FROM subtasks WHERE task_id = ? AND done = 0", (task_id,)).fetchone()[0]
+                open_subs = con.execute(
+                    "SELECT COUNT(*) FROM subtasks WHERE task_id = ? AND done = 0", (task_id,)
+                ).fetchone()[0]
                 if open_subs > 0:
-                    raise ValueError(f"Задача {task_id} имеет {open_subs} незавершённых подзадач (требуется force=True)")
+                    raise ValueError(
+                        f"Задача {task_id} имеет {open_subs} незавершённых подзадач (требуется force=True)"
+                    )
             bid = str(row["board_id"])
             cid = self._column_id(con, bid, "Done")
-            now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+            now = (
+                datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3]
+                + "Z"
+            )
             con.execute("UPDATE subtasks SET done = 1 WHERE task_id = ?", (task_id,))
-            con.execute("UPDATE tasks SET column_id = ?, completed_at = ?, updated_at = ? WHERE id = ?", (cid, now, now, task_id))
+            con.execute(
+                "UPDATE tasks SET column_id = ?, completed_at = ?, updated_at = ? WHERE id = ?",
+                (cid, now, now, task_id),
+            )
 
             unblocked: list[dict[str, str]] = []
             cols = {str(r[1]) for r in con.execute("PRAGMA table_info(tasks)")}
             if "dependency_ids" in cols:
                 col_cols = {str(r[1]) for r in con.execute("PRAGMA table_info(columns)")}
                 kind_field = "c.kind" if "kind" in col_cols else "c.name"
-                children = con.execute(f"SELECT t.id, t.title, t.dependency_ids, t.board_id, {kind_field} as col_kind, c.name as col_name FROM tasks t JOIN columns c ON c.id = t.column_id WHERE t.deleted_at IS NULL AND t.dependency_ids IS NOT NULL").fetchall()
+                children = con.execute(
+                    f"SELECT t.id, t.title, t.dependency_ids, t.board_id, {kind_field} as col_kind, c.name as col_name FROM tasks t JOIN columns c ON c.id = t.column_id WHERE t.deleted_at IS NULL AND t.dependency_ids IS NOT NULL"
+                ).fetchall()
                 for ch in children:
                     deps = self._parse_dep_ids(ch["dependency_ids"])
                     if self._unfinished_deps_count(con, deps, exclude_task_id=task_id) == 0:
                         k = str(ch["col_kind"]).lower()
                         n = str(ch["col_name"]).lower()
-                        if k != "blocked" and n != "blocked" and (k in ("todo",) or n in ("to do",)):
+                        if (
+                            k != "blocked"
+                            and n != "blocked"
+                            and (k in ("todo",) or n in ("to do",))
+                        ):
                             ch_ready_cid = self._column_id(con, str(ch["board_id"]), "Ready")
-                            con.execute("UPDATE tasks SET column_id = ?, updated_at = ? WHERE id = ?", (ch_ready_cid, now, ch["id"]))
+                            con.execute(
+                                "UPDATE tasks SET column_id = ?, updated_at = ? WHERE id = ?",
+                                (ch_ready_cid, now, ch["id"]),
+                            )
                             unblocked.append({"id": str(ch["id"]), "title": str(ch["title"])})
 
             self._sweep_done_window(con, bid)
             con.commit()
-            return {"id": task_id, "status": "Done", "completed_at": now, "summary": summary, "unblocked_children": unblocked, "unblocked_count": len(unblocked)}
+            return {
+                "id": task_id,
+                "status": "Done",
+                "completed_at": now,
+                "summary": summary,
+                "unblocked_children": unblocked,
+                "unblocked_count": len(unblocked),
+            }
 
     def _parse_dep_ids(self, raw: Any) -> list[str]:
-        if not raw: return []
-        if isinstance(raw, list): return [str(x) for x in raw]
+        if not raw:
+            return []
+        if isinstance(raw, list):
+            return [str(x) for x in raw]
         try:
             val = json.loads(str(raw))
             return [str(x) for x in val] if isinstance(val, list) else []
         except Exception:
             return [x.strip() for x in str(raw).split(",") if x.strip()]
 
-    def _unfinished_deps_count(self, con: sqlite3.Connection, deps: list[str], exclude_task_id: str | None = None) -> int:
-        if not deps: return 0
-        done_cid_rows = con.execute("SELECT id FROM columns WHERE kind = 'done' OR name = 'Done'").fetchall()
+    def _unfinished_deps_count(
+        self, con: sqlite3.Connection, deps: list[str], exclude_task_id: str | None = None
+    ) -> int:
+        if not deps:
+            return 0
+        done_cid_rows = con.execute(
+            "SELECT id FROM columns WHERE kind = 'done' OR name = 'Done'"
+        ).fetchall()
         done_cids = [str(r["id"]) for r in done_cid_rows]
-        tasks = con.execute(f"SELECT id, completed_at, column_id FROM tasks WHERE id IN ({','.join(['?']*len(deps))}) AND deleted_at IS NULL", deps).fetchall()
+        tasks = con.execute(
+            f"SELECT id, completed_at, column_id FROM tasks WHERE id IN ({','.join(['?'] * len(deps))}) AND deleted_at IS NULL",
+            deps,
+        ).fetchall()
         unfinished = 0
         for t in tasks:
-            if exclude_task_id and (str(t["id"]) == exclude_task_id or str(t["id"]) in (exclude_task_id,)): continue
-            if not (bool(t["completed_at"]) or (str(t["column_id"]) in done_cids)): unfinished += 1
+            if exclude_task_id and (
+                str(t["id"]) == exclude_task_id or str(t["id"]) in (exclude_task_id,)
+            ):
+                continue
+            if not (bool(t["completed_at"]) or (str(t["column_id"]) in done_cids)):
+                unfinished += 1
         return unfinished
 
-    def update_task(self, task_id: str, title: str | None = None, description: str | None = None, priority: str | None = None) -> bool:
-        with self._conn() as con: return SqliteTaskQueries.update_task(con, task_id, title, description, priority)
+    def update_task(
+        self,
+        task_id: str,
+        title: str | None = None,
+        description: str | None = None,
+        priority: str | None = None,
+    ) -> bool:
+        with self._conn() as con:
+            return SqliteTaskQueries.update_task(con, task_id, title, description, priority)
 
     def delete_task(self, task_id: str) -> bool:
         with self._conn() as con:
-            now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
-            con.execute("UPDATE tasks SET deleted_at = ?, updated_at = ? WHERE id = ?", (now, now, task_id))
+            now = (
+                datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3]
+                + "Z"
+            )
+            con.execute(
+                "UPDATE tasks SET deleted_at = ?, updated_at = ? WHERE id = ?", (now, now, task_id)
+            )
             return True
 
     # -- Subtask CRUD -------------------------------------------------------
-    def list_subtasks(self, task_id: str) -> list[Subtask]: return self.get_subtasks(task_id)
+    def list_subtasks(self, task_id: str) -> list[Subtask]:
+        return self.get_subtasks(task_id)
+
     def get_active_task(self) -> TaskCard | None:
         tasks = self.list_tasks(status="In Progress")
         if tasks:
@@ -402,82 +595,185 @@ class ChronosTaskStore(BaseTaskStore):
         return blocked[0] if blocked else None
 
     def get_subtasks(self, task_id: str) -> list[Subtask]:
-        with self._conn() as con: return SqliteTaskQueries.list_subtasks(con, task_id)
-    def create_subtask(self, task_id: str, title: str, subtask_id: str | None = None, legacy_id: str | None = None) -> Subtask:
-        with self._conn() as con: return SqliteTaskQueries.create_subtask(con, task_id, title, subtask_id)
+        with self._conn() as con:
+            return SqliteTaskQueries.list_subtasks(con, task_id)
+
+    def create_subtask(
+        self, task_id: str, title: str, subtask_id: str | None = None, legacy_id: str | None = None
+    ) -> Subtask:
+        with self._conn() as con:
+            return SqliteTaskQueries.create_subtask(con, task_id, title, subtask_id)
+
     def update_subtask(self, task_id: str, subtask_title_or_id: str, done: bool) -> bool:
-        with self._conn() as con: return SqliteTaskQueries.update_subtask(con, task_id, subtask_title_or_id, done)
+        with self._conn() as con:
+            return SqliteTaskQueries.update_subtask(con, task_id, subtask_title_or_id, done)
 
     def search_tasks(self, query: str, limit: int = 10) -> list[TaskCard]:
         with self._conn() as con:
             like = f"%{query}%"
-            rows = con.execute("SELECT t.id, t.title, t.description, t.priority, c.name AS status, b.name AS board FROM tasks t JOIN columns c ON c.id = t.column_id JOIN boards b ON b.id = t.board_id WHERE (t.title LIKE ? OR t.description LIKE ?) AND t.deleted_at IS NULL AND t.archived_at IS NULL LIMIT ?", (like, like, limit)).fetchall()
-            return [TaskCard(id=str(r["id"]), title=str(r["title"]), status=str(r["status"]), description=str(r["description"] or ""), priority=str(r["priority"]), board=str(r["board"])) for r in rows]
+            rows = con.execute(
+                "SELECT t.id, t.title, t.description, t.priority, c.name AS status, b.name AS board FROM tasks t JOIN columns c ON c.id = t.column_id JOIN boards b ON b.id = t.board_id WHERE (t.title LIKE ? OR t.description LIKE ?) AND t.deleted_at IS NULL AND t.archived_at IS NULL LIMIT ?",
+                (like, like, limit),
+            ).fetchall()
+            return [
+                TaskCard(
+                    id=str(r["id"]),
+                    title=str(r["title"]),
+                    status=str(r["status"]),
+                    description=str(r["description"] or ""),
+                    priority=str(r["priority"]),
+                    board=str(r["board"]),
+                )
+                for r in rows
+            ]
 
     def get_ready_candidates(self) -> list[TaskCard]:
         cards = self.list_tasks(status="Ready")
-        if not cards: return []
+        if not cards:
+            return []
         with self._conn() as con:
-            has_deps = "dependency_ids" in {str(r[1]) for r in con.execute("PRAGMA table_info(tasks)")}
-            if not has_deps: return cards
+            has_deps = "dependency_ids" in {
+                str(r[1]) for r in con.execute("PRAGMA table_info(tasks)")
+            }
+            if not has_deps:
+                return cards
             ready: list[TaskCard] = []
             for card in cards:
-                row = con.execute("SELECT dependency_ids FROM tasks WHERE id = ?", (card.id,)).fetchone()
+                row = con.execute(
+                    "SELECT dependency_ids FROM tasks WHERE id = ?", (card.id,)
+                ).fetchone()
                 deps = self._parse_dep_ids(row["dependency_ids"] if row else None)
-                if deps and self._unfinished_deps_count(con, deps) > 0: continue
+                if deps and self._unfinished_deps_count(con, deps) > 0:
+                    continue
                 ready.append(card)
             return ready
 
-    def move_task_to_board(self, task_id: str, project: str, column: str | None = None) -> dict[str, Any]:
+    def move_task_to_board(
+        self, task_id: str, project: str, column: str | None = None
+    ) -> dict[str, Any]:
         norm = normalize_board_name(project)
         with self._conn() as con:
-            row = con.execute("SELECT t.id, t.board_id, c.name as cur_name, c.kind FROM tasks t JOIN columns c ON c.id = t.column_id WHERE t.id = ? AND t.deleted_at IS NULL", (task_id,)).fetchone()
-            if not row: raise ValueError(f"Задача '{task_id}' не найдена")
+            row = con.execute(
+                "SELECT t.id, t.board_id, c.name as cur_name, c.kind FROM tasks t JOIN columns c ON c.id = t.column_id WHERE t.id = ? AND t.deleted_at IS NULL",
+                (task_id,),
+            ).fetchone()
+            if not row:
+                raise ValueError(f"Задача '{task_id}' не найдена")
             has_del = "deleted_at" in {str(r[1]) for r in con.execute("PRAGMA table_info(boards)")}
-            has_arch = "archived_at" in {str(r[1]) for r in con.execute("PRAGMA table_info(boards)")}
+            has_arch = "archived_at" in {
+                str(r[1]) for r in con.execute("PRAGMA table_info(boards)")
+            }
             q = "SELECT id" + (", archived_at" if has_arch else "") + " FROM boards WHERE name = ?"
-            if has_del: q += " AND deleted_at IS NULL"
+            if has_del:
+                q += " AND deleted_at IS NULL"
             b_row = con.execute(q, (norm,)).fetchone()
             if not b_row or (has_arch and b_row["archived_at"] is not None):
                 raise ValueError(f"Целевая доска '{norm}' не существует")
             target_bid = str(b_row["id"])
             target_col = column or str(row["cur_name"])
-            if target_col in ("Done", "done"): raise ValueError("Прямой перенос в Done запрещён. Используйте finalize_task.")
+            if target_col in ("Done", "done"):
+                raise ValueError("Прямой перенос в Done запрещён. Используйте finalize_task.")
             cid = self._column_id(con, target_bid, target_col)
-            now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
-            con.execute("UPDATE tasks SET board_id = ?, column_id = ?, updated_at = ? WHERE id = ?", (target_bid, cid, now, task_id))
-            col_name = con.execute("SELECT name FROM columns WHERE id = ?", (cid,)).fetchone()["name"]
+            now = (
+                datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3]
+                + "Z"
+            )
+            con.execute(
+                "UPDATE tasks SET board_id = ?, column_id = ?, updated_at = ? WHERE id = ?",
+                (target_bid, cid, now, task_id),
+            )
+            col_name = con.execute("SELECT name FROM columns WHERE id = ?", (cid,)).fetchone()[
+                "name"
+            ]
             return {"id": task_id, "board": project, "column": str(col_name)}
 
     # -- Delegated Lease & Lock Manager (SqliteLeaseManager) ----------------
-    def acquire_lock(self, task_id: str, session_id: str, agent: str = "generic-agent", ttl_sec: int = 3600, task_meta: dict[str, object] | None = None, agent_name: str | None = None) -> tuple[bool, str | None]:
-        with self._conn() as con: return SqliteLeaseManager.acquire_lock(con, task_id, session_id, agent, ttl_sec, task_meta, agent_name)
+    def acquire_lock(
+        self,
+        task_id: str,
+        session_id: str,
+        agent: str = "generic-agent",
+        ttl_sec: int = 3600,
+        task_meta: dict[str, object] | None = None,
+        agent_name: str | None = None,
+    ) -> tuple[bool, str | None]:
+        with self._conn() as con:
+            return SqliteLeaseManager.acquire_lock(
+                con, task_id, session_id, agent, ttl_sec, task_meta, agent_name
+            )
+
     def release_lock(self, task_id: str, session_id: str | None = None) -> bool:
-        with self._conn() as con: return SqliteLeaseManager.release_lock(con, task_id, session_id)
+        with self._conn() as con:
+            return SqliteLeaseManager.release_lock(con, task_id, session_id)
+
     def get_lock(self, task_id: str) -> TaskLock | None:
-        with self._conn() as con: return SqliteLeaseManager.get_lock(con, task_id)
-    def is_locked(self, task_id: str, session_id: str | None = None, task_meta: dict[str, object] | None = None) -> bool:
-        if task_meta and task_meta.get("mutation_lock"): return True
+        with self._conn() as con:
+            return SqliteLeaseManager.get_lock(con, task_id)
+
+    def is_locked(
+        self,
+        task_id: str,
+        session_id: str | None = None,
+        task_meta: dict[str, object] | None = None,
+    ) -> bool:
+        if task_meta and task_meta.get("mutation_lock"):
+            return True
         lk = self.get_lock(task_id)
         return False if not lk or (session_id and lk.session_id == session_id) else True
+
     def get_session_task(self, session_id: str) -> TaskLock | None:
         with self._conn() as con:
-            cur = con.execute("SELECT task_id, session_id, agent, acquired_at, ttl_expires_at, mutation_lock FROM locks WHERE session_id = ? AND ttl_expires_at > ? ORDER BY acquired_at DESC LIMIT 1", (session_id, time.time()))
+            cur = con.execute(
+                "SELECT task_id, session_id, agent, acquired_at, ttl_expires_at, mutation_lock FROM locks WHERE session_id = ? AND ttl_expires_at > ? ORDER BY acquired_at DESC LIMIT 1",
+                (session_id, time.time()),
+            )
             r = cur.fetchone()
-            return TaskLock(task_id=str(r["task_id"]), agent_name=str(r["agent"]), session_id=str(r["session_id"]), acquired_at=float(r["acquired_at"]), expires_at=float(r["ttl_expires_at"]), mutation_lock=bool(r["mutation_lock"])) if r else None
-    def acquire_lease(self, task_id: str, holder: str, ttl_seconds: int = 300, force: bool = False) -> TaskLease:
-        with self._conn() as con: return SqliteLeaseManager.acquire_lease(con, task_id, holder, ttl_seconds, force)
-    def renew_lease(self, task_id: str, holder: str, generation: int | None = None, ttl_seconds: int = 300) -> TaskLease:
-        with self._conn() as con: return SqliteLeaseManager.renew_lease(con, task_id, holder, generation, ttl_seconds)
+            return (
+                TaskLock(
+                    task_id=str(r["task_id"]),
+                    agent_name=str(r["agent"]),
+                    session_id=str(r["session_id"]),
+                    acquired_at=float(r["acquired_at"]),
+                    expires_at=float(r["ttl_expires_at"]),
+                    mutation_lock=bool(r["mutation_lock"]),
+                )
+                if r
+                else None
+            )
+
+    def acquire_lease(
+        self, task_id: str, holder: str, ttl_seconds: int = 300, force: bool = False
+    ) -> TaskLease:
+        with self._conn() as con:
+            return SqliteLeaseManager.acquire_lease(con, task_id, holder, ttl_seconds, force)
+
+    def renew_lease(
+        self, task_id: str, holder: str, generation: int | None = None, ttl_seconds: int = 300
+    ) -> TaskLease:
+        with self._conn() as con:
+            return SqliteLeaseManager.renew_lease(con, task_id, holder, generation, ttl_seconds)
+
     def release_lease(self, task_id: str, holder: str, generation: int | None = None) -> bool:
-        with self._conn() as con: return SqliteLeaseManager.release_lease(con, task_id, holder, generation)
+        with self._conn() as con:
+            return SqliteLeaseManager.release_lease(con, task_id, holder, generation)
+
     def get_lease(self, task_id: str) -> TaskLease | None:
-        with self._conn() as con: return SqliteLeaseManager.get_lease(con, task_id)
+        with self._conn() as con:
+            return SqliteLeaseManager.get_lease(con, task_id)
+
     def validate_lease_generation(self, task_id: str, generation: int | None) -> None:
-        if generation is None: return
+        if generation is None:
+            return
         lease = self.get_lease(task_id)
-        if lease and lease.generation != generation: raise ValueError(f"STALE_LEASE_GENERATION: expected generation {lease.generation}, got {generation}")
+        if lease and lease.generation != generation:
+            raise ValueError(
+                f"STALE_LEASE_GENERATION: expected generation {lease.generation}, got {generation}"
+            )
+
     def record_idempotency(self, key: str, operation: str, result_json: str) -> None:
-        with self._conn() as con: SqliteLeaseManager.record_idempotency(con, key, operation, result_json)
+        with self._conn() as con:
+            SqliteLeaseManager.record_idempotency(con, key, operation, result_json)
+
     def get_idempotency(self, key: str) -> str | None:
-        with self._conn() as con: return SqliteLeaseManager.get_idempotency(con, key)
+        with self._conn() as con:
+            return SqliteLeaseManager.get_idempotency(con, key)

@@ -29,9 +29,7 @@ def locks_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 def test_finalize_returns_unblocked_children(store: ChronosTaskStore) -> None:
     parent = store.create_task("talos", "родитель", column="Ready")
-    child = store.create_task(
-        "talos", "ребёнок", column="Ready", dependency_ids=[parent.id]
-    )
+    child = store.create_task("talos", "ребёнок", column="Ready", dependency_ids=[parent.id])
     assert child.status == "To Do"  # fan-in удержание
 
     out = store.finalize_task(parent.id)
@@ -84,9 +82,7 @@ def test_get_context_auto_claim_without_session_promotes_and_locks(
     assert store.is_locked(card.id, session_id="other-session")
 
 
-def test_get_context_skips_card_without_subtasks(
-    store: ChronosTaskStore, locks_path: Path
-) -> None:
+def test_get_context_skips_card_without_subtasks(store: ChronosTaskStore, locks_path: Path) -> None:
     from chronos_mcp.handlers import get_context_handler
 
     bare = store.create_task("talos", "без подзадач", column="Ready")
@@ -148,4 +144,3 @@ def test_get_context_db_backed_lock_release_and_reclaim(tmp_path: Path) -> None:
     store_ws1.set_task_status(card.id, "Ready")
     res2 = get_context_handler(store_ws2, {"session": "session-ws-2"})
     assert card.id in res2
-

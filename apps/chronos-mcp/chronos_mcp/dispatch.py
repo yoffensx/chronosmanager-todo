@@ -54,17 +54,25 @@ def explain_board_routing(store: ChronosTaskStore, cwd: str) -> dict[str, Any]:
     }
 
 
-def execute_tool(name: str, args: dict[str, Any], store: ChronosTaskStore, perms: frozenset[str], op_id: str) -> Any:
+def execute_tool(
+    name: str, args: dict[str, Any], store: ChronosTaskStore, perms: frozenset[str], op_id: str
+) -> Any:
     if name == "list_projects":
         return store.list_projects()
     if name == "list_boards":
         return store.list_boards(str(args["project"]) if args.get("project") else None)
     if name == "get_active_board":
         b = store.get_active_board()
-        return b if b else {
-            "message": "Активная доска не выбрана явно (используется авто-определение)",
-            "resolved_default": resolve_default_board(store, str(args.get("cwd") or os.environ.get("TALOS_CWD") or ".")),
-        }
+        return (
+            b
+            if b
+            else {
+                "message": "Активная доска не выбрана явно (используется авто-определение)",
+                "resolved_default": resolve_default_board(
+                    store, str(args.get("cwd") or os.environ.get("TALOS_CWD") or ".")
+                ),
+            }
+        )
     if name == "set_active_board":
         target = str(args.get("project") or args.get("board") or "").strip()
         if not target:
@@ -82,14 +90,21 @@ def execute_tool(name: str, args: dict[str, Any], store: ChronosTaskStore, perms
     if name == "init_repo":
         return init_repo_handler(store, args)
     if name == "explain_board_routing":
-        return explain_board_routing(store, str(args.get("cwd") or os.environ.get("TALOS_CWD") or "."))
+        return explain_board_routing(
+            store, str(args.get("cwd") or os.environ.get("TALOS_CWD") or ".")
+        )
     if name == "list_tasks":
         status = str(args["status"]) if args.get("status") else None
         project = str(args["project"]) if args.get("project") else None
         return [
             {
-                "id": c.id, "title": c.title, "status": c.status, "priority": c.priority, "board": c.board,
-                "subtasks_done": sum(1 for s in c.subtasks if s.done), "subtasks_total": len(c.subtasks),
+                "id": c.id,
+                "title": c.title,
+                "status": c.status,
+                "priority": c.priority,
+                "board": c.board,
+                "subtasks_done": sum(1 for s in c.subtasks if s.done),
+                "subtasks_total": len(c.subtasks),
             }
             for c in store.list_tasks(status=status, project=project)
         ]
@@ -98,9 +113,15 @@ def execute_tool(name: str, args: dict[str, Any], store: ChronosTaskStore, perms
         if card is None:
             raise ValueError("Задача не найдена")
         return {
-            "id": card.id, "title": card.title, "status": card.status, "board": card.board,
-            "description": card.description, "priority": card.priority, "phase": card.phase,
-            "invariants": card.invariants, "gates": card.gates,
+            "id": card.id,
+            "title": card.title,
+            "status": card.status,
+            "board": card.board,
+            "description": card.description,
+            "priority": card.priority,
+            "phase": card.phase,
+            "invariants": card.invariants,
+            "gates": card.gates,
             "subtasks": [{"id": s.id, "title": s.title, "done": s.done} for s in card.subtasks],
         }
     if name == "create_task":
@@ -122,13 +143,25 @@ def execute_tool(name: str, args: dict[str, Any], store: ChronosTaskStore, perms
         else:
             proj, board_src = resolve_board_with_source(store, cwd_param)
         card = store.create_task(project=proj, title=title, description=norm_desc, priority=prio)
-        return {"id": card.id, "title": card.title, "status": card.status, "board": card.board, "board_source": board_src, "priority": card.priority}
+        return {
+            "id": card.id,
+            "title": card.title,
+            "status": card.status,
+            "board": card.board,
+            "board_source": board_src,
+            "priority": card.priority,
+        }
     if name == "update_task":
         desc = args.get("description")
         if desc is not None and len(str(desc).strip()) < 50:
             raise ValueError("Описание задачи слишком короткое (< 50 символов).")
         norm_desc = normalize_task_description(str(desc)) if desc is not None else None
-        ok = store.update_task(str(args["id"]), title=args.get("title"), description=norm_desc, priority=args.get("priority"))
+        ok = store.update_task(
+            str(args["id"]),
+            title=args.get("title"),
+            description=norm_desc,
+            priority=args.get("priority"),
+        )
         if not ok:
             raise ValueError("Задача не найдена")
         card = store.get_task(str(args["id"]))
@@ -141,7 +174,11 @@ def execute_tool(name: str, args: dict[str, Any], store: ChronosTaskStore, perms
         return decompose_task_handler(store, args)
     if name == "move_task":
         if args.get("project"):
-            return store.move_task_to_board(str(args["id"]), str(args["project"]), str(args["column"]) if args.get("column") else None)
+            return store.move_task_to_board(
+                str(args["id"]),
+                str(args["project"]),
+                str(args["column"]) if args.get("column") else None,
+            )
         if not args.get("column"):
             raise ValueError("column обязателен")
         ok = store.set_task_status(str(args["id"]), str(args["column"]))
@@ -166,15 +203,31 @@ def execute_tool(name: str, args: dict[str, Any], store: ChronosTaskStore, perms
         tid = str(args.get("taskId") or "")
         if args.get("lease_generation") is not None:
             store.validate_lease_generation(tid, int(args["lease_generation"]))
-        ok = store.update_subtask(tid, str(args.get("subtask") or args.get("title") or ""), bool(args.get("done", True)))
+        ok = store.update_subtask(
+            tid, str(args.get("subtask") or args.get("title") or ""), bool(args.get("done", True))
+        )
         if not ok:
             raise ValueError("Подзадача не найдена")
         return {"success": True}
     if name == "renew_lease":
-        lease = store.renew_lease(str(args.get("task_id") or ""), holder=str(args.get("holder") or ""), generation=int(args["generation"]) if args.get("generation") is not None else None, ttl_seconds=int(args.get("ttl_seconds") or 300))
-        return {"task_id": lease.task_id, "holder": lease.holder, "generation": lease.generation, "expires_at": lease.expires_at}
+        lease = store.renew_lease(
+            str(args.get("task_id") or ""),
+            holder=str(args.get("holder") or ""),
+            generation=int(args["generation"]) if args.get("generation") is not None else None,
+            ttl_seconds=int(args.get("ttl_seconds") or 300),
+        )
+        return {
+            "task_id": lease.task_id,
+            "holder": lease.holder,
+            "generation": lease.generation,
+            "expires_at": lease.expires_at,
+        }
     if name == "release_lease":
-        ok = store.release_lease(str(args.get("task_id") or ""), holder=str(args.get("holder") or ""), generation=int(args["generation"]) if args.get("generation") is not None else None)
+        ok = store.release_lease(
+            str(args.get("task_id") or ""),
+            holder=str(args.get("holder") or ""),
+            generation=int(args["generation"]) if args.get("generation") is not None else None,
+        )
         return {"task_id": str(args.get("task_id") or ""), "released": ok}
     if name == "get_context":
         return get_context_handler(store, args)
@@ -201,7 +254,9 @@ def execute_tool(name: str, args: dict[str, Any], store: ChronosTaskStore, perms
                 gate_names = [str(r.get("gate_name")) for r in vstore.get_task_summary(task_id=tid)]
                 gate_names = [g for g in gate_names if g]
                 ok, stale = vstore.all_gates_current_pass(
-                    task_id=tid, gate_names=gate_names, cwd=cwd,
+                    task_id=tid,
+                    gate_names=gate_names,
+                    cwd=cwd,
                     session_id=session or None,
                 )
                 if not ok:

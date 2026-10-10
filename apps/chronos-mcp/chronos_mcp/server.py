@@ -40,7 +40,9 @@ _SESSION_CTX_SENT: bool = False
 @dataclass
 class ToolContext:
     principal: str = "local-agent"
-    perms: frozenset[str] = field(default_factory=lambda: frozenset({"tasks:read", "tasks:write", "gates:run"}))
+    perms: frozenset[str] = field(
+        default_factory=lambda: frozenset({"tasks:read", "tasks:write", "gates:run"})
+    )
     op_id: str = field(default_factory=lambda: _uuid.uuid4().hex[:8])
 
     @classmethod
@@ -144,7 +146,9 @@ def create_server() -> Server:
     async def call_tool(name: str, arguments: dict):
         try:
             res = dispatch_tool(name, arguments)
-            out_str = json.dumps(res, ensure_ascii=False, indent=2) if not isinstance(res, str) else res
+            out_str = (
+                json.dumps(res, ensure_ascii=False, indent=2) if not isinstance(res, str) else res
+            )
             footer = format_focus_footer(_store())
             text = f"{out_str}\n\n{footer}" if footer else out_str
         except Exception as exc:
@@ -164,4 +168,5 @@ async def main():
 
 if __name__ == "__main__":
     import asyncio
+
     asyncio.run(main())

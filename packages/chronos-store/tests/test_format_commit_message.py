@@ -38,7 +38,10 @@ def test_infer_commit_type() -> None:
 
 def test_infer_commit_scope() -> None:
     assert infer_commit_scope("feat(mcp): new tool") == "mcp"
-    assert infer_commit_scope("[chronos-mcp] add commit formatter", board="chronosmanager-todo") == "chronos-mcp"
+    assert (
+        infer_commit_scope("[chronos-mcp] add commit formatter", board="chronosmanager-todo")
+        == "chronos-mcp"
+    )
     assert infer_commit_scope("simple task title", board="ops-meta") == "ops"
     assert infer_commit_scope("simple task title", board="athena-brain") == "brain"
     assert infer_commit_scope("simple task title", board="behemoth-pentest") == "pentest"
@@ -48,7 +51,10 @@ def test_infer_commit_scope() -> None:
 def test_clean_commit_summary() -> None:
     assert clean_commit_summary("[ops] [mcp] feat: my awesome feature") == "my awesome feature"
     assert clean_commit_summary("fix: repair broken pipe") == "repair broken pipe"
-    assert clean_commit_summary("[chronos-mcp] Тулза format_commit_message") == "Тулза format_commit_message"
+    assert (
+        clean_commit_summary("[chronos-mcp] Тулза format_commit_message")
+        == "Тулза format_commit_message"
+    )
 
 
 def test_format_commit_from_task_complete() -> None:
@@ -93,7 +99,9 @@ def test_format_commit_actions_and_overrides() -> None:
 
     # Action: fixes
     res_fixes = format_commit_from_task(card, action="fixes")
-    assert res_fixes.header.startswith("fix(ops): broken database migration script [fixes: b630692a]")
+    assert res_fixes.header.startswith(
+        "fix(ops): broken database migration script [fixes: b630692a]"
+    )
 
     # Action: refs / task
     res_refs = format_commit_from_task(card, action="refs")
@@ -145,8 +153,10 @@ def test_format_commit_message_handler_with_sqlite_store(tmp_path: Path) -> None
 
     # Проверка вызова через dispatch_tool
     import os
+
     os.environ["CHRONOS_DB_PATH"] = str(db_file)
     import chronos_mcp.server as srv
+
     srv._STORE_CACHE = store
     srv._STORE_DB_PATH = str(db_file)
 

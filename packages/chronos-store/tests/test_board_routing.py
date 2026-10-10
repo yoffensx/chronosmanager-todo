@@ -413,7 +413,8 @@ def test_mcp_task_description_normalization(
     monkeypatch: pytest.MonkeyPatch, store: ChronosTaskStore
 ) -> None:
     """Проверка автоматической нормализации описания задачи в 4 канонические Markdown-секции."""
-    from chronos_mcp.server import dispatch_tool, normalize_task_description
+    from chronos_mcp.server import dispatch_tool
+    from chronos_mcp.task_enhancer import normalize_task_description
 
     monkeypatch.setattr("chronos_mcp.server._store", lambda: store)
 

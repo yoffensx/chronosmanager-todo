@@ -51,8 +51,9 @@ def test_schema_hash_invariant_under_key_permutation() -> None:
         "inputSchema": dict(reversed(list(tool["inputSchema"].items()))),
         "description": tool["description"],
     }
-    assert tool_registry_metadata(shuffled)["schema_hash"] == (
-        tool_registry_metadata(tool)["schema_hash"]
+    assert (
+        tool_registry_metadata(shuffled)["schema_hash"]
+        == (tool_registry_metadata(tool)["schema_hash"])
     )
 
 
@@ -105,22 +106,16 @@ def test_audit_receipt_written_without_secrets(
     assert receipt["session_sha256"] == session_fingerprint("sess-secret-123")
 
 
-def test_audit_rejection_logged(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_audit_rejection_logged(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     log = tmp_path / "audit.jsonl"
     monkeypatch.setenv("CHRONOS_MCP_AUDIT_LOG", str(log))
-    audit_tool_call(
-        "unknown_tool", accepted=False, rejection_class="unknown_tool"
-    )
+    audit_tool_call("unknown_tool", accepted=False, rejection_class="unknown_tool")
     receipt = json.loads(log.read_text(encoding="utf-8").splitlines()[0])
     assert receipt["accepted"] is False
     assert receipt["rejection_class"] == "unknown_tool"
 
 
-def test_audit_log_rotates_when_full(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_audit_log_rotates_when_full(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     import chronos_mcp.audit as audit_module
 
     log = tmp_path / "audit.jsonl"

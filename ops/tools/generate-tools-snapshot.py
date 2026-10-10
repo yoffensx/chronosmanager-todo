@@ -53,7 +53,9 @@ def main(argv: list[str]) -> int:
             return 1
         print(f"OK: {snap['count']} tools, sha256={snap['sha256']}")
         return 0
-    SNAP.write_text(json.dumps(snap, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    SNAP.write_text(
+        json.dumps(snap, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
     print(f"Wrote {SNAP}: {snap['count']} tools, sha256={snap['sha256']}")
     return 0
 

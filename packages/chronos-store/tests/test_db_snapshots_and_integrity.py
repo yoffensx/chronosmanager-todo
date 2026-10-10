@@ -5,12 +5,11 @@ from __future__ import annotations
 import sqlite3
 import sys
 from pathlib import Path
-import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO_ROOT))
 
-from ops.backup.backup import create_snapshot, perform_integrity_check, rotate_backups
+from ops.backup.backup import create_snapshot, perform_integrity_check  # noqa: E402
 
 
 def test_sqlite_integrity_check_valid_and_corrupt(tmp_path: Path):
@@ -40,7 +39,7 @@ def test_snapshot_creation_and_rotation(tmp_path: Path):
     backup_dir = tmp_path / "backups"
 
     # Создаем 12 снапшотов
-    for i in range(12):
+    for _ in range(12):
         res = create_snapshot(str(db_file), backup_dir, max_keep=5)
         assert res is not None
 
