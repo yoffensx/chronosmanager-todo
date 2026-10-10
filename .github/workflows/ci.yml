@@ -71,8 +71,14 @@ jobs:
       - name: SQL whitelist check
         run: uv run --package chronos-api python ops/tools/generate-sql-whitelist.py --check
 
+      - name: Tools snapshot check (SSOT 25 tools)
+        run: uv run --package chronos-api python ops/tools/generate-tools-snapshot.py --check
+
       - name: Ruff
         run: uv run --with ruff ruff check apps/chronos-mcp packages/chronos-store services/chronos-api ops/tools
 
+      - name: Ruff format check
+        run: uv run --with ruff ruff format --check apps/chronos-mcp packages/chronos-store services/chronos-api ops/tools
+
       - name: Import smoke (app + MCP tools)
-        run: uv run --package chronos-api python -c "from chronos_api.app import app; from chronos_mcp.schemas import TOOLS; assert len(TOOLS) == 17; print('ok:', len(app.routes), 'routes')"
+        run: uv run --package chronos-api python -c "from chronos_api.app import app; from chronos_mcp.schemas import TOOLS; assert len(TOOLS) == 25; print('ok:', len(app.routes), 'routes')"
