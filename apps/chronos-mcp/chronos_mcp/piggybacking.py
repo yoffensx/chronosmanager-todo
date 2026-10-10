@@ -8,8 +8,38 @@ if TYPE_CHECKING:
     from chronos_store.chronos_sqlite import ChronosTaskStore
 
 
+def _suggest_next_action(pending_subs: list, total: int, done_count: int, task_title: str = "") -> str:
+    """Генерирует умную подсказку следующего шага через TALOS Tool Router (Jev Oracle + FastPath + Cache)."""
+    if total == 0:
+        return "💡 Следующий шаг: вызовите decompose_task или create_subtask"
+    if not pending_subs:
+        return "💡 Следующий шаг: вызовите run_all_gates, затем finalize_task"
+
+    active_title = pending_subs[0].title
+    try:
+        from talos_core.operations.tool_router import route_next_action
+        rec = route_next_action(
+            task_title=task_title,
+            active_subtask=active_title,
+            has_modified_files=done_count > 0,
+            gates_passed=False,
+        )
+        tools_str = ", ".join(rec.recommended_tools)
+        return (
+            f"🎯 [Фокус: {rec.action.upper()}] ({rec.source}, уверенность: {rec.confidence:.0%})\n"
+            f"👉 Рекомендуемые инструменты: {tools_str}\n"
+            f"💡 Обоснование: {rec.reasoning}"
+        )
+    except Exception:
+        # Безопасный фолбэк при недоступности talos_core
+        current_title = active_title.lower()
+        if any(k in current_title for k in ("test", "тест", "проверк", "dod")):
+            return f"💡 Рекомендуемый инструмент: run_gate('unit_tests') или update_subtask('{pending_subs[0].id}', done=True)"
+        return f"💡 Текущий фокус: выполните правки для '{active_title[:40]}' -> update_subtask"
+
+
 def format_focus_footer(store: ChronosTaskStore | None) -> str:
-    """Генерирует компактную плашку активной задачи для Tool Response Piggybacking.
+    """Генерирует компактную плашку активной задачи для Tool Response Piggybacking (с Smart Suggester).
 
     Fail-open: возвращает пустую строку при любой ошибке.
     """
@@ -31,11 +61,14 @@ def format_focus_footer(store: ChronosTaskStore | None) -> str:
             step_text = f"[{total}/{total} ✓] все подзадачи выполнены — вызови run_all_gates"
         else:
             step_text = "⚠ подзадачи не созданы — декомпозируй через create_subtask"
+
+        suggestion = _suggest_next_action(pending, total, done_count, task_title=getattr(task, "title", ""))
         bar = "─" * 60
         return (
             f"\n{bar}\n"
             f"📌 [TALOS] {task.title[:65]}  [{short_id}]\n"
             f"🎯 {step_text}\n"
+            f"{suggestion}\n"
             f"⚠️  Работай ТОЛЬКО над этим шагом. Сдача: chronos__finalize_task\n"
             f"{bar}"
         )

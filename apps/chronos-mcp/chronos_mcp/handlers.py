@@ -274,16 +274,7 @@ def get_context_handler(store: ChronosTaskStore, args: dict[str, Any]) -> str:
 
     try:
         from talos_core.lock_manager import LockManager
-        if os.environ.get("TALOS_LOCKS_PATH"):
-            import warnings
-            warnings.warn(
-                "TALOS_LOCKS_PATH is deprecated; locks are stored in the database SSOT",
-                DeprecationWarning,
-                stacklevel=2,
-            )
-            lock_manager = LockManager(lock_file=os.environ["TALOS_LOCKS_PATH"])
-        else:
-            lock_manager = LockManager(store=store)
+        lock_manager = LockManager(store=store)
     except ImportError:
         lock_manager = store  # store напрямую реализует acquire_lock/release_lock/is_locked/get_session_task
 

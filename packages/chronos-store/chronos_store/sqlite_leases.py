@@ -116,6 +116,26 @@ class SqliteLeaseManager:
         now_iso = now_dt.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
         exp_iso = (now_dt + datetime.timedelta(seconds=ttl_seconds)).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
 
+        # ADR-0007: механический отказ для карточки без подзадач при взятии в In Progress
+        try:
+            task_row = con.execute("SELECT subtasks FROM tasks WHERE id = ?", (task_id,)).fetchone()
+            if task_row:
+                raw_subtasks = task_row[0]
+                subtasks = []
+                if raw_subtasks:
+                    try:
+                        import json
+                        subtasks = json.loads(raw_subtasks)
+                    except Exception:
+                        pass
+                if not subtasks:
+                    raise ValueError(
+                        f"ADR-0007 violation: задача '{task_id}' не может быть взята в работу (acquire) без подзадач. "
+                        "Сначала выполните декомпозицию (create_subtask / decompose_task)."
+                    )
+        except sqlite3.OperationalError:
+            pass
+
         row = con.execute("SELECT holder, generation, expires_at, created_at FROM task_leases WHERE task_id = ?", (task_id,)).fetchone()
         if row is None:
             con.execute("INSERT INTO task_leases (task_id, holder, generation, expires_at, created_at) VALUES (?, ?, 1, ?, ?)", (task_id, holder, exp_iso, now_iso))
