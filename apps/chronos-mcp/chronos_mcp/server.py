@@ -30,8 +30,11 @@ _STORE_DB_PATH: str | None = None
 try:
     from mcp.server import Server
     from mcp.server.stdio import stdio_server
+    from mcp.types import TextContent, Tool
 except ImportError:  # pragma: no cover
     Server = None  # type: ignore[assignment, misc]
+    TextContent = None  # type: ignore[assignment, misc]
+    Tool = None  # type: ignore[assignment, misc]
 
 _DEFAULT_DB = default_chronos_db_path()
 DB_PATH = os.environ.get("CHRONOS_DB_PATH") or (str(_DEFAULT_DB) if _DEFAULT_DB else "")
@@ -97,6 +100,21 @@ def get_phase_tools(store: Any) -> list[dict]:
     return list(TOOLS)
 
 
+def _as_tool(spec: dict[str, Any]) -> Any:
+    """Конвертирует dict-спецификацию из schemas.TOOLS в mcp.types.Tool.
+
+    Инвариант: list_tools обязан отдавать типизированные Tool — сырые dict
+    роняют tools/list на mcp>=1.10 ('dict' object has no attribute 'name').
+    """
+    if Tool is None:  # pragma: no cover
+        return spec
+    return Tool(
+        name=spec["name"],
+        description=spec.get("description") or spec["name"],
+        inputSchema=spec.get("inputSchema") or {"type": "object", "properties": {}},
+    )
+
+
 def _store() -> ChronosTaskStore:
     global _STORE_CACHE, _STORE_DB_PATH
     db = os.environ.get("CHRONOS_DB_PATH") or (str(_DEFAULT_DB) if _DEFAULT_DB else "")
@@ -127,7 +145,7 @@ def create_server() -> Server:
 
     @server.list_tools()
     async def list_tools():
-        return TOOLS
+        return [_as_tool(t) for t in get_phase_tools(_store())]
 
     @server.call_tool()
     async def call_tool(name: str, arguments: dict):
@@ -135,9 +153,12 @@ def create_server() -> Server:
             res = dispatch_tool(name, arguments)
             out_str = json.dumps(res, ensure_ascii=False, indent=2) if not isinstance(res, str) else res
             footer = format_focus_footer(_store())
-            return [{"type": "text", "text": f"{out_str}\n\n{footer}" if footer else out_str}]
+            text = f"{out_str}\n\n{footer}" if footer else out_str
         except Exception as exc:
-            return [{"type": "text", "text": f"Error: {exc}"}]
+            text = f"Error: {exc}"
+        if TextContent is None:  # pragma: no cover
+            return [{"type": "text", "text": text}]
+        return [TextContent(type="text", text=text)]
 
     return server
 
