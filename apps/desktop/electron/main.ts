@@ -222,6 +222,17 @@ const MIGRATIONS: { version: number; file: string; description: string }[] = [
 		description:
 			"drop tasks/boards updated_at triggers (bump перенесён в UPDATE)",
 	},
+	{
+		version: 12,
+		file: "0012_boards_is_active.sql",
+		description: "board is_active marker + unique index (активная рабочая доска)",
+	},
+	{
+		version: 13,
+		file: "0013_task_leases.sql",
+		description:
+			"task_leases & idempotency_keys (Zero-Trust Leases, Fencing & Durable Execution, ADR-0013)",
+	},
 ];
 
 function migrationsDir(): string {

@@ -76,6 +76,26 @@ def _canonical_migrations_dir() -> Path | None:
     return None
 
 
+def _migration_sql(version: int, fname: str) -> str:
+    """SQL-текст миграции из канонического каталога SSOT (ADR-0008).
+
+    Читает файл миграции напрямую из `_canonical_migrations_dir()`; вшитой копии
+    нет — единственный источник схемы это `packages/db-schema/migrations`.
+    `version` сохраняется в сигнатуре как контракт с вызывающими (валидация/логи)
+    и не участвует в выборке файла.
+
+    Raises:
+        RuntimeError: каталог миграций SSOT не найден.
+    """
+    canon = _canonical_migrations_dir()
+    if canon is not None:
+        return (canon / fname).read_text(encoding="utf-8")
+    raise RuntimeError(
+        "Каталог миграций chronos не найден: ожидается packages/db-schema/migrations "
+        "в корне монорепо или CHRONOS_MIGRATIONS_DIR (ADR-0008). Вшитой копии больше нет."
+    )
+
+
 DONE_KEEP_VISIBLE = 10
 
 CANONICAL_BOARDS = {

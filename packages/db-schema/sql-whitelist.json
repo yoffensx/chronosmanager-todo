@@ -6,6 +6,7 @@
       "created_at",
       "group_name",
       "id",
+      "is_active",
       "name",
       "position",
       "updated_at"
@@ -37,6 +38,12 @@
       "position",
       "wip_limit"
     ],
+    "idempotency_keys": [
+      "created_at",
+      "key",
+      "operation",
+      "result_json"
+    ],
     "labels": [
       "color",
       "id",
@@ -52,6 +59,13 @@
     ],
     "task_labels": [
       "label_id",
+      "task_id"
+    ],
+    "task_leases": [
+      "created_at",
+      "expires_at",
+      "generation",
+      "holder",
       "task_id"
     ],
     "tasks": [

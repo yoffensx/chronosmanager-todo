@@ -24,6 +24,7 @@ from chronos_store.sqlite_schema import (
     SCHEMA_MIGRATIONS_DDL,
     TALOS_TO_KIND,
     _canonical_migrations_dir,
+    _migration_sql,
     default_chronos_db_path,
     normalize_board_name,
 )
@@ -171,7 +172,7 @@ class ChronosTaskStore(BaseTaskStore):
             if version in applied:
                 continue
             if mig_dir:
-                sql = (mig_dir / fname).read_text(encoding="utf-8")
+                sql = _migration_sql(version, fname)
                 try:
                     con.executescript(sql)
                 except sqlite3.OperationalError as err:
