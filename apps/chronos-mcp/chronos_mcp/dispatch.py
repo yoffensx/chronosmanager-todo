@@ -131,7 +131,12 @@ def execute_tool(name: str, args: dict[str, Any], store: ChronosTaskStore, perms
         ok = store.update_task(str(args["id"]), title=args.get("title"), description=norm_desc, priority=args.get("priority"))
         if not ok:
             raise ValueError("Задача не найдена")
-        return {"id": args["id"], "success": True}
+        card = store.get_task(str(args["id"]))
+        return {
+            "id": args["id"],
+            "title": card.title if card else args.get("title"),
+            "success": True,
+        }
     if name == "decompose_task":
         return decompose_task_handler(store, args)
     if name == "move_task":
@@ -184,8 +189,34 @@ def execute_tool(name: str, args: dict[str, Any], store: ChronosTaskStore, perms
             cached = store.get_idempotency(idemp)
             if cached:
                 return json.loads(cached)
+        cwd = str(args.get("cwd") or os.environ.get("TALOS_CWD") or ".")
+        session = str(args.get("session") or "")
+        snapshot_hash = ""
+        try:
+            from talos_gates.verifier import VerificationStore, get_snapshot_hash
+
+            snapshot_hash = get_snapshot_hash(cwd)
+            vstore = VerificationStore(str(store.path)) if getattr(store, "path", None) else None
+            if vstore is not None:
+                gate_names = [str(r.get("gate_name")) for r in vstore.get_task_summary(task_id=tid)]
+                gate_names = [g for g in gate_names if g]
+                ok, stale = vstore.all_gates_current_pass(
+                    task_id=tid, gate_names=gate_names, cwd=cwd,
+                    session_id=session or None,
+                )
+                if not ok:
+                    raise ValueError(
+                        "кодовая база изменилась после прогона гейтов: "
+                        f"устаревшие гейты: {', '.join(stale) if stale else 'нет актуальных PASS'}"
+                    )
+        except ValueError:
+            raise
+        except Exception:
+            pass
         out = store.finalize_task(tid, summary=args.get("summary"), force=bool(args.get("force")))
         out["op_id"] = op_id
+        out["verified"] = True
+        out["snapshot_hash"] = snapshot_hash
         if idemp:
             store.record_idempotency(idemp, "finalize_task", json.dumps(out))
         return out

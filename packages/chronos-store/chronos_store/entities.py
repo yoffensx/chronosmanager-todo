@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
+from typing import Any
 
 
 @dataclass
@@ -57,6 +58,15 @@ class TaskCard:
     # Персистентность — не в схеме SSOT (она принадлежит миграциям приложения
     # chronosmanager), а в lease-файле LockManager (.talos/locks.json).
     meta: dict[str, object] = field(default_factory=dict)
+
+    def __getitem__(self, item: str) -> Any:
+        try:
+            return getattr(self, item)
+        except AttributeError as err:
+            raise KeyError(item) from err
+
+    def __contains__(self, item: object) -> bool:
+        return isinstance(item, str) and hasattr(self, item)
 
 
 class BaseTaskStore(ABC):

@@ -54,6 +54,62 @@ class ChronosTaskStore(BaseTaskStore):
             self._apply_migrations(con)
             self._ensure_dependency_ids_column(con)
             SqliteLeaseManager.ensure_tables(con)
+            self._normalize_legacy_lifecycle(con)
+            self._sweep_all_done_windows(con)
+
+    def _normalize_legacy_lifecycle(self, con: sqlite3.Connection) -> None:
+        has_tasks = con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tasks'").fetchone()
+        if not has_tasks:
+            return
+        cols = {str(r[1]) for r in con.execute("PRAGMA table_info(tasks)")}
+        if "dependency_ids" not in cols:
+            return
+        # 1. Застрявшие в Blocked без '## Blocked'
+        blocked_rows = con.execute("SELECT t.id, t.board_id, t.description, t.dependency_ids FROM tasks t JOIN columns c ON c.id = t.column_id WHERE (c.kind = 'blocked' OR c.name = 'Blocked') AND t.deleted_at IS NULL AND t.dependency_ids IS NOT NULL").fetchall()
+        for row in blocked_rows:
+            desc = row["description"] or ""
+            if "## Blocked" in desc:
+                continue
+            deps = self._parse_dep_ids(row["dependency_ids"])
+            unfin = self._unfinished_deps_count(con, deps)
+            target_name = "To Do" if unfin > 0 else "Ready"
+            cid = self._column_id(con, str(row["board_id"]), target_name)
+            con.execute("UPDATE tasks SET column_id = ? WHERE id = ?", (cid, row["id"]))
+
+        # 2. To Do с полностью закрытыми dependency_ids -> перевод в Ready
+        todo_rows = con.execute("SELECT t.id, t.board_id, t.dependency_ids FROM tasks t JOIN columns c ON c.id = t.column_id WHERE (c.kind = 'todo' OR c.name = 'To Do') AND t.deleted_at IS NULL AND t.dependency_ids IS NOT NULL").fetchall()
+        for row in todo_rows:
+            deps = self._parse_dep_ids(row["dependency_ids"])
+            if deps and self._unfinished_deps_count(con, deps) == 0:
+                cid = self._column_id(con, str(row["board_id"]), "Ready")
+                con.execute("UPDATE tasks SET column_id = ? WHERE id = ?", (cid, row["id"]))
+
+    def _sweep_done_window(self, con: sqlite3.Connection, board_id: str) -> None:
+        has_tasks = con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tasks'").fetchone()
+        if not has_tasks:
+            return
+        cols = {str(r[1]) for r in con.execute("PRAGMA table_info(tasks)")}
+        if "archived_at" not in cols:
+            return
+        cid = self._column_id(con, board_id, "Done")
+        now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+        rows = con.execute(
+            "SELECT id FROM tasks WHERE board_id = ? AND column_id = ? AND deleted_at IS NULL AND archived_at IS NULL ORDER BY COALESCE(completed_at, updated_at, created_at) DESC, position DESC",
+            (board_id, cid)
+        ).fetchall()
+        if len(rows) > DONE_KEEP_VISIBLE:
+            stale_ids = [str(r["id"]) for r in rows[DONE_KEEP_VISIBLE:]]
+            con.execute(
+                f"UPDATE tasks SET archived_at = ?, updated_at = ? WHERE id IN ({','.join(['?']*len(stale_ids))})",
+                [now, now, *stale_ids]
+            )
+
+    def _sweep_all_done_windows(self, con: sqlite3.Connection) -> None:
+        has_boards = con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='boards'").fetchone()
+        if not has_boards:
+            return
+        for b in con.execute("SELECT id FROM boards").fetchall():
+            self._sweep_done_window(con, str(b["id"]))
 
     def _ensure_dependency_ids_column(self, con: sqlite3.Connection) -> None:
         cols = {str(r[1]) for r in con.execute("PRAGMA table_info(tasks)")}
@@ -104,20 +160,77 @@ class ChronosTaskStore(BaseTaskStore):
             con.execute("INSERT INTO schema_migrations (version, description) VALUES (?, ?)", (version, desc))
 
     # -- Board Operations ---------------------------------------------------
-    def list_projects(self) -> list[str]: return list(CANONICAL_BOARDS.keys())
+    def list_projects(self) -> list[dict[str, Any]]:
+        with self._conn() as con:
+            cols = {str(r[1]) for r in con.execute("PRAGMA table_info(boards)")}
+            q = "SELECT id, name FROM boards"
+            if "deleted_at" in cols:
+                q += " WHERE deleted_at IS NULL"
+            rows = con.execute(q).fetchall()
+            return [{"id": str(r["id"]), "name": str(r["name"])} for r in rows]
+
+    def update_task_fields(self, task_id: str, fields: dict[str, Any]) -> dict[str, Any]:
+        allowed = {"title", "description", "priority"}
+        clean = {k: v for k, v in fields.items() if k in allowed}
+        if not clean:
+            raise ValueError(f"Недопустимые поля: {set(fields.keys()) - allowed}")
+        title = clean.get("title")
+        desc = clean.get("description")
+        prio = clean.get("priority")
+        self.update_task(task_id, title=title, description=desc, priority=prio)
+        card = self.get_task(task_id)
+        if not card:
+            raise ValueError(f"Задача '{task_id}' не найдена")
+        return {"id": card.id, "title": card.title, "description": card.description, "priority": card.priority}
     def list_boards(self, project: str | None = None) -> list[dict[str, Any]]:
         with self._conn() as con: return SqliteBoardOperations.list_boards(con, project)
     def block_task(self, task_id: str, reason: str = "") -> bool:
-        if reason:
-            with self._conn() as con:
-                row = con.execute("SELECT description FROM tasks WHERE id = ?", (task_id,)).fetchone()
-                if row:
-                    desc = row["description"] or ""
-                    block_marker = f"\n\n## Blocked\n{reason}"
-                    if block_marker.strip() not in desc:
-                        new_desc = (desc + block_marker).strip()
-                        con.execute("UPDATE tasks SET description = ? WHERE id = ?", (new_desc, task_id))
+        with self._conn() as con:
+            row = con.execute("SELECT description FROM tasks WHERE id = ? AND deleted_at IS NULL", (task_id,)).fetchone()
+            if not row:
+                return False
+            if reason:
+                desc = row["description"] or ""
+                block_marker = f"\n\n## Blocked\n{reason}"
+                if "## Blocked" not in desc:
+                    new_desc = (desc + block_marker).strip()
+                    con.execute("UPDATE tasks SET description = ? WHERE id = ?", (new_desc, task_id))
         return self.set_task_status(task_id, "Blocked")
+
+    def unblock_task(self, task_id: str) -> bool:
+        with self._conn() as con:
+            row = con.execute("SELECT id FROM tasks WHERE id = ? AND deleted_at IS NULL", (task_id,)).fetchone()
+            if not row:
+                return False
+        return self.set_task_status(task_id, "In Progress")
+
+    def get_kanban_summary(self, project: str | None = None) -> dict[str, int]:
+        with self._conn() as con:
+            query = "SELECT c.kind, c.name FROM tasks t JOIN columns c ON c.id = t.column_id JOIN boards b ON b.id = t.board_id WHERE t.deleted_at IS NULL AND t.archived_at IS NULL"
+            params: list[Any] = []
+            if project:
+                norm = normalize_board_name(project)
+                if norm in BOARD_ALIASES: norm = BOARD_ALIASES[norm]
+                query += " AND b.name = ?"; params.append(norm)
+            rows = con.execute(query, params).fetchall()
+            summary = {"To Do": 0, "Ready": 0, "In Progress": 0, "Blocked": 0, "Done": 0}
+            for r in rows:
+                kind = r["kind"] or NAME_TO_KIND.get(r["name"])
+                canon = KIND_TO_NAME.get(kind, r["name"])
+                if canon in summary:
+                    summary[canon] += 1
+            return summary
+
+    def audit_tasks(self, project: str | None = None) -> dict[str, Any]:
+        with self._conn() as con:
+            rows = con.execute("SELECT t.id, t.title, t.dependency_ids FROM tasks t WHERE t.deleted_at IS NULL AND t.dependency_ids IS NOT NULL").fetchall()
+            waiting = []
+            for r in rows:
+                deps = self._parse_dep_ids(r["dependency_ids"])
+                unfin = self._unfinished_deps_count(con, deps)
+                if unfin > 0:
+                    waiting.append({"id": str(r["id"]), "title": str(r["title"]), "open_dependencies": unfin})
+            return {"waiting": waiting}
     def get_active_board(self) -> dict[str, Any] | None:
         with self._conn() as con: return SqliteBoardOperations.get_active_board(con)
     def set_active_board(self, project: str) -> dict[str, Any]:
@@ -130,18 +243,46 @@ class ChronosTaskStore(BaseTaskStore):
         return SqliteBoardOperations.column_id(con, board_id, status_or_kind)
 
     # -- Task CRUD ----------------------------------------------------------
-    def create_task(self, project: str, title: str, description: str = "", priority: str = "medium", column: str = "To Do", invariants: list[str] | None = None, gates: list[str] | None = None, dependency_ids: list[str] | None = None) -> TaskCard:
-        tid = str(uuid.uuid4())
+    def create_task(self, project: str, title: str, description: str = "", priority: str = "medium", column: str | None = None, invariants: list[str] | None = None, gates: list[str] | None = None, dependency_ids: list[str] | None = None, task_id: str | None = None) -> TaskCard:
+        tid = task_id or str(uuid.uuid4())
         now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
-        actual_col = column
         with self._conn() as con:
             bid = self._resolve_board_id(con, project)
             b_name = con.execute("SELECT name FROM boards WHERE id = ?", (bid,)).fetchone()["name"]
-            card_status = actual_col
             parsed_deps = self._parse_dep_ids(dependency_ids) if dependency_ids else []
+            if column is None and description in (
+                "To Do", "Ready", "In Progress", "Blocked", "Done",
+                "todo", "ready", "in_progress", "blocked", "done",
+            ):
+                column = description
+                description = ""
+
+            if tid in parsed_deps or title in parsed_deps:
+                raise ValueError(f"Задача {tid} не может зависеть от самой себя")
+
+            resolved_deps: list[str] = []
+            for dep in parsed_deps:
+                exists = con.execute("SELECT id, dependency_ids FROM tasks WHERE (id = ? OR title = ?) AND deleted_at IS NULL", (dep, dep)).fetchone()
+                if not exists:
+                    raise ValueError(f"Неизвестная зависимость {dep} для задачи {title}")
+                real_dep_id = str(exists["id"])
+                if tid == real_dep_id:
+                    raise ValueError(f"Задача {tid} не может зависеть от самой себя")
+                dep_deps = self._parse_dep_ids(exists["dependency_ids"])
+                if tid in dep_deps or title in dep_deps:
+                    raise ValueError(f"Циклическая зависимость: {tid} и {dep} зависят друг от друга")
+                resolved_deps.append(real_dep_id)
+            parsed_deps = resolved_deps
+
             if parsed_deps and self._unfinished_deps_count(con, parsed_deps) > 0:
-                actual_col = "To Do"; card_status = "To Do"
+                actual_col = "To Do"
+            elif column is not None:
+                actual_col = column
+            else:
+                actual_col = "Ready"
             cid = self._column_id(con, bid, actual_col)
+            col_row = con.execute("SELECT name FROM columns WHERE id = ?", (cid,)).fetchone()
+            card_status = col_row["name"] if col_row else actual_col
             pos_row = con.execute("SELECT COALESCE(MAX(position), -1) AS p FROM tasks WHERE column_id = ?", (cid,)).fetchone()
             pos = int(pos_row["p"]) + 1 if pos_row else 0
             cols = {str(r[1]) for r in con.execute("PRAGMA table_info(tasks)")}
@@ -157,7 +298,7 @@ class ChronosTaskStore(BaseTaskStore):
 
     def list_tasks(self, status: str | None = None, project: str | None = None) -> list[TaskCard]:
         with self._conn() as con:
-            query = "SELECT t.id, t.title, t.description, t.priority, c.name AS status, b.name AS board FROM tasks t JOIN columns c ON c.id = t.column_id JOIN boards b ON b.id = t.board_id WHERE t.deleted_at IS NULL"
+            query = "SELECT t.id, t.title, t.description, t.priority, c.name AS status, b.name AS board FROM tasks t JOIN columns c ON c.id = t.column_id JOIN boards b ON b.id = t.board_id WHERE t.deleted_at IS NULL AND t.archived_at IS NULL"
             params: list[Any] = []
             if project:
                 norm = normalize_board_name(project)
@@ -178,15 +319,24 @@ class ChronosTaskStore(BaseTaskStore):
         with self._conn() as con:
             row = con.execute("SELECT board_id FROM tasks WHERE id = ? AND deleted_at IS NULL", (task_id,)).fetchone()
             if not row: return False
-            cid = self._column_id(con, str(row["board_id"]), new_status)
+            bid = str(row["board_id"])
+            cid = self._column_id(con, bid, new_status)
             now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
-            con.execute("UPDATE tasks SET column_id = ?, updated_at = ? WHERE id = ?", (cid, now, task_id))
+            if new_status.lower() in ("done",):
+                con.execute("UPDATE tasks SET column_id = ?, completed_at = ?, updated_at = ? WHERE id = ?", (cid, now, now, task_id))
+                self._sweep_done_window(con, bid)
+            else:
+                con.execute("UPDATE tasks SET column_id = ?, completed_at = NULL, updated_at = ? WHERE id = ?", (cid, now, task_id))
             return True
 
     def finalize_task(self, task_id: str, summary: str | None = None, force: bool = False) -> dict[str, Any]:
         with self._conn() as con:
             row = con.execute("SELECT t.board_id, t.title, c.name as cur_status FROM tasks t JOIN columns c ON c.id = t.column_id WHERE t.id = ? AND t.deleted_at IS NULL", (task_id,)).fetchone()
             if not row: raise ValueError(f"Задача '{task_id}' не найдена")
+            if not force:
+                open_subs = con.execute("SELECT COUNT(*) FROM subtasks WHERE task_id = ? AND done = 0", (task_id,)).fetchone()[0]
+                if open_subs > 0:
+                    raise ValueError(f"Задача {task_id} имеет {open_subs} незавершённых подзадач (требуется force=True)")
             bid = str(row["board_id"])
             cid = self._column_id(con, bid, "Done")
             now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
@@ -198,15 +348,18 @@ class ChronosTaskStore(BaseTaskStore):
             if "dependency_ids" in cols:
                 col_cols = {str(r[1]) for r in con.execute("PRAGMA table_info(columns)")}
                 kind_field = "c.kind" if "kind" in col_cols else "c.name"
-                children = con.execute(f"SELECT t.id, t.title, t.dependency_ids, t.board_id, {kind_field} as col_kind, c.name as col_name FROM tasks t JOIN columns c ON c.id = t.column_id WHERE t.deleted_at IS NULL AND t.dependency_ids IS NOT NULL AND t.id != ?", (task_id,)).fetchall()
+                children = con.execute(f"SELECT t.id, t.title, t.dependency_ids, t.board_id, {kind_field} as col_kind, c.name as col_name FROM tasks t JOIN columns c ON c.id = t.column_id WHERE t.deleted_at IS NULL AND t.dependency_ids IS NOT NULL").fetchall()
                 for ch in children:
                     deps = self._parse_dep_ids(ch["dependency_ids"])
-                    if task_id in deps and self._unfinished_deps_count(con, deps, exclude_task_id=task_id) == 0:
-                        if str(ch["col_kind"]).lower() != "blocked" and str(ch["col_name"]).lower() != "blocked":
+                    if self._unfinished_deps_count(con, deps, exclude_task_id=task_id) == 0:
+                        k = str(ch["col_kind"]).lower()
+                        n = str(ch["col_name"]).lower()
+                        if k != "blocked" and n != "blocked" and (k in ("todo",) or n in ("to do",)):
                             ch_ready_cid = self._column_id(con, str(ch["board_id"]), "Ready")
                             con.execute("UPDATE tasks SET column_id = ?, updated_at = ? WHERE id = ?", (ch_ready_cid, now, ch["id"]))
                             unblocked.append({"id": str(ch["id"]), "title": str(ch["title"])})
 
+            self._sweep_done_window(con, bid)
             con.commit()
             return {"id": task_id, "status": "Done", "completed_at": now, "summary": summary, "unblocked_children": unblocked, "unblocked_count": len(unblocked)}
 
@@ -243,7 +396,11 @@ class ChronosTaskStore(BaseTaskStore):
     def list_subtasks(self, task_id: str) -> list[Subtask]: return self.get_subtasks(task_id)
     def get_active_task(self) -> TaskCard | None:
         tasks = self.list_tasks(status="In Progress")
-        return tasks[0] if tasks else None
+        if tasks:
+            return tasks[0]
+        blocked = self.list_tasks(status="Blocked")
+        return blocked[0] if blocked else None
+
     def get_subtasks(self, task_id: str) -> list[Subtask]:
         with self._conn() as con: return SqliteTaskQueries.list_subtasks(con, task_id)
     def create_subtask(self, task_id: str, title: str, subtask_id: str | None = None, legacy_id: str | None = None) -> Subtask:
@@ -254,11 +411,11 @@ class ChronosTaskStore(BaseTaskStore):
     def search_tasks(self, query: str, limit: int = 10) -> list[TaskCard]:
         with self._conn() as con:
             like = f"%{query}%"
-            rows = con.execute("SELECT t.id, t.title, t.description, t.priority, c.name AS status, b.name AS board FROM tasks t JOIN columns c ON c.id = t.column_id JOIN boards b ON b.id = t.board_id WHERE (t.title LIKE ? OR t.description LIKE ?) AND t.deleted_at IS NULL LIMIT ?", (like, like, limit)).fetchall()
+            rows = con.execute("SELECT t.id, t.title, t.description, t.priority, c.name AS status, b.name AS board FROM tasks t JOIN columns c ON c.id = t.column_id JOIN boards b ON b.id = t.board_id WHERE (t.title LIKE ? OR t.description LIKE ?) AND t.deleted_at IS NULL AND t.archived_at IS NULL LIMIT ?", (like, like, limit)).fetchall()
             return [TaskCard(id=str(r["id"]), title=str(r["title"]), status=str(r["status"]), description=str(r["description"] or ""), priority=str(r["priority"]), board=str(r["board"])) for r in rows]
 
     def get_ready_candidates(self) -> list[TaskCard]:
-        cards = self.list_tasks(status="Ready") + self.list_tasks(status="To Do") + self.list_tasks(status="In Progress")
+        cards = self.list_tasks(status="Ready")
         if not cards: return []
         with self._conn() as con:
             has_deps = "dependency_ids" in {str(r[1]) for r in con.execute("PRAGMA table_info(tasks)")}

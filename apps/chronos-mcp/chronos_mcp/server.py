@@ -61,6 +61,42 @@ def _normalize_tool_name(name: str) -> str:
     return name
 
 
+# Инструменты, открывающиеся только после закрытия всех подзадач (Phase-Aware Masking).
+_FINAL_PHASE_TOOLS = frozenset({"finalize_task", "run_all_gates"})
+
+
+def _subtask_done(sub: Any) -> bool:
+    if isinstance(sub, dict):
+        return bool(sub.get("done"))
+    return bool(getattr(sub, "done", False))
+
+
+def get_phase_tools(store: Any) -> list[dict]:
+    """Возвращает model-visible подмножество TOOLS по фазе активной задачи.
+
+    - Нет активной задачи: скрыты finalize_task/run_all_gates (фаза планирования).
+    - Активна + есть незакрытые подзадачи: скрыты finalize_task/run_all_gates.
+    - Активна + все подзадачи закрыты (или их нет): полный каталог.
+    """
+    try:
+        active = store.get_active_task()
+    except Exception:
+        active = None
+    if active is None:
+        return [t for t in TOOLS if t["name"] not in _FINAL_PHASE_TOOLS]
+    try:
+        if hasattr(store, "list_subtasks"):
+            subs = store.list_subtasks(active.id)
+        else:
+            subs = store.get_subtasks(active.id)
+    except Exception:
+        subs = []
+    subs = list(subs or [])
+    if subs and not all(_subtask_done(s) for s in subs):
+        return [t for t in TOOLS if t["name"] not in _FINAL_PHASE_TOOLS]
+    return list(TOOLS)
+
+
 def _store() -> ChronosTaskStore:
     global _STORE_CACHE, _STORE_DB_PATH
     db = os.environ.get("CHRONOS_DB_PATH") or (str(_DEFAULT_DB) if _DEFAULT_DB else "")

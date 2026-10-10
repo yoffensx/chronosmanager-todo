@@ -14,7 +14,7 @@ from chronos_store.entities import Subtask, TaskCard
 class SqliteTaskQueries:
     @staticmethod
     def get_task(con: sqlite3.Connection, task_id: str) -> TaskCard | None:
-        row = con.execute("SELECT t.id, t.title, t.description, t.priority, c.name AS status, b.name AS board FROM tasks t JOIN columns c ON c.id = t.column_id JOIN boards b ON b.id = t.board_id WHERE (t.id = ? OR t.title = ?) AND t.deleted_at IS NULL", (task_id, task_id)).fetchone()
+        row = con.execute("SELECT t.id, t.title, t.description, t.priority, c.name AS status, b.name AS board FROM tasks t JOIN columns c ON c.id = t.column_id JOIN boards b ON b.id = t.board_id WHERE (t.id = ? OR t.title = ?) AND t.deleted_at IS NULL AND t.archived_at IS NULL", (task_id, task_id)).fetchone()
         if not row:
             return None
         subs = [Subtask(id=str(r["id"]), title=str(r["title"]), done=bool(r["done"])) for r in con.execute("SELECT id, title, done FROM subtasks WHERE task_id = ? ORDER BY position", (str(row["id"]),)).fetchall()]

@@ -283,6 +283,10 @@ def get_context_handler(store: ChronosTaskStore, args: dict[str, Any]) -> str:
     if held:
         target = store.get_task(held.task_id)
     if target is None:
+        active = store.get_active_task()
+        if active and not lock_manager.is_locked(active.id, session_id=session, task_meta=active.meta):
+            target = active
+    if target is None:
         for candidate in store.get_ready_candidates():
             if lock_manager.is_locked(candidate.id, session_id=session, task_meta=candidate.meta):
                 continue
