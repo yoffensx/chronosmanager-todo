@@ -107,7 +107,17 @@ class ChronosTaskStore(BaseTaskStore):
     def list_projects(self) -> list[str]: return list(CANONICAL_BOARDS.keys())
     def list_boards(self, project: str | None = None) -> list[dict[str, Any]]:
         with self._conn() as con: return SqliteBoardOperations.list_boards(con, project)
-    def block_task(self, task_id: str, reason: str = "") -> bool: return self.set_task_status(task_id, "Blocked")
+    def block_task(self, task_id: str, reason: str = "") -> bool:
+        if reason:
+            with self._conn() as con:
+                row = con.execute("SELECT description FROM tasks WHERE id = ?", (task_id,)).fetchone()
+                if row:
+                    desc = row["description"] or ""
+                    block_marker = f"\n\n## Blocked\n{reason}"
+                    if block_marker.strip() not in desc:
+                        new_desc = (desc + block_marker).strip()
+                        con.execute("UPDATE tasks SET description = ? WHERE id = ?", (new_desc, task_id))
+        return self.set_task_status(task_id, "Blocked")
     def get_active_board(self) -> dict[str, Any] | None:
         with self._conn() as con: return SqliteBoardOperations.get_active_board(con)
     def set_active_board(self, project: str) -> dict[str, Any]:
