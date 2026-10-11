@@ -272,6 +272,10 @@ def get_context_handler(store: ChronosTaskStore, args: dict[str, Any]) -> str:
     """Оконная проекция активной задачи с поддержкой Zero-Trust Task Leases (ADR-0013)."""
     session = str(args.get("session")) if args.get("session") else None
     agent = str(args.get("agent") or "agent")
+    # Board scope (Ф7, факт 2026-10-11): без project диспетчер глобальный —
+    # первая In Progress карточка ЛЮБОЙ борды перебивает Ready-очередь целевой
+    # борды. project ограничивает active-проекцию и кандидатов одной бордой.
+    project = str(args["project"]) if args.get("project") else None
     if session is None:
         # Auto-claim без session: анонимная сессия проходит тот же lock-контур,
         # что и именованная (паритет: лок + промоция In Progress).
@@ -290,14 +294,38 @@ def get_context_handler(store: ChronosTaskStore, args: dict[str, Any]) -> str:
     held = lock_manager.get_session_task(session)
     if held:
         target = store.get_task(held.task_id)
+    # Таргетированный lease (Ф7, карточка 590128d0): сессия биндится к
+    # конкретной карточке — active-first семантика перебивала бы её первой
+    # In Progress карточкой борды (факт 2026-10-11: live-гейт aegis-harness
+    # получал чужую In Progress-карточку вместо своей Ready). Только полные
+    # id (fail-closed); Ready-карточка без подзадач отклоняется (ADR-0007).
+    requested_task_id = str(args["task_id"]) if args.get("task_id") else None
+    if target is None and requested_task_id:
+        card = store.get_task(requested_task_id)
+        if card is None:
+            return f"Error: task '{requested_task_id}' not found"
+        if card.status in ("Ready", "Todo", "To Do") and not card.subtasks:
+            return (
+                f"Error: task '{card.id}' без подзадач не берётся в работу "
+                "(ADR-0007); декомпозируйте карточку"
+            )
+        ok, reason = lock_manager.acquire_lock(
+            card.id, session_id=session, agent_name=agent, task_meta=card.meta
+        )
+        if not ok:
+            return f"Error: task '{card.id}' уже залочена: {reason}"
+        if card.status in ("Ready", "Todo", "To Do"):
+            store.set_task_status(card.id, "In Progress")
+            card = store.get_task(card.id)
+        target = card
     if target is None:
-        active = store.get_active_task()
+        active = store.get_active_task(project)
         if active and not lock_manager.is_locked(
             active.id, session_id=session, task_meta=active.meta
         ):
             target = active
     if target is None:
-        for candidate in store.get_ready_candidates():
+        for candidate in store.get_ready_candidates(project):
             if lock_manager.is_locked(candidate.id, session_id=session, task_meta=candidate.meta):
                 continue
             ok, _ = lock_manager.acquire_lock(

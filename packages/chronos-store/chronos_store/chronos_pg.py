@@ -268,8 +268,8 @@ class ChronosPgTaskStore:
     def list_subtasks(self, task_id: str) -> list[Subtask]:
         return self.get_subtasks(task_id)
 
-    def get_active_task(self) -> TaskCard | None:
-        tasks = self.list_tasks(status="In Progress")
+    def get_active_task(self, project: str | None = None) -> TaskCard | None:
+        tasks = self.list_tasks(status="In Progress", project=project)
         return tasks[0] if tasks else None
 
     def get_subtasks(self, task_id: str) -> list[Subtask]:
@@ -331,11 +331,11 @@ class ChronosPgTaskStore:
                 for r in rows
             ]
 
-    def get_ready_candidates(self) -> list[TaskCard]:
+    def get_ready_candidates(self, project: str | None = None) -> list[TaskCard]:
         return (
-            self.list_tasks(status="Ready")
-            + self.list_tasks(status="To Do")
-            + self.list_tasks(status="In Progress")
+            self.list_tasks(status="Ready", project=project)
+            + self.list_tasks(status="To Do", project=project)
+            + self.list_tasks(status="In Progress", project=project)
         )
 
     def move_task_to_board(

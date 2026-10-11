@@ -7,6 +7,7 @@
 ## [Unreleased]
 
 ### Добавлено
+- **Board-scoped диспетчеризация и таргетированный lease в `get_context`** (`chronos-store` SQLite/PG, `chronos-mcp`; мотивация — live-гейт Ф7 aegis-harness 2026-10-11): `get_context` принял опциональные `project` (скоуп active-проекции и Ready-кандидатов одной доской — без него первая In Progress карточка ЛЮБОЙ доски перебивала Ready-очередь целевой; `get_active_task(project)` / `get_ready_candidates(project)` в SQLite- и PG-реализациях, паритет сигнатур с портом `talos_core.ports`) и `task_id` (полный UUID: сессия биндится к конкретной карточке с промоцией Ready→In Progress; fail-closed — Ready без подзадач отклоняется по ADR-0007, конфликт лока даёт честный Error без fall-through на чужую карточку). Живой кейс: `aegis-harness task` получал чужую In Progress-карточку вместо своей Ready-цели. Тесты: `packages/chronos-store/tests/test_board_scoped_dispatch.py` (7 кейсов); `apps/chronos-mcp/tools.snapshot.json` регенерирован.
 - **Durable Execution & Temporal Integration (Волна 3, ADR-0013 / ADR-0009)**:
   - Подтверждена и зафиксирована интеграция с workflow-рантаймом Temporal (`SolveTaskWorkflow` и `CoordinatorWorkflow` в `aegis-harness`).
   - Согласован контракт Zero-Trust Task Leases и Fencing Tokens (`TaskLeaseToken`, `generation`, `expires_at`, `token_id`) для защиты от зомби-воркеров (Adversarial C22).

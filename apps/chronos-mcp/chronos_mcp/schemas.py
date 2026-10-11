@@ -258,13 +258,19 @@ TOOLS: list[dict] = [
             "Returns the active task from Chronos SSOT: title, description, subtask "
             "checklist, file scope and the current step. Without it the task has not "
             "started — you don't know what to do. With session/agent — atomic lease from "
-            "the Ready → In Progress queue."
+            "the Ready → In Progress queue. Optional project scopes the dispatch to one "
+            "board: without it the first In Progress card across ALL boards preempts "
+            "the Ready queue of the target board. Optional task_id binds the session "
+            "to that exact card (full UUID; fail-closed, ADR-0007 subtask check) — "
+            "takes precedence over the active-first dispatch."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "session": {"type": "string"},
                 "agent": {"type": "string"},
+                "project": {"type": "string"},
+                "task_id": {"type": "string"},
             },
         },
     },

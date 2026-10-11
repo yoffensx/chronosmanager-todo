@@ -588,11 +588,11 @@ class ChronosTaskStore(BaseTaskStore):
     def list_subtasks(self, task_id: str) -> list[Subtask]:
         return self.get_subtasks(task_id)
 
-    def get_active_task(self) -> TaskCard | None:
-        tasks = self.list_tasks(status="In Progress")
+    def get_active_task(self, project: str | None = None) -> TaskCard | None:
+        tasks = self.list_tasks(status="In Progress", project=project)
         if tasks:
             return tasks[0]
-        blocked = self.list_tasks(status="Blocked")
+        blocked = self.list_tasks(status="Blocked", project=project)
         return blocked[0] if blocked else None
 
     def get_subtasks(self, task_id: str) -> list[Subtask]:
@@ -628,8 +628,8 @@ class ChronosTaskStore(BaseTaskStore):
                 for r in rows
             ]
 
-    def get_ready_candidates(self) -> list[TaskCard]:
-        cards = self.list_tasks(status="Ready")
+    def get_ready_candidates(self, project: str | None = None) -> list[TaskCard]:
+        cards = self.list_tasks(status="Ready", project=project)
         if not cards:
             return []
         with self._conn() as con:
