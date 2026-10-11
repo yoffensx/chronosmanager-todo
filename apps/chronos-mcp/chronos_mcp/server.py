@@ -128,13 +128,31 @@ def _normalize_tool_name(name: str) -> str:
     return name[len("chronos_") :] if name.startswith("chronos_") else name
 
 
+def _call_runtime_gateway_tool(name: str, args: dict[str, Any]) -> Any:
+    """Вызывает инструмент через HTTP fallback к runtime-gateway (:8790)."""
+    gateway_url = os.environ.get("RUNTIME_GATEWAY_URL", "http://127.0.0.1:8790").rstrip("/")
+    try:
+        import httpx
+
+        url = f"{gateway_url}/api/tools/{name}/call"
+        resp = httpx.post(url, json={"arguments": args}, timeout=30.0)
+        if resp.status_code == 200:
+            data = resp.json()
+            if data.get("success"):
+                return data.get("result")
+            raise ValueError(f"Runtime Gateway error for {name}: {data.get('error')}")
+    except Exception as exc:
+        raise _talos_gates_unavailable() from exc
+    raise _talos_gates_unavailable()
+
+
 def _talos_gates_unavailable() -> ValueError:
     """Деградация gate-инструментов вне talos-окружения (монорепо ADR-0008)."""
     return ValueError(
         "Инструменты гейтов/советника недоступны: пакеты talos-core/talos-gates не "
-        "установлены в окружение chronos-mcp. Варианты: (1) установить их рядом "
-        "(editable из checkout talos) — инструменты включатся автоматически; "
-        "(2) вызывать гейты через talos MCP-гейтвей (runtime-gateway :8790)."
+        "установлены в окружение chronos-mcp, а HTTP fallback к runtime-gateway (:8790) "
+        "не вернул результат. Варианты: (1) установить talos-core/talos-gates рядом "
+        "(editable из checkout talos); (2) запустить runtime-gateway (:8790)."
     )
 
 
@@ -1184,18 +1202,18 @@ def dispatch_tool(name: str, args: dict[str, Any]) -> Any:
     if name == "run_gate":
         try:
             return _run_gate(store, args)
-        except ImportError as exc:
-            raise _talos_gates_unavailable() from exc
+        except ImportError:
+            return _call_runtime_gateway_tool(name, args)
     if name == "run_all_gates":
         try:
             return _run_all_gates(store, args)
-        except ImportError as exc:
-            raise _talos_gates_unavailable() from exc
+        except ImportError:
+            return _call_runtime_gateway_tool(name, args)
     if name == "suggest_improvements":
         try:
             from talos_core.advisor import analyze_codebase_health, format_markdown_report
-        except ImportError as exc:
-            raise _talos_gates_unavailable() from exc
+        except ImportError:
+            return _call_runtime_gateway_tool(name, args)
 
         path_arg = args.get("path") or "."
         cat_arg = args.get("category")
@@ -1204,8 +1222,8 @@ def dispatch_tool(name: str, args: dict[str, Any]) -> Any:
     if name == "enhance_prompt":
         try:
             from talos_core.prompt_enhancer import enhance_prompt, format_markdown_spec
-        except ImportError as exc:
-            raise _talos_gates_unavailable() from exc
+        except ImportError:
+            return _call_runtime_gateway_tool(name, args)
 
         raw_p = str(args.get("prompt", ""))
         intent_p = args.get("intent")
