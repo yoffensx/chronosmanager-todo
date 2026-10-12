@@ -61,3 +61,6 @@ __pycache__/
 .talos/audit-report.md
 .talos/checkpoints/
 .talos/benchmark_baseline.json
+.pytest_tmp/
+.pytest_cache/
+
