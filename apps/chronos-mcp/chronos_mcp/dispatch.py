@@ -201,14 +201,39 @@ def execute_tool(
         return {"id": sub.id, "title": sub.title}
     if name == "update_subtask":
         tid = str(args.get("taskId") or "")
-        if args.get("lease_generation") is not None:
-            store.validate_lease_generation(tid, int(args["lease_generation"]))
-        ok = store.update_subtask(
-            tid, str(args.get("subtask") or args.get("title") or ""), bool(args.get("done", True))
-        )
+        sub_id = str(args.get("subtask") or args.get("title") or "")
+        gen = int(args["lease_generation"]) if args.get("lease_generation") is not None else None
+        if gen is not None:
+            # Check subtask-level lease first, then fall back to task-level lease
+            sub_lease = store.get_subtask_lease(tid, sub_id)
+            if sub_lease is not None:
+                store.validate_subtask_lease_generation(tid, sub_id, gen)
+            else:
+                store.validate_lease_generation(tid, gen)
+        is_done = bool(args.get("done", True))
+        status = "done" if is_done else str(args.get("status") or "todo")
+        ok = store.update_subtask(tid, sub_id, is_done, status=status, fencing_token=gen)
         if not ok:
             raise ValueError("Подзадача не найдена")
-        return {"success": True}
+        if is_done:
+            # Release subtask lease if held
+            holder = str(args.get("holder") or "")
+            if holder:
+                try:
+                    store.release_subtask_lease(tid, sub_id, holder=holder, generation=gen)
+                except Exception:
+                    pass
+            try:
+                from chronos_store.event_bus import ChronosEvent
+                store.publish_event(ChronosEvent(
+                    event_type="subtask_completed",
+                    task_id=tid,
+                    subtask_id=sub_id,
+                    payload={"status": "done", "holder": holder},
+                ))
+            except Exception:
+                pass
+        return {"success": True, "status": status}
     if name == "renew_lease":
         lease = store.renew_lease(
             str(args.get("task_id") or ""),
@@ -235,8 +260,9 @@ def execute_tool(
         return store.search_tasks(str(args.get("query") or ""), int(args.get("limit") or 10))
     if name == "finalize_task":
         tid = str(args["id"])
-        if args.get("lease_generation") is not None:
-            store.validate_lease_generation(tid, int(args["lease_generation"]))
+        gen = int(args["lease_generation"]) if args.get("lease_generation") is not None else None
+        if gen is not None:
+            store.validate_lease_generation(tid, gen)
         idemp = str(args.get("idempotency_key") or "")
         if idemp:
             cached = store.get_idempotency(idemp)
@@ -268,7 +294,19 @@ def execute_tool(
             raise
         except Exception:
             pass
-        out = store.finalize_task(tid, summary=args.get("summary"), force=bool(args.get("force")))
+        out = store.finalize_task(
+            tid,
+            summary=args.get("summary"),
+            force=bool(args.get("force")),
+            lease_generation=gen,
+        )
+        # GC & prune isolated worktrees for this task
+        try:
+            from chronos_store.worktree_gc import WorktreeGC
+            cleaned_wt = WorktreeGC.cleanup_task_worktrees(cwd, tid)
+            out["cleaned_worktrees"] = cleaned_wt
+        except Exception:
+            out["cleaned_worktrees"] = []
         out["op_id"] = op_id
         out["verified"] = True
         out["snapshot_hash"] = snapshot_hash

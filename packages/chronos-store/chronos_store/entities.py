@@ -17,6 +17,20 @@ class Subtask:
     id: str
     title: str
     done: bool = False
+    status: str = "todo"
+    required_role: str | None = None
+    branch: str | None = None
+
+
+@dataclass
+class SubtaskLease:
+    task_id: str
+    subtask_id: str
+    holder: str
+    generation: int
+    expires_at: str
+    branch: str = ""
+    created_at: str = ""
 
 
 @dataclass

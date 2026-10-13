@@ -6,7 +6,8 @@ import datetime
 import sqlite3
 import time
 
-from chronos_store.entities import TaskLease, TaskLock
+from chronos_store.entities import SubtaskLease, TaskLease, TaskLock
+from chronos_store.event_bus import ChronosEventBus
 
 
 class SqliteLeaseManager:
@@ -14,6 +15,7 @@ class SqliteLeaseManager:
 
     @staticmethod
     def ensure_tables(con: sqlite3.Connection) -> None:
+        ChronosEventBus.ensure_tables(con)
         con.execute(
             """
             CREATE TABLE IF NOT EXISTS locks (
@@ -40,6 +42,38 @@ class SqliteLeaseManager:
         con.execute(
             "CREATE INDEX IF NOT EXISTS idx_task_leases_expires_at ON task_leases(expires_at)"
         )
+        con.execute(
+            """
+            CREATE TABLE IF NOT EXISTS subtask_leases (
+                task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+                subtask_id TEXT NOT NULL,
+                holder TEXT NOT NULL,
+                generation INTEGER NOT NULL DEFAULT 1,
+                expires_at TEXT NOT NULL,
+                branch TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+                PRIMARY KEY (task_id, subtask_id)
+            )
+            """
+        )
+        con.execute(
+            "CREATE INDEX IF NOT EXISTS idx_subtask_leases_expires_at ON subtask_leases(expires_at)"
+        )
+        con.execute(
+            "CREATE INDEX IF NOT EXISTS idx_subtask_leases_holder ON subtask_leases(holder)"
+        )
+        # Ensure optional subtasks columns exist (non-destructive)
+        has_subtasks = con.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='subtasks'"
+        ).fetchone()
+        if has_subtasks:
+            sub_cols = {str(r[1]) for r in con.execute("PRAGMA table_info(subtasks)")}
+            if "status" not in sub_cols:
+                con.execute("ALTER TABLE subtasks ADD COLUMN status TEXT DEFAULT 'todo'")
+            if "required_role" not in sub_cols:
+                con.execute("ALTER TABLE subtasks ADD COLUMN required_role TEXT DEFAULT NULL")
+            if "branch" not in sub_cols:
+                con.execute("ALTER TABLE subtasks ADD COLUMN branch TEXT DEFAULT NULL")
         con.execute(
             """
             CREATE TABLE IF NOT EXISTS idempotency_keys (
@@ -152,6 +186,10 @@ class SqliteLeaseManager:
         force: bool = False,
     ) -> TaskLease:
         cls.ensure_tables(con)
+        try:
+            con.execute("BEGIN IMMEDIATE")
+        except sqlite3.OperationalError:
+            pass
         now_dt = datetime.datetime.now(datetime.timezone.utc)
         now_iso = now_dt.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
         exp_iso = (now_dt + datetime.timedelta(seconds=ttl_seconds)).strftime(
@@ -318,3 +356,189 @@ class SqliteLeaseManager:
             "SELECT result_json FROM idempotency_keys WHERE key = ?", (key,)
         ).fetchone()
         return str(row["result_json"]) if row else None
+
+    # -- Subtask-Level Leases (Non-blocking parallel worker leases) -----------
+
+    @classmethod
+    def acquire_subtask_lease(
+        cls,
+        con: sqlite3.Connection,
+        task_id: str,
+        subtask_id: str,
+        holder: str,
+        ttl_seconds: int = 300,
+        branch: str | None = None,
+        force: bool = False,
+    ) -> SubtaskLease:
+        cls.ensure_tables(con)
+        try:
+            con.execute("BEGIN IMMEDIATE")
+        except sqlite3.OperationalError:
+            pass
+        now_dt = datetime.datetime.now(datetime.timezone.utc)
+        now_iso = now_dt.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+        exp_iso = (now_dt + datetime.timedelta(seconds=ttl_seconds)).strftime(
+            "%Y-%m-%dT%H:%M:%S.%f"
+        )[:-3] + "Z"
+
+        branch_val = branch or f"feat/{task_id[:8]}-sub-{subtask_id[:8]}"
+
+        row = con.execute(
+            "SELECT holder, generation, expires_at, branch, created_at FROM subtask_leases WHERE task_id = ? AND subtask_id = ?",
+            (task_id, subtask_id),
+        ).fetchone()
+
+        if row is None:
+            con.execute(
+                "INSERT INTO subtask_leases (task_id, subtask_id, holder, generation, expires_at, branch, created_at) "
+                "VALUES (?, ?, ?, 1, ?, ?, ?)",
+                (task_id, subtask_id, holder, exp_iso, branch_val, now_iso),
+            )
+            # Update subtask status & branch
+            con.execute(
+                "UPDATE subtasks SET status = 'in_progress', branch = ? WHERE id = ? AND task_id = ?",
+                (branch_val, subtask_id, task_id),
+            )
+            con.commit()
+            return SubtaskLease(
+                task_id=task_id,
+                subtask_id=subtask_id,
+                holder=holder,
+                generation=1,
+                expires_at=exp_iso,
+                branch=branch_val,
+                created_at=now_iso,
+            )
+
+        current_holder = str(row["holder"])
+        current_gen = int(row["generation"])
+        current_exp = str(row["expires_at"])
+        created_at = str(row["created_at"])
+        curr_branch = str(row["branch"] or branch_val)
+
+        if current_exp >= now_iso and current_holder != holder and not force:
+            raise ValueError(
+                f"Subtask '{subtask_id}' of task '{task_id}' is already leased by '{current_holder}' until {current_exp}"
+            )
+
+        new_gen = current_gen + 1
+        con.execute(
+            "UPDATE subtask_leases SET holder = ?, generation = ?, expires_at = ?, branch = ? WHERE task_id = ? AND subtask_id = ?",
+            (holder, new_gen, exp_iso, curr_branch, task_id, subtask_id),
+        )
+        con.execute(
+            "UPDATE subtasks SET status = 'in_progress', branch = ? WHERE id = ? AND task_id = ?",
+            (curr_branch, subtask_id, task_id),
+        )
+        con.commit()
+        return SubtaskLease(
+            task_id=task_id,
+            subtask_id=subtask_id,
+            holder=holder,
+            generation=new_gen,
+            expires_at=exp_iso,
+            branch=curr_branch,
+            created_at=created_at,
+        )
+
+    @classmethod
+    def renew_subtask_lease(
+        cls,
+        con: sqlite3.Connection,
+        task_id: str,
+        subtask_id: str,
+        holder: str,
+        generation: int | None = None,
+        ttl_seconds: int = 300,
+    ) -> SubtaskLease:
+        cls.ensure_tables(con)
+        now_dt = datetime.datetime.now(datetime.timezone.utc)
+        exp_iso = (now_dt + datetime.timedelta(seconds=ttl_seconds)).strftime(
+            "%Y-%m-%dT%H:%M:%S.%f"
+        )[:-3] + "Z"
+        row = con.execute(
+            "SELECT holder, generation, expires_at, branch, created_at FROM subtask_leases WHERE task_id = ? AND subtask_id = ?",
+            (task_id, subtask_id),
+        ).fetchone()
+        if row is None:
+            raise ValueError(f"No active lease found for subtask '{subtask_id}' of task '{task_id}'")
+        current_holder, current_gen, branch, created_at = (
+            str(row["holder"]),
+            int(row["generation"]),
+            str(row["branch"]),
+            str(row["created_at"]),
+        )
+        if current_holder != holder:
+            raise ValueError(
+                f"Cannot renew lease for subtask '{subtask_id}': held by '{current_holder}'"
+            )
+        if generation is not None and generation != current_gen:
+            raise ValueError(
+                f"STALE_LEASE_GENERATION: expected generation {current_gen}, got {generation}"
+            )
+        con.execute(
+            "UPDATE subtask_leases SET expires_at = ? WHERE task_id = ? AND subtask_id = ?",
+            (exp_iso, task_id, subtask_id),
+        )
+        con.commit()
+        return SubtaskLease(
+            task_id=task_id,
+            subtask_id=subtask_id,
+            holder=holder,
+            generation=current_gen,
+            expires_at=exp_iso,
+            branch=branch,
+            created_at=created_at,
+        )
+
+    @classmethod
+    def release_subtask_lease(
+        cls,
+        con: sqlite3.Connection,
+        task_id: str,
+        subtask_id: str,
+        holder: str,
+        generation: int | None = None,
+    ) -> bool:
+        cls.ensure_tables(con)
+        row = con.execute(
+            "SELECT holder, generation FROM subtask_leases WHERE task_id = ? AND subtask_id = ?",
+            (task_id, subtask_id),
+        ).fetchone()
+        if row is None:
+            return True
+        if str(row["holder"]) != holder:
+            return False
+        if generation is not None and generation != int(row["generation"]):
+            raise ValueError(
+                f"STALE_LEASE_GENERATION: expected generation {row['generation']}, got {generation}"
+            )
+        con.execute(
+            "DELETE FROM subtask_leases WHERE task_id = ? AND subtask_id = ?",
+            (task_id, subtask_id),
+        )
+        con.commit()
+        return True
+
+    @classmethod
+    def get_subtask_lease(
+        cls, con: sqlite3.Connection, task_id: str, subtask_id: str
+    ) -> SubtaskLease | None:
+        cls.ensure_tables(con)
+        row = con.execute(
+            "SELECT holder, generation, expires_at, branch, created_at FROM subtask_leases WHERE task_id = ? AND subtask_id = ?",
+            (task_id, subtask_id),
+        ).fetchone()
+        return (
+            SubtaskLease(
+                task_id=task_id,
+                subtask_id=subtask_id,
+                holder=str(row["holder"]),
+                generation=int(row["generation"]),
+                expires_at=str(row["expires_at"]),
+                branch=str(row["branch"]),
+                created_at=str(row["created_at"]),
+            )
+            if row
+            else None
+        )

@@ -12,7 +12,14 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from chronos_store.entities import BaseTaskStore, Subtask, TaskCard, TaskLease, TaskLock
+from chronos_store.entities import (
+    BaseTaskStore,
+    Subtask,
+    SubtaskLease,
+    TaskCard,
+    TaskLease,
+    TaskLock,
+)
 from chronos_store.sqlite_boards import SqliteBoardOperations
 from chronos_store.sqlite_leases import SqliteLeaseManager
 from chronos_store.sqlite_schema import (
@@ -345,13 +352,11 @@ class ChronosTaskStore(BaseTaskStore):
                 real_dep_id = str(exists["id"])
                 if tid == real_dep_id:
                     raise ValueError(f"Задача {tid} не может зависеть от самой себя")
-                dep_deps = self._parse_dep_ids(exists["dependency_ids"])
-                if tid in dep_deps or title in dep_deps:
-                    raise ValueError(
-                        f"Циклическая зависимость: {tid} и {dep} зависят друг от друга"
-                    )
                 resolved_deps.append(real_dep_id)
             parsed_deps = resolved_deps
+            if parsed_deps:
+                from chronos_store.dag_validator import validate_task_dependencies
+                validate_task_dependencies(con, tid, parsed_deps)
 
             if parsed_deps and self._unfinished_deps_count(con, parsed_deps) > 0:
                 actual_col = "To Do"
@@ -417,13 +422,7 @@ class ChronosTaskStore(BaseTaskStore):
             rows = con.execute(query, params).fetchall()
             res = []
             for r in rows:
-                subs = [
-                    Subtask(id=str(sr["id"]), title=str(sr["title"]), done=bool(sr["done"]))
-                    for sr in con.execute(
-                        "SELECT id, title, done FROM subtasks WHERE task_id = ? ORDER BY position",
-                        (str(r["id"]),),
-                    ).fetchall()
-                ]
+                subs = SqliteTaskQueries.list_subtasks(con, str(r["id"]))
                 res.append(
                     TaskCard(
                         id=str(r["id"]),
@@ -464,7 +463,11 @@ class ChronosTaskStore(BaseTaskStore):
             return True
 
     def finalize_task(
-        self, task_id: str, summary: str | None = None, force: bool = False
+        self,
+        task_id: str,
+        summary: str | None = None,
+        force: bool = False,
+        lease_generation: int | None = None,
     ) -> dict[str, Any]:
         with self._conn() as con:
             row = con.execute(
@@ -473,7 +476,24 @@ class ChronosTaskStore(BaseTaskStore):
             ).fetchone()
             if not row:
                 raise ValueError(f"Задача '{task_id}' не найдена")
+            now = (
+                datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3]
+                + "Z"
+            )
             if not force:
+                row_lease = con.execute(
+                    "SELECT holder, generation, expires_at FROM task_leases WHERE task_id = ?",
+                    (task_id,),
+                ).fetchone()
+                if row_lease is not None:
+                    exp = str(row_lease["expires_at"])
+                    if exp >= now:
+                        active_gen = int(row_lease["generation"])
+                        if lease_generation is not None and lease_generation < active_gen:
+                            raise ValueError(
+                                f"STALE_FENCING_TOKEN: active task lease generation is {active_gen}, but received {lease_generation}"
+                            )
+
                 open_subs = con.execute(
                     "SELECT COUNT(*) FROM subtasks WHERE task_id = ? AND done = 0", (task_id,)
                 ).fetchone()[0]
@@ -483,15 +503,14 @@ class ChronosTaskStore(BaseTaskStore):
                     )
             bid = str(row["board_id"])
             cid = self._column_id(con, bid, "Done")
-            now = (
-                datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3]
-                + "Z"
-            )
             con.execute("UPDATE subtasks SET done = 1 WHERE task_id = ?", (task_id,))
             con.execute(
                 "UPDATE tasks SET column_id = ?, completed_at = ?, updated_at = ? WHERE id = ?",
                 (cid, now, now, task_id),
             )
+            # Cleanup active leases
+            con.execute("DELETE FROM task_leases WHERE task_id = ?", (task_id,))
+            con.execute("DELETE FROM subtask_leases WHERE task_id = ?", (task_id,))
 
             unblocked: list[dict[str, str]] = []
             cols = {str(r[1]) for r in con.execute("PRAGMA table_info(tasks)")}
@@ -520,6 +539,20 @@ class ChronosTaskStore(BaseTaskStore):
 
             self._sweep_done_window(con, bid)
             con.commit()
+
+            try:
+                from chronos_store.event_bus import ChronosEvent, ChronosEventBus
+                ChronosEventBus.publish(
+                    ChronosEvent(
+                        event_type="card_finalized",
+                        task_id=task_id,
+                        payload={"unblocked": unblocked, "summary": summary},
+                    ),
+                    con=con,
+                )
+            except Exception:
+                pass
+
             return {
                 "id": task_id,
                 "status": "Done",
@@ -600,14 +633,36 @@ class ChronosTaskStore(BaseTaskStore):
             return SqliteTaskQueries.list_subtasks(con, task_id)
 
     def create_subtask(
-        self, task_id: str, title: str, subtask_id: str | None = None, legacy_id: str | None = None
+        self,
+        task_id: str,
+        title: str,
+        subtask_id: str | None = None,
+        legacy_id: str | None = None,
+        required_role: str | None = None,
+        branch: str | None = None,
     ) -> Subtask:
         with self._conn() as con:
-            return SqliteTaskQueries.create_subtask(con, task_id, title, subtask_id)
+            return SqliteTaskQueries.create_subtask(
+                con,
+                task_id,
+                title,
+                subtask_id,
+                required_role=required_role,
+                branch=branch,
+            )
 
-    def update_subtask(self, task_id: str, subtask_title_or_id: str, done: bool) -> bool:
+    def update_subtask(
+        self,
+        task_id: str,
+        subtask_title_or_id: str,
+        done: bool,
+        status: str | None = None,
+        fencing_token: int | None = None,
+    ) -> bool:
         with self._conn() as con:
-            return SqliteTaskQueries.update_subtask(con, task_id, subtask_title_or_id, done)
+            return SqliteTaskQueries.update_subtask(
+                con, task_id, subtask_title_or_id, done, status=status, fencing_token=fencing_token
+            )
 
     def search_tasks(self, query: str, limit: int = 10) -> list[TaskCard]:
         with self._conn() as con:
@@ -771,6 +826,61 @@ class ChronosTaskStore(BaseTaskStore):
                 f"STALE_LEASE_GENERATION: expected generation {lease.generation}, got {generation}"
             )
 
+    # -- Subtask-Level Leases & Fencing --------------------------------------
+    def acquire_subtask_lease(
+        self,
+        task_id: str,
+        subtask_id: str,
+        holder: str,
+        ttl_seconds: int = 300,
+        branch: str | None = None,
+        force: bool = False,
+    ) -> SubtaskLease:
+        with self._conn() as con:
+            return SqliteLeaseManager.acquire_subtask_lease(
+                con, task_id, subtask_id, holder, ttl_seconds, branch, force
+            )
+
+    def renew_subtask_lease(
+        self,
+        task_id: str,
+        subtask_id: str,
+        holder: str,
+        generation: int | None = None,
+        ttl_seconds: int = 300,
+    ) -> SubtaskLease:
+        with self._conn() as con:
+            return SqliteLeaseManager.renew_subtask_lease(
+                con, task_id, subtask_id, holder, generation, ttl_seconds
+            )
+
+    def release_subtask_lease(
+        self,
+        task_id: str,
+        subtask_id: str,
+        holder: str,
+        generation: int | None = None,
+    ) -> bool:
+        with self._conn() as con:
+            return SqliteLeaseManager.release_subtask_lease(
+                con, task_id, subtask_id, holder, generation
+            )
+
+    def get_subtask_lease(self, task_id: str, subtask_id: str) -> SubtaskLease | None:
+        with self._conn() as con:
+            return SqliteLeaseManager.get_subtask_lease(con, task_id, subtask_id)
+
+    def validate_subtask_lease_generation(
+        self, task_id: str, subtask_id: str, generation: int | None
+    ) -> None:
+        if generation is None:
+            return
+        lease = self.get_subtask_lease(task_id, subtask_id)
+        if lease and lease.generation != generation:
+            raise ValueError(
+                f"STALE_LEASE_GENERATION: expected generation {lease.generation}, got {generation}"
+            )
+
     def record_idempotency(self, key: str, operation: str, result_json: str) -> None:
         with self._conn() as con:
             SqliteLeaseManager.record_idempotency(con, key, operation, result_json)
@@ -778,3 +888,25 @@ class ChronosTaskStore(BaseTaskStore):
     def get_idempotency(self, key: str) -> str | None:
         with self._conn() as con:
             return SqliteLeaseManager.get_idempotency(con, key)
+
+    def publish_event(self, event: Any) -> int | None:
+        from chronos_store.event_bus import ChronosEventBus
+        with self._conn() as con:
+            return ChronosEventBus.publish(event, con=con)
+
+    def poll_events(
+        self,
+        last_seen_id: int = 0,
+        event_type: str | None = None,
+        limit: int = 50,
+    ) -> list[Any]:
+        from chronos_store.event_bus import ChronosEventBus
+        with self._conn() as con:
+            return ChronosEventBus.poll_outbox(
+                con, last_seen_id=last_seen_id, event_type=event_type, limit=limit
+            )
+
+    def mark_events_processed(self, event_ids: list[int]) -> None:
+        from chronos_store.event_bus import ChronosEventBus
+        with self._conn() as con:
+            ChronosEventBus.mark_processed(con, event_ids)

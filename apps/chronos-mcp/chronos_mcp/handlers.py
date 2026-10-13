@@ -309,21 +309,42 @@ def get_context_handler(store: ChronosTaskStore, args: dict[str, Any]) -> str:
                 f"Error: task '{card.id}' без подзадач не берётся в работу "
                 "(ADR-0007); декомпозируйте карточку"
             )
-        ok, reason = lock_manager.acquire_lock(
-            card.id, session_id=session, agent_name=agent, task_meta=card.meta
-        )
-        if not ok:
-            return f"Error: task '{card.id}' уже залочена: {reason}"
+        requested_subtask_id = str(args["subtask_id"]) if args.get("subtask_id") else None
+        if not requested_subtask_id:
+            ok, reason = lock_manager.acquire_lock(
+                card.id, session_id=session, agent_name=agent, task_meta=card.meta
+            )
+            if not ok:
+                return f"Error: task '{card.id}' уже залочена: {reason}"
         if card.status in ("Ready", "Todo", "To Do"):
             store.set_task_status(card.id, "In Progress")
             card = store.get_task(card.id)
         target = card
+    # Проверка лимита параллелизма воркеров (Worker Concurrency Throttle)
+    cfg = resolve_gate_config(str(args.get("cwd") or os.environ.get("TALOS_CWD") or "."))
+    max_workers = cfg.settings.max_parallel_workers if (cfg and hasattr(cfg.settings, "max_parallel_workers")) else 4
+    if requested_task_id is None and not args.get("subtask_id"):
+        # Если воркер делает автоматический захват из очереди, проверяем лимит одновременно активных задач
+        active_count = len(store.list_tasks(status="In Progress", project=project))
+        if active_count >= max_workers:
+            return f"Достигнут лимит параллелизма ({active_count}/{max_workers} задач в работе). Сессия '{session}' ожидает завершения воркеров."
+
     if target is None:
-        active = store.get_active_task(project)
-        if active and not lock_manager.is_locked(
-            active.id, session_id=session, task_meta=active.meta
-        ):
-            target = active
+        # 1. Проверяем все In Progress задачи борды: если у задачи есть незалоченные подзадачи (для subtask worker)
+        # или карточка не залочена на сессию — выбираем её
+        in_progress_tasks = store.list_tasks(status="In Progress", project=project)
+        for cand in in_progress_tasks:
+            if not lock_manager.is_locked(cand.id, session_id=session, task_meta=cand.meta):
+                target = cand
+                break
+            # Если задача залочена другой сессией, но вызывающий воркер ищет конкретную подзадачу — проверяем
+            requested_subtask_id = str(args["subtask_id"]) if args.get("subtask_id") else None
+            if requested_subtask_id:
+                sub = next((s for s in cand.subtasks if s.id == requested_subtask_id or s.title == requested_subtask_id), None)
+                if sub is not None:
+                    target = cand
+                    break
+
     if target is None:
         for candidate in store.get_ready_candidates(project):
             if lock_manager.is_locked(candidate.id, session_id=session, task_meta=candidate.meta):
@@ -346,6 +367,32 @@ def get_context_handler(store: ChronosTaskStore, args: dict[str, Any]) -> str:
             return f"Все доступные задачи залочены другими сессиями; сессия '{session}' ожидает освобождения."
     if not target:
         return "Нет активной задачи в статусе 'In Progress'."
+
+    requested_subtask_id = str(args["subtask_id"]) if args.get("subtask_id") else None
+    if requested_subtask_id and target:
+        sub = next((s for s in target.subtasks if s.id == requested_subtask_id or s.title == requested_subtask_id), None)
+        if sub is None:
+            return f"Error: subtask '{requested_subtask_id}' not found in task '{target.id}'"
+        branch_name = f"feat/{target.id[:8]}-sub-{sub.id[:8]}"
+        sub_lease = store.acquire_subtask_lease(
+            target.id, sub.id, holder=session, ttl_seconds=300, branch=branch_name
+        )
+        return f"""task_id: '{target.id}'
+subtask_id: '{sub.id}'
+subtask_title: '{sub.title}'
+subtask_status: 'in_progress'
+branch: '{sub_lease.branch}'
+lease_generation: {sub_lease.generation}
+holder: '{session}'
+parent_task_title: '{target.title}'
+board: '{target.board}'
+instructions: |
+  Вы работаете в изолированной ветке: {sub_lease.branch}
+  Реализуйте подзадачу '{sub.title}'.
+  По окончании вызовите update_subtask(taskId='{target.id}', subtask='{sub.id}', done=true, lease_generation={sub_lease.generation}).
+description: |
+  {target.description}
+"""
 
     # Захват lease в SQLite SSOT (ADR-0013)
     lease = store.acquire_lease(target.id, holder=session, ttl_seconds=300)

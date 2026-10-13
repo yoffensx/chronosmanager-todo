@@ -271,6 +271,7 @@ TOOLS: list[dict] = [
                 "agent": {"type": "string"},
                 "project": {"type": "string"},
                 "task_id": {"type": "string"},
+                "subtask_id": {"type": "string", "description": "Optional subtask ID for fine-grained parallel worker lease on a dedicated branch"},
             },
         },
     },
