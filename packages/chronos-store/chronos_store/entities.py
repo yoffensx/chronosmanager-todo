@@ -72,6 +72,32 @@ class TaskCard:
     # Персистентность — не в схеме SSOT (она принадлежит миграциям приложения
     # chronosmanager), а в lease-файле LockManager (.talos/locks.json).
     meta: dict[str, object] = field(default_factory=dict)
+    # Нормализованная спецификация (goal, scope, dod, invariants, gates)
+    spec: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def goal(self) -> str:
+        return str(self.spec.get("goal") or "")
+
+    @property
+    def scope(self) -> list[str]:
+        val = self.spec.get("scope") or []
+        return val if isinstance(val, list) else [str(val)]
+
+    @property
+    def dod(self) -> list[str]:
+        val = self.spec.get("dod") or []
+        return val if isinstance(val, list) else [str(val)]
+
+    def to_markdown_description(self) -> str:
+        """Динамическая проекция Markdown из структурированного spec без regex-парсинга."""
+        if not self.spec and self.description:
+            return self.description
+        goal = self.goal or "Цель не указана"
+        scope_str = "\n".join(f"- {s}" for s in self.scope) if self.scope else "По контексту задачи"
+        dod_str = "\n".join(f"- {d}" for d in self.dod) if self.dod else "Тесты green"
+        inv_str = "\n".join(f"- {i}" for i in (self.invariants or self.spec.get("invariants", []))) or "Без регрессий"
+        return f"## 🎯 Цель и контекст\n{goal}\n\n## 📂 Скоуп (файлы и модули)\n{scope_str}\n\n## ✅ Критерии сдачи (DoD)\n{dod_str}\n\n## 🛡️ Ограничения и инварианты\n{inv_str}"
 
     def __getitem__(self, item: str) -> Any:
         try:

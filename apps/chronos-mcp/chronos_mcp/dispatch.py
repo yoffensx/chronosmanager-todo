@@ -129,10 +129,36 @@ def execute_tool(
         if not title:
             raise ValueError("Missing required argument: title")
         desc = str(args.get("description") or "").strip()
+        spec: dict[str, Any] = {}
+        if args.get("goal") or args.get("dod") or args.get("scope") or args.get("invariants"):
+            goal = str(args.get("goal") or "").strip()
+            scope_raw = args.get("scope") or []
+            scope_list = scope_raw if isinstance(scope_raw, list) else [s.strip("- ") for s in str(scope_raw).splitlines() if s.strip()]
+            dod_raw = args.get("dod") or []
+            dod_list = dod_raw if isinstance(dod_raw, list) else [d.strip("- ") for d in str(dod_raw).splitlines() if d.strip()]
+            inv_raw = args.get("invariants") or []
+            inv_list = inv_raw if isinstance(inv_raw, list) else [i.strip("- ") for i in str(inv_raw).splitlines() if i.strip()]
+            spec = {
+                "goal": goal,
+                "scope": scope_list,
+                "dod": dod_list,
+                "invariants": inv_list,
+            }
+            if not desc:
+                scope = "\n".join(f"- {s}" for s in scope_list)
+                dod = "\n".join(f"- {d}" for d in dod_list)
+                inv = "\n".join(f"- {i}" for i in inv_list)
+                desc = (
+                    f"## 🎯 Цель и контекст\n{goal}\n\n"
+                    f"## 📂 Скоуп (файлы и модули)\n{scope or 'По контексту задачи'}\n\n"
+                    f"## ✅ Критерии сдачи (DoD)\n{dod}\n\n"
+                    f"## 🛡️ Ограничения и инварианты\n{inv or 'Без регрессий'}"
+                )
         if len(desc) < 50:
             raise ValueError(
                 "Описание задачи (description) слишком короткое (< 50 символов). "
-                "Заполните канонический шаблон: Цель, Скоуп (файлы), Критерии сдачи (DoD) и Ограничения."
+                "Передайте структурные поля (goal, scope, dod) или канонический шаблон: "
+                "Цель, Скоуп (файлы), Критерии сдачи (DoD) и Ограничения."
             )
         norm_desc = normalize_task_description(desc)
         prio = str(args.get("priority") or "medium")
@@ -142,7 +168,7 @@ def execute_tool(
             proj = str(args["project"])
         else:
             proj, board_src = resolve_board_with_source(store, cwd_param)
-        card = store.create_task(project=proj, title=title, description=norm_desc, priority=prio)
+        card = store.create_task(project=proj, title=title, description=norm_desc, priority=prio, spec=spec)
         return {
             "id": card.id,
             "title": card.title,
@@ -150,6 +176,7 @@ def execute_tool(
             "board": card.board,
             "board_source": board_src,
             "priority": card.priority,
+            "spec": card.spec,
         }
     if name == "update_task":
         desc = args.get("description")
@@ -239,7 +266,7 @@ def execute_tool(
             str(args.get("task_id") or ""),
             holder=str(args.get("holder") or ""),
             generation=int(args["generation"]) if args.get("generation") is not None else None,
-            ttl_seconds=int(args.get("ttl_seconds") or 300),
+            ttl_seconds=int(args.get("ttl_seconds") or 1800),
         )
         return {
             "task_id": lease.task_id,
@@ -253,16 +280,36 @@ def execute_tool(
             holder=str(args.get("holder") or ""),
             generation=int(args["generation"]) if args.get("generation") is not None else None,
         )
-        return {"task_id": str(args.get("task_id") or ""), "released": ok}
     if name == "get_context":
         return get_context_handler(store, args)
     if name == "search_tasks":
-        return store.search_tasks(str(args.get("query") or ""), int(args.get("limit") or 10))
+        results = store.search_tasks(str(args.get("query") or ""), int(args.get("limit") or 10))
+        return [
+            {
+                "id": c.id,
+                "title": c.title,
+                "status": c.status,
+                "priority": c.priority,
+                "board": c.board,
+                "subtasks_done": sum(1 for s in c.subtasks if s.done),
+                "subtasks_total": len(c.subtasks),
+            }
+            for c in results
+        ]
     if name == "finalize_task":
         tid = str(args["id"])
         gen = int(args["lease_generation"]) if args.get("lease_generation") is not None else None
         if gen is not None:
             store.validate_lease_generation(tid, gen)
+        force = bool(args.get("force"))
+        if not force:
+            subs = store.get_subtasks(tid)
+            unclosed = [s.title for s in subs if not s.done]
+            if unclosed:
+                raise ValueError(
+                    f"Невозможно завершить задачу '{tid}': остались незакрытые подзадачи ({', '.join(unclosed)}). "
+                    "Закройте их через update_subtask или используйте force=True."
+                )
         idemp = str(args.get("idempotency_key") or "")
         if idemp:
             cached = store.get_idempotency(idemp)
@@ -271,29 +318,31 @@ def execute_tool(
         cwd = str(args.get("cwd") or os.environ.get("TALOS_CWD") or ".")
         session = str(args.get("session") or "")
         snapshot_hash = ""
-        try:
-            from talos_gates.verifier import VerificationStore, get_snapshot_hash
+        if not force:
+            try:
+                from talos_gates.verifier import VerificationStore, get_snapshot_hash
 
-            snapshot_hash = get_snapshot_hash(cwd)
-            vstore = VerificationStore(str(store.path)) if getattr(store, "path", None) else None
-            if vstore is not None:
-                gate_names = [str(r.get("gate_name")) for r in vstore.get_task_summary(task_id=tid)]
-                gate_names = [g for g in gate_names if g]
-                ok, stale = vstore.all_gates_current_pass(
-                    task_id=tid,
-                    gate_names=gate_names,
-                    cwd=cwd,
-                    session_id=session or None,
-                )
-                if not ok:
-                    raise ValueError(
-                        "кодовая база изменилась после прогона гейтов: "
-                        f"устаревшие гейты: {', '.join(stale) if stale else 'нет актуальных PASS'}"
-                    )
-        except ValueError:
-            raise
-        except Exception:
-            pass
+                snapshot_hash = get_snapshot_hash(cwd)
+                vstore = VerificationStore(str(store.path)) if getattr(store, "path", None) else None
+                if vstore is not None:
+                    gate_names = [str(r.get("gate_name")) for r in vstore.get_task_summary(task_id=tid)]
+                    gate_names = [g for g in gate_names if g]
+                    if gate_names:
+                        ok, stale = vstore.all_gates_current_pass(
+                            task_id=tid,
+                            gate_names=gate_names,
+                            cwd=cwd,
+                            session_id=session or None,
+                        )
+                        if not ok:
+                            raise ValueError(
+                                "кодовая база изменилась после прогона гейтов: "
+                                f"устаревшие гейты: {', '.join(stale) if stale else 'нет актуальных PASS'}"
+                            )
+            except ValueError:
+                raise
+            except Exception:
+                pass
         out = store.finalize_task(
             tid,
             summary=args.get("summary"),

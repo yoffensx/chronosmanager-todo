@@ -127,13 +127,14 @@ TOOLS: list[dict] = [
             "Create a task card in Chronos SSOT. One feature/module = one card. "
             "⚠️ Description requirement: a detailed spec (>= 50 chars) covering: (a) goal, "
             "(b) file/module paths, (c) DoD, (d) constraints/invariants. "
+            "Supports either structured fields (goal, scope, dod, invariants) or canonical markdown description. "
             "If project is omitted, the board is auto-detected from talos.yaml / working "
             "directory / active task. "
             "⚠️ Right after create_task ALWAYS call create_subtask to decompose the plan."
         ),
         "inputSchema": {
             "type": "object",
-            "required": ["title", "description"],
+            "required": ["title"],
             "properties": {
                 "project": {
                     "type": "string",
@@ -150,6 +151,22 @@ TOOLS: list[dict] = [
                 "description": {
                     "type": "string",
                     "description": "Detailed spec: goal, affected files/paths, DoD, constraints (>= 50 chars)",
+                },
+                "goal": {
+                    "type": "string",
+                    "description": "Цель задачи и бизнес/технический контекст",
+                },
+                "scope": {
+                    "type": "string",
+                    "description": "Затронутые файлы и модули",
+                },
+                "dod": {
+                    "type": "string",
+                    "description": "Критерии сдачи (Definition of Done)",
+                },
+                "invariants": {
+                    "type": "string",
+                    "description": "Ограничения, лимиты diff и инварианты",
                 },
                 "priority": {"type": "string", "enum": ["low", "medium", "high", "critical"]},
                 "depends_on": {"type": "array", "items": {"type": "string"}},

@@ -272,10 +272,17 @@ def get_context_handler(store: ChronosTaskStore, args: dict[str, Any]) -> str:
     """Оконная проекция активной задачи с поддержкой Zero-Trust Task Leases (ADR-0013)."""
     session = str(args.get("session")) if args.get("session") else None
     agent = str(args.get("agent") or "agent")
-    # Board scope (Ф7, факт 2026-10-11): без project диспетчер глобальный —
-    # первая In Progress карточка ЛЮБОЙ борды перебивает Ready-очередь целевой
-    # борды. project ограничивает active-проекцию и кандидатов одной бордой.
+    cwd_param = args.get("cwd") or os.environ.get("TALOS_CWD")
     project = str(args["project"]) if args.get("project") else None
+    if not project and cwd_param:
+        try:
+            from chronos_mcp.dispatch import resolve_board_with_source
+            b, src = resolve_board_with_source(store, str(cwd_param))
+            if src in ("talos_yaml", "path_match", "active_board"):
+                project = b
+        except Exception:
+            project = None
+
     if session is None:
         # Auto-claim без session: анонимная сессия проходит тот же lock-контур,
         # что и именованная (паритет: лок + промоция In Progress).
@@ -289,6 +296,13 @@ def get_context_handler(store: ChronosTaskStore, args: dict[str, Any]) -> str:
         lock_manager = (
             store  # store напрямую реализует acquire_lock/release_lock/is_locked/get_session_task
         )
+
+    # Запуск авто-сброса протухших задач (Reaper)
+    if hasattr(store, "reap_stale_tasks"):
+        try:
+            store.reap_stale_tasks()
+        except Exception:
+            pass
 
     target = None
     held = lock_manager.get_session_task(session)
@@ -321,7 +335,7 @@ def get_context_handler(store: ChronosTaskStore, args: dict[str, Any]) -> str:
             card = store.get_task(card.id)
         target = card
     # Проверка лимита параллелизма воркеров (Worker Concurrency Throttle)
-    cfg = resolve_gate_config(str(args.get("cwd") or os.environ.get("TALOS_CWD") or "."))
+    cfg = resolve_gate_config(str(cwd_param or "."))
     max_workers = cfg.settings.max_parallel_workers if (cfg and hasattr(cfg.settings, "max_parallel_workers")) else 4
     if requested_task_id is None and not args.get("subtask_id"):
         # Если воркер делает автоматический захват из очереди, проверяем лимит одновременно активных задач
@@ -375,7 +389,7 @@ def get_context_handler(store: ChronosTaskStore, args: dict[str, Any]) -> str:
             return f"Error: subtask '{requested_subtask_id}' not found in task '{target.id}'"
         branch_name = f"feat/{target.id[:8]}-sub-{sub.id[:8]}"
         sub_lease = store.acquire_subtask_lease(
-            target.id, sub.id, holder=session, ttl_seconds=300, branch=branch_name
+            target.id, sub.id, holder=session, ttl_seconds=1800, branch=branch_name
         )
         return f"""task_id: '{target.id}'
 subtask_id: '{sub.id}'
@@ -395,7 +409,7 @@ description: |
 """
 
     # Захват lease в SQLite SSOT (ADR-0013)
-    lease = store.acquire_lease(target.id, holder=session, ttl_seconds=300)
+    lease = store.acquire_lease(target.id, holder=session, ttl_seconds=1800)
     lease_gen = lease.generation
 
     cfg = resolve_gate_config(str(args.get("cwd") or os.environ.get("TALOS_CWD") or "."))

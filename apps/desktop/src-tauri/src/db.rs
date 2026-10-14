@@ -95,6 +95,12 @@ pub fn init_plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R, std::op
             sql: normalize_sql(include_str!("../../../../packages/db-schema/migrations/0013_task_leases.sql")),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 14,
+            description: "task_dependencies table for graph DAG & explicit blocker relations",
+            sql: normalize_sql(include_str!("../../../../packages/db-schema/migrations/0014_task_dependencies.sql")),
+            kind: MigrationKind::Up,
+        },
     ];
 
     tauri_plugin_sql::Builder::default()

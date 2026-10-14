@@ -24,6 +24,9 @@ from chronos_store.sqlite_boards import SqliteBoardOperations
 from chronos_store.sqlite_leases import SqliteLeaseManager
 from chronos_store.sqlite_schema import (
     BOARD_ALIASES,
+    CANONICAL_BOARDS,
+    DISSOLVED_BOARDS,
+    DOMAIN_BOARDS_HINT,
     DONE_KEEP_VISIBLE,
     KIND_TO_NAME,
     MIGRATIONS,
@@ -57,9 +60,11 @@ class ChronosTaskStore(BaseTaskStore):
             self._reject_legacy_v1(con)
             self._apply_migrations(con)
             self._ensure_dependency_ids_column(con)
+            self._ensure_spec_json_column(con)
             SqliteLeaseManager.ensure_tables(con)
             self._normalize_legacy_lifecycle(con)
             self._sweep_all_done_windows(con)
+        self.reap_stale_tasks()
 
     def _normalize_legacy_lifecycle(self, con: sqlite3.Connection) -> None:
         has_tasks = con.execute(
@@ -94,6 +99,22 @@ class ChronosTaskStore(BaseTaskStore):
                 cid = self._column_id(con, str(row["board_id"]), "Ready")
                 con.execute("UPDATE tasks SET column_id = ? WHERE id = ?", (cid, row["id"]))
 
+        # 3. Backfill task_dependencies from legacy dependency_ids
+        has_dep_table = con.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='task_dependencies'"
+        ).fetchone()
+        if has_dep_table and "dependency_ids" in cols:
+            dep_tasks = con.execute(
+                "SELECT id, dependency_ids FROM tasks WHERE dependency_ids IS NOT NULL AND deleted_at IS NULL"
+            ).fetchall()
+            for dt in dep_tasks:
+                tid = str(dt["id"])
+                for dep in self._parse_dep_ids(dt["dependency_ids"]):
+                    con.execute(
+                        "INSERT OR IGNORE INTO task_dependencies (task_id, depends_on_id) VALUES (?, ?)",
+                        (tid, dep),
+                    )
+
     def _sweep_done_window(self, con: sqlite3.Connection, board_id: str) -> None:
         has_tasks = con.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='tasks'"
@@ -127,10 +148,68 @@ class ChronosTaskStore(BaseTaskStore):
         for b in con.execute("SELECT id FROM boards").fetchall():
             self._sweep_done_window(con, str(b["id"]))
 
+    def reap_stale_tasks(self, max_stale_seconds: int = 3600) -> list[dict[str, Any]]:
+        """Автоматический сброс просроченных In Progress задач обратно в Ready."""
+        with self._conn() as con:
+            now_dt = datetime.datetime.now(datetime.timezone.utc)
+            now_iso = now_dt.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+            cutoff_dt = now_dt - datetime.timedelta(seconds=max_stale_seconds)
+            cutoff_iso = cutoff_dt.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+
+            expired_lease_task_ids = set(SqliteLeaseManager.reap_stale_leases(con))
+
+            in_prog_rows = con.execute(
+                "SELECT t.id, t.board_id, t.title, t.updated_at, t.created_at, tl.expires_at "
+                "FROM tasks t "
+                "JOIN columns c ON c.id = t.column_id "
+                "LEFT JOIN task_leases tl ON tl.task_id = t.id "
+                "WHERE (c.kind = 'in_progress' OR c.name = 'In Progress') "
+                "AND t.deleted_at IS NULL AND t.archived_at IS NULL"
+            ).fetchall()
+
+            reaped = []
+            for r in in_prog_rows:
+                tid = str(r["id"])
+                exp = str(r["expires_at"]) if r["expires_at"] else None
+                upd = str(r["updated_at"] or r["created_at"] or "")
+
+                is_stale = False
+                if tid in expired_lease_task_ids:
+                    is_stale = True
+                elif exp is not None:
+                    if exp < now_iso:
+                        is_stale = True
+                else:
+                    if not upd or upd < cutoff_iso:
+                        is_stale = True
+
+                if is_stale:
+                    bid = str(r["board_id"])
+                    cid = self._column_id(con, bid, "Ready")
+                    con.execute(
+                        "UPDATE tasks SET column_id = ?, updated_at = ? WHERE id = ?",
+                        (cid, now_iso, tid),
+                    )
+                    con.execute("DELETE FROM task_leases WHERE task_id = ?", (tid,))
+                    con.execute("DELETE FROM locks WHERE task_id = ?", (tid,))
+                    reaped.append({"id": tid, "title": str(r["title"]), "board_id": bid})
+
+            return reaped
+
     def _ensure_dependency_ids_column(self, con: sqlite3.Connection) -> None:
         cols = {str(r[1]) for r in con.execute("PRAGMA table_info(tasks)")}
         if "dependency_ids" not in cols:
             con.execute("ALTER TABLE tasks ADD COLUMN dependency_ids TEXT")
+
+    def _ensure_spec_json_column(self, con: sqlite3.Connection) -> None:
+        has_tasks = con.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='tasks'"
+        ).fetchone()
+        if not has_tasks:
+            return
+        cols = {str(r[1]) for r in con.execute("PRAGMA table_info(tasks)")}
+        if "spec_json" not in cols:
+            con.execute("ALTER TABLE tasks ADD COLUMN spec_json TEXT")
 
     @contextmanager
     def _conn(self) -> Iterator[sqlite3.Connection]:
@@ -138,7 +217,8 @@ class ChronosTaskStore(BaseTaskStore):
         con.row_factory = sqlite3.Row
         con.execute("PRAGMA foreign_keys = ON")
         con.execute("PRAGMA journal_mode = WAL")
-        con.execute("PRAGMA busy_timeout = 30000")
+        con.execute("PRAGMA busy_timeout = 15000")
+        con.execute("PRAGMA synchronous = NORMAL")
         try:
             with con:
                 yield con
@@ -314,6 +394,7 @@ class ChronosTaskStore(BaseTaskStore):
         gates: list[str] | None = None,
         dependency_ids: list[str] | None = None,
         task_id: str | None = None,
+        spec: dict[str, Any] | None = None,
     ) -> TaskCard:
         tid = task_id or str(uuid.uuid4())
         now = (
@@ -337,6 +418,9 @@ class ChronosTaskStore(BaseTaskStore):
             ):
                 column = description
                 description = ""
+
+            if not description and spec:
+                description = TaskCard(id=tid, title=title, status="", priority=priority, board="", spec=spec).to_markdown_description()
 
             if tid in parsed_deps or title in parsed_deps:
                 raise ValueError(f"Задача {tid} не может зависеть от самой себя")
@@ -387,10 +471,23 @@ class ChronosTaskStore(BaseTaskStore):
             if "dependency_ids" in cols:
                 t_cols.append("dependency_ids")
                 t_vals.append(json.dumps(parsed_deps) if parsed_deps else None)
+            if "spec_json" in cols:
+                t_cols.append("spec_json")
+                t_vals.append(json.dumps(spec) if spec else None)
             con.execute(
                 f"INSERT INTO tasks ({', '.join(t_cols)}) VALUES ({', '.join(['?'] * len(t_vals))})",
                 t_vals,
             )
+            if parsed_deps:
+                has_dep_table = con.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='task_dependencies'"
+                ).fetchone()
+                if has_dep_table:
+                    for dep_id in parsed_deps:
+                        con.execute(
+                            "INSERT OR IGNORE INTO task_dependencies (task_id, depends_on_id) VALUES (?, ?)",
+                            (tid, dep_id),
+                        )
             return TaskCard(
                 id=tid,
                 title=title,
@@ -398,6 +495,7 @@ class ChronosTaskStore(BaseTaskStore):
                 description=description,
                 priority=priority,
                 board=str(b_name),
+                spec=spec or {},
             )
 
     def get_task(self, task_id: str) -> TaskCard | None:
@@ -602,9 +700,12 @@ class ChronosTaskStore(BaseTaskStore):
         title: str | None = None,
         description: str | None = None,
         priority: str | None = None,
+        spec: dict[str, Any] | None = None,
     ) -> bool:
         with self._conn() as con:
-            return SqliteTaskQueries.update_task(con, task_id, title, description, priority)
+            return SqliteTaskQueries.update_task(
+                con, task_id, title=title, description=description, priority=priority, spec=spec
+            )
 
     def delete_task(self, task_id: str) -> bool:
         with self._conn() as con:
@@ -688,17 +789,27 @@ class ChronosTaskStore(BaseTaskStore):
         if not cards:
             return []
         with self._conn() as con:
-            has_deps = "dependency_ids" in {
-                str(r[1]) for r in con.execute("PRAGMA table_info(tasks)")
-            }
-            if not has_deps:
+            has_deps_table = con.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='task_dependencies'"
+            ).fetchone()
+            cols = {str(r[1]) for r in con.execute("PRAGMA table_info(tasks)")}
+            has_deps_col = "dependency_ids" in cols
+            if not has_deps_table and not has_deps_col:
                 return cards
             ready: list[TaskCard] = []
             for card in cards:
-                row = con.execute(
-                    "SELECT dependency_ids FROM tasks WHERE id = ?", (card.id,)
-                ).fetchone()
-                deps = self._parse_dep_ids(row["dependency_ids"] if row else None)
+                deps: list[str] = []
+                if has_deps_table:
+                    dep_rows = con.execute(
+                        "SELECT depends_on_id FROM task_dependencies WHERE task_id = ?", (card.id,)
+                    ).fetchall()
+                    if dep_rows:
+                        deps = [str(r["depends_on_id"]) for r in dep_rows]
+                if not deps and has_deps_col:
+                    row = con.execute(
+                        "SELECT dependency_ids FROM tasks WHERE id = ?", (card.id,)
+                    ).fetchone()
+                    deps = self._parse_dep_ids(row["dependency_ids"] if row else None)
                 if deps and self._unfinished_deps_count(con, deps) > 0:
                     continue
                 ready.append(card)
@@ -798,13 +909,13 @@ class ChronosTaskStore(BaseTaskStore):
             )
 
     def acquire_lease(
-        self, task_id: str, holder: str, ttl_seconds: int = 300, force: bool = False
+        self, task_id: str, holder: str, ttl_seconds: int = 1800, force: bool = False
     ) -> TaskLease:
         with self._conn() as con:
             return SqliteLeaseManager.acquire_lease(con, task_id, holder, ttl_seconds, force)
 
     def renew_lease(
-        self, task_id: str, holder: str, generation: int | None = None, ttl_seconds: int = 300
+        self, task_id: str, holder: str, generation: int | None = None, ttl_seconds: int = 1800
     ) -> TaskLease:
         with self._conn() as con:
             return SqliteLeaseManager.renew_lease(con, task_id, holder, generation, ttl_seconds)
@@ -832,7 +943,7 @@ class ChronosTaskStore(BaseTaskStore):
         task_id: str,
         subtask_id: str,
         holder: str,
-        ttl_seconds: int = 300,
+        ttl_seconds: int = 1800,
         branch: str | None = None,
         force: bool = False,
     ) -> SubtaskLease:
@@ -847,7 +958,7 @@ class ChronosTaskStore(BaseTaskStore):
         subtask_id: str,
         holder: str,
         generation: int | None = None,
-        ttl_seconds: int = 300,
+        ttl_seconds: int = 1800,
     ) -> SubtaskLease:
         with self._conn() as con:
             return SqliteLeaseManager.renew_subtask_lease(

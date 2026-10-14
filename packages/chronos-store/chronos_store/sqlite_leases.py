@@ -182,7 +182,7 @@ class SqliteLeaseManager:
         con: sqlite3.Connection,
         task_id: str,
         holder: str,
-        ttl_seconds: int = 300,
+        ttl_seconds: int = 1800,
         force: bool = False,
     ) -> TaskLease:
         cls.ensure_tables(con)
@@ -262,7 +262,7 @@ class SqliteLeaseManager:
         task_id: str,
         holder: str,
         generation: int | None = None,
-        ttl_seconds: int = 300,
+        ttl_seconds: int = 1800,
     ) -> TaskLease:
         cls.ensure_tables(con)
         now_dt = datetime.datetime.now(datetime.timezone.utc)
@@ -366,7 +366,7 @@ class SqliteLeaseManager:
         task_id: str,
         subtask_id: str,
         holder: str,
-        ttl_seconds: int = 300,
+        ttl_seconds: int = 1800,
         branch: str | None = None,
         force: bool = False,
     ) -> SubtaskLease:
@@ -449,7 +449,7 @@ class SqliteLeaseManager:
         subtask_id: str,
         holder: str,
         generation: int | None = None,
-        ttl_seconds: int = 300,
+        ttl_seconds: int = 1800,
     ) -> SubtaskLease:
         cls.ensure_tables(con)
         now_dt = datetime.datetime.now(datetime.timezone.utc)
@@ -542,3 +542,21 @@ class SqliteLeaseManager:
             if row
             else None
         )
+
+    @classmethod
+    def reap_stale_leases(cls, con: sqlite3.Connection) -> list[str]:
+        """Удаляет просроченные блокировки и аренды задач/подзадач."""
+        cls.ensure_tables(con)
+        now_iso = (
+            datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+        )
+        now_epoch = time.time()
+        con.execute("DELETE FROM locks WHERE ttl_expires_at <= ?", (now_epoch,))
+        con.execute("DELETE FROM subtask_leases WHERE expires_at <= ?", (now_iso,))
+        expired_rows = con.execute(
+            "SELECT task_id FROM task_leases WHERE expires_at <= ?", (now_iso,)
+        ).fetchall()
+        expired_ids = [str(r["task_id"]) for r in expired_rows]
+        if expired_ids:
+            con.execute("DELETE FROM task_leases WHERE expires_at <= ?", (now_iso,))
+        return expired_ids

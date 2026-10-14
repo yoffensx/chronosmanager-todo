@@ -155,3 +155,34 @@ def test_worktree_gc_cleanup(tmp_path: Path) -> None:
 
     pruned = WorktreeGC.prune_stale_worktrees(repo_dir, max_age_seconds=0)
     assert isinstance(pruned, list)
+
+
+# 5. Тесты Reaper для сброса просроченных задач In Progress
+def test_reap_stale_tasks_demotes_to_ready(store: ChronosTaskStore) -> None:
+    # 1. Свежая задача с живым лизом
+    t_live = store.create_task("talos", "Живая задача", column="In Progress")
+    store.acquire_lease(t_live.id, holder="agent-live", ttl_seconds=1800)
+
+    # 2. Задача с просроченным лизом
+    t_expired = store.create_task("talos", "Просроченная задача", column="In Progress")
+    store.acquire_lease(t_expired.id, holder="agent-dead", ttl_seconds=-10)
+
+    # 3. Задача без лиза, но со старым updated_at
+    t_no_lease = store.create_task("talos", "Брошенная задача", column="In Progress")
+    with store._conn() as con:
+        con.execute(
+            "UPDATE tasks SET updated_at = '2020-01-01T00:00:00.000Z' WHERE id = ?",
+            (t_no_lease.id,),
+        )
+
+    reaped = store.reap_stale_tasks(max_stale_seconds=300)
+    reaped_ids = {r["id"] for r in reaped}
+
+    assert t_expired.id in reaped_ids
+    assert t_no_lease.id in reaped_ids
+    assert t_live.id not in reaped_ids
+
+    # Проверяем итоговые статусы
+    assert store.get_task(t_live.id).status == "In Progress"
+    assert store.get_task(t_expired.id).status == "Ready"
+    assert store.get_task(t_no_lease.id).status == "Ready"

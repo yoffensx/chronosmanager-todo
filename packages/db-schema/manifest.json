@@ -78,6 +78,12 @@
 			"file": "0013_task_leases.sql",
 			"description": "task_leases & idempotency_keys (Zero-Trust Leases, Fencing & Durable Execution, ADR-0013)",
 			"sha384": "3f160e952c607e2709839f6b1cfb1c94be10ad6110345b89d9c5d2bf69e051ab90a1aab293e95f2d2940b251faabed94"
+		},
+		{
+			"version": 14,
+			"file": "0014_task_dependencies.sql",
+			"description": "task_dependencies table for graph DAG & explicit blocker relations",
+			"sha384": "3db5fbfc75a4e82fb86de821518e6ca607440240e45c38e56b49289c05b688a90506dd49fe5ba02b995bff5f313c4674"
 		}
 	]
 }

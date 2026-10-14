@@ -8,18 +8,47 @@ import uuid
 
 from chronos_store.entities import Subtask, TaskCard
 
+_SUBTASKS_HAS_META: bool | None = None
+_TASKS_HAS_SPEC: bool | None = None
+
+
+def _has_subtask_meta(con: sqlite3.Connection) -> bool:
+    global _SUBTASKS_HAS_META
+    if _SUBTASKS_HAS_META is not None:
+        return _SUBTASKS_HAS_META
+    cols = {str(r[1]) for r in con.execute("PRAGMA table_info(subtasks)")}
+    _SUBTASKS_HAS_META = "status" in cols and "required_role" in cols and "branch" in cols
+    return _SUBTASKS_HAS_META
+
+
+def _has_tasks_spec(con: sqlite3.Connection) -> bool:
+    global _TASKS_HAS_SPEC
+    if _TASKS_HAS_SPEC is not None:
+        return _TASKS_HAS_SPEC
+    cols = {str(r[1]) for r in con.execute("PRAGMA table_info(tasks)")}
+    _TASKS_HAS_SPEC = "spec_json" in cols
+    return _TASKS_HAS_SPEC
+
 
 class SqliteTaskQueries:
     @staticmethod
     def get_task(con: sqlite3.Connection, task_id: str) -> TaskCard | None:
+        has_spec = _has_tasks_spec(con)
+        spec_col = ", t.spec_json" if has_spec else ""
         row = con.execute(
-            "SELECT t.id, t.title, t.description, t.priority, c.name AS status, b.name AS board FROM tasks t JOIN columns c ON c.id = t.column_id JOIN boards b ON b.id = t.board_id WHERE (t.id = ? OR t.title = ?) AND t.deleted_at IS NULL AND t.archived_at IS NULL",
+            f"SELECT t.id, t.title, t.description{spec_col}, t.priority, c.name AS status, b.name AS board FROM tasks t JOIN columns c ON c.id = t.column_id JOIN boards b ON b.id = t.board_id WHERE (t.id = ? OR t.title = ?) AND t.deleted_at IS NULL AND t.archived_at IS NULL",
             (task_id, task_id),
         ).fetchone()
         if not row:
             return None
-        cols = {str(r[1]) for r in con.execute("PRAGMA table_info(subtasks)")}
-        has_meta = "status" in cols and "required_role" in cols and "branch" in cols
+        spec: dict[str, Any] = {}
+        if has_spec and "spec_json" in row.keys() and row["spec_json"]:
+            try:
+                import json
+                spec = json.loads(str(row["spec_json"]))
+            except Exception:
+                spec = {}
+        has_meta = _has_subtask_meta(con)
         sub_query = (
             "SELECT id, title, done, status, required_role, branch FROM subtasks WHERE task_id = ? ORDER BY position"
             if has_meta
@@ -45,12 +74,12 @@ class SqliteTaskQueries:
             priority=str(row["priority"]),
             board=str(row["board"]),
             subtasks=subs,
+            spec=spec,
         )
 
     @staticmethod
     def list_subtasks(con: sqlite3.Connection, task_id: str) -> list[Subtask]:
-        cols = {str(r[1]) for r in con.execute("PRAGMA table_info(subtasks)")}
-        has_meta = "status" in cols and "required_role" in cols and "branch" in cols
+        has_meta = _has_subtask_meta(con)
         sub_query = (
             "SELECT id, title, done, status, required_role, branch FROM subtasks WHERE task_id = ? ORDER BY position"
             if has_meta
@@ -76,6 +105,7 @@ class SqliteTaskQueries:
         title: str | None = None,
         description: str | None = None,
         priority: str | None = None,
+        spec: dict[str, Any] | None = None,
     ) -> bool:
         now = (
             datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
@@ -90,6 +120,10 @@ class SqliteTaskQueries:
         if priority:
             sets.append("priority = ?")
             vals.append(priority)
+        if spec is not None and _has_tasks_spec(con):
+            import json
+            sets.append("spec_json = ?")
+            vals.append(json.dumps(spec))
         if not sets:
             return True
         sets.append("updated_at = ?")
@@ -112,8 +146,7 @@ class SqliteTaskQueries:
             "SELECT COALESCE(MAX(position), -1) AS p FROM subtasks WHERE task_id = ?", (task_id,)
         ).fetchone()
         pos = int(pos_row["p"]) + 1 if pos_row else 0
-        cols = {str(r[1]) for r in con.execute("PRAGMA table_info(subtasks)")}
-        has_meta = "status" in cols and "required_role" in cols and "branch" in cols
+        has_meta = _has_subtask_meta(con)
         if has_meta:
             con.execute(
                 "INSERT INTO subtasks (id, task_id, title, done, position, status, required_role, branch) "
@@ -169,9 +202,8 @@ class SqliteTaskQueries:
                         f"STALE_FENCING_TOKEN: subtask lease generation is {active_gen}, but received {fencing_token}"
                     )
 
-        cols = {str(r[1]) for r in con.execute("PRAGMA table_info(subtasks)")}
         new_status = status or ("done" if done else "todo")
-        if "status" in cols:
+        if _has_subtask_meta(con):
             con.execute(
                 "UPDATE subtasks SET done = ?, status = ? WHERE id = ?",
                 (1 if done else 0, new_status, target),

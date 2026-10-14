@@ -233,6 +233,12 @@ const MIGRATIONS: { version: number; file: string; description: string }[] = [
 		description:
 			"task_leases & idempotency_keys (Zero-Trust Leases, Fencing & Durable Execution, ADR-0013)",
 	},
+	{
+		version: 14,
+		file: "0014_task_dependencies.sql",
+		description:
+			"task_dependencies table for graph DAG & explicit blocker relations",
+	},
 ];
 
 function migrationsDir(): string {

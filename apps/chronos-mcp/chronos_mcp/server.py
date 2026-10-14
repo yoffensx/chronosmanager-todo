@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import uuid as _uuid
@@ -59,39 +60,13 @@ def _normalize_tool_name(name: str) -> str:
     return name
 
 
-# Инструменты, открывающиеся только после закрытия всех подзадач (Phase-Aware Masking).
-_FINAL_PHASE_TOOLS = frozenset({"finalize_task", "run_all_gates"})
-
-
-def _subtask_done(sub: Any) -> bool:
-    if isinstance(sub, dict):
-        return bool(sub.get("done"))
-    return bool(getattr(sub, "done", False))
-
-
 def get_phase_tools(store: Any) -> list[dict]:
-    """Возвращает model-visible подмножество TOOLS по фазе активной задачи.
+    """Возвращает полный каталог TOOLS.
 
-    - Нет активной задачи: скрыты finalize_task/run_all_gates (фаза планирования).
-    - Активна + есть незакрытые подзадачи: скрыты finalize_task/run_all_gates.
-    - Активна + все подзадачи закрыты (или их нет): полный каталог.
+    Маскирование tools/list отключено: клиенты MCP кэшируют список инструментов,
+    а динамическое скрытие ломает схемы и вызывает рассинхрон с моделью.
+    Валидация фазы задачи и незакрытых подзадач выполняется в finalize_task.
     """
-    try:
-        active = store.get_active_task()
-    except Exception:
-        active = None
-    if active is None:
-        return [t for t in TOOLS if t["name"] not in _FINAL_PHASE_TOOLS]
-    try:
-        if hasattr(store, "list_subtasks"):
-            subs = store.list_subtasks(active.id)
-        else:
-            subs = store.get_subtasks(active.id)
-    except Exception:
-        subs = []
-    subs = list(subs or [])
-    if subs and not all(_subtask_done(s) for s in subs):
-        return [t for t in TOOLS if t["name"] not in _FINAL_PHASE_TOOLS]
     return list(TOOLS)
 
 
@@ -133,6 +108,24 @@ def dispatch_tool(
     return execute_tool(norm_name, call_args, store, ctx.perms, ctx.op_id)
 
 
+_MUTATING_TOOLS = frozenset({
+    "update_subtask",
+    "create_subtask",
+    "move_task",
+    "renew_lease",
+    "release_lease",
+    "finalize_task",
+    "format_commit_message",
+    "run_gate",
+    "run_all_gates",
+    "init_repo",
+    "set_active_board",
+    "delete_board",
+    "update_task",
+    "create_task",
+})
+
+
 def create_server() -> Server:
     if Server is None:
         raise RuntimeError("MCP package not installed")
@@ -145,12 +138,22 @@ def create_server() -> Server:
     @server.call_tool()
     async def call_tool(name: str, arguments: dict):
         try:
-            res = dispatch_tool(name, arguments)
+            timeout_sec = float(os.environ.get("CHRONOS_TOOL_TIMEOUT", "60.0"))
+            res = await asyncio.wait_for(
+                asyncio.to_thread(dispatch_tool, name, arguments),
+                timeout=timeout_sec,
+            )
             out_str = (
                 json.dumps(res, ensure_ascii=False, indent=2) if not isinstance(res, str) else res
             )
-            footer = format_focus_footer(_store())
-            text = f"{out_str}\n\n{footer}" if footer else out_str
+            norm = _normalize_tool_name(name)
+            if norm not in _MUTATING_TOOLS:
+                footer = await asyncio.to_thread(format_focus_footer, _store())
+                text = f"{out_str}\n\n{footer}" if footer else out_str
+            else:
+                text = out_str
+        except asyncio.TimeoutError:
+            text = f"Error: Tool '{name}' timed out"
         except Exception as exc:
             text = f"Error: {exc}"
         if TextContent is None:  # pragma: no cover
