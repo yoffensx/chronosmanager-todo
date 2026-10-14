@@ -7,8 +7,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import re
+from dataclasses import dataclass
 
 
 @dataclass
@@ -107,7 +107,7 @@ class AutoMergeConflictArbiter:
         # Сценарий 1: Конфликт в секции импортов (Python/TS)
         ours_imports = [line for line in ours if cls._is_import(line)]
         theirs_imports = [line for line in theirs if cls._is_import(line)]
-        if len(ours_imports) == len([l for l in ours if l.strip()]) and len(theirs_imports) == len([l for l in theirs if l.strip()]):
+        if len(ours_imports) == len([line for line in ours if line.strip()]) and len(theirs_imports) == len([line for line in theirs if line.strip()]):
             combined = []
             seen = set()
             for line in ours + theirs:

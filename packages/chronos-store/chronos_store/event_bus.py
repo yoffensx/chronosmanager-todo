@@ -6,12 +6,12 @@
 
 from __future__ import annotations
 
-from collections import defaultdict
-from collections.abc import Callable
-from dataclasses import dataclass, field
 import datetime
 import json
 import sqlite3
+from collections import defaultdict
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from typing import Any
 
 
@@ -72,7 +72,7 @@ class ChronosEventBus:
     def publish(cls, event: ChronosEvent, con: sqlite3.Connection | None = None) -> int | None:
         """Публикует событие в in-memory шину и атомарно сохраняет в SQLite Outbox (если передан con)."""
         cls._history.append(event)
-        
+
         event_id = None
         if con is not None:
             try:
@@ -149,7 +149,7 @@ class ChronosEventBus:
             datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
         )
         placeholders = ",".join("?" for _ in event_ids)
-        con.execute(
+        con.execute(  # nosec: S608
             f"UPDATE chronos_events SET processed_at = ? WHERE id IN ({placeholders})",
             [now_iso, *event_ids],
         )

@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import argparse
 import datetime
-import glob
 import json
 import os
 import shutil
@@ -24,7 +23,7 @@ def perform_integrity_check(db_path: str) -> bool:
             cur = conn.cursor()
             res = cur.execute("PRAGMA integrity_check").fetchall()
             return len(res) == 1 and res[0][0] == "ok"
-    except Exception as e:
+    except (sqlite3.Error, OSError) as e:
         print(f"✕ Integrity check failed on {db_path}: {e}", file=sys.stderr)
         return False
 
@@ -69,7 +68,7 @@ def create_snapshot(db_path: str, backup_dir: Path, max_keep: int = 10) -> tuple
             "tables": {},
         }
         for t in tables:
-            rows = cur.execute(f"SELECT * FROM {t}").fetchall()
+            rows = cur.execute(f"SELECT * FROM {t}").fetchall()  # nosec: S608
             snapshot["tables"][t] = [dict(r) for r in rows]
 
     json_target.write_text(json.dumps(snapshot, ensure_ascii=False, indent=2, default=str), encoding="utf-8")

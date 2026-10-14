@@ -10,7 +10,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-import sqlite3
+
 import pytest
 
 from chronos_store.chronos_sqlite import ChronosTaskStore
@@ -19,8 +19,7 @@ from chronos_store.dag_validator import (
     validate_no_cycles,
     validate_task_dependencies,
 )
-from chronos_store.entities import Subtask
-from chronos_store.event_bus import ChronosEvent, ChronosEventBus
+from chronos_store.event_bus import ChronosEvent
 from chronos_store.worktree_gc import WorktreeGC
 
 
@@ -148,7 +147,7 @@ def test_sqlite_task_dependencies_cycle_rejection(store: ChronosTaskStore) -> No
 def test_worktree_gc_cleanup(tmp_path: Path) -> None:
     repo_dir = tmp_path / "test_repo"
     repo_dir.mkdir(parents=True)
-    
+
     # Симуляция работы WorktreeGC
     wt_list = WorktreeGC.list_worktrees(repo_dir)
     assert isinstance(wt_list, list)

@@ -6,10 +6,9 @@
 
 from __future__ import annotations
 
-from collections import defaultdict
 import json
 import sqlite3
-from typing import Any
+from collections import defaultdict
 
 
 class CyclicDependencyError(ValueError):
@@ -18,7 +17,9 @@ class CyclicDependencyError(ValueError):
     def __init__(self, cycle_path: list[str]) -> None:
         self.cycle_path = cycle_path
         cycle_str = " -> ".join(cycle_path)
-        super().__init__(f"CYCLIC_DEPENDENCY_DETECTED: cycle detected in dependency graph: {cycle_str}")
+        super().__init__(
+            f"Циклическая зависимость (CYCLIC_DEPENDENCY_DETECTED): cycle detected in dependency graph: {cycle_str}"
+        )
 
 
 def detect_cycle_dfs(nodes: list[str], adj: dict[str, list[str]]) -> list[str] | None:
@@ -31,7 +32,6 @@ def detect_cycle_dfs(nodes: list[str], adj: dict[str, list[str]]) -> list[str] |
             continue
 
         stack = [(start_node, 0)]
-        path_nodes = [start_node]
         color[start_node] = 1
 
         while stack:

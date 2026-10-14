@@ -254,7 +254,7 @@ class ChronosPgTaskStore:
                 return True
             sets.append("updated_at = NOW()")
             vals.append(_uuid(task_id))
-            con.execute(f"UPDATE chronos.cards SET {', '.join(sets)} WHERE id = %s", vals)
+            con.execute(f"UPDATE chronos.cards SET {', '.join(sets)} WHERE id = %s", vals)  # nosec: S608
             return True
 
     def delete_task(self, task_id: str) -> bool:

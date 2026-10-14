@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime
 import sqlite3
 import uuid
+from typing import Any
 
 from chronos_store.entities import Subtask, TaskCard
 
@@ -35,7 +36,7 @@ class SqliteTaskQueries:
     def get_task(con: sqlite3.Connection, task_id: str) -> TaskCard | None:
         has_spec = _has_tasks_spec(con)
         spec_col = ", t.spec_json" if has_spec else ""
-        row = con.execute(
+        row = con.execute(  # nosec: S608
             f"SELECT t.id, t.title, t.description{spec_col}, t.priority, c.name AS status, b.name AS board FROM tasks t JOIN columns c ON c.id = t.column_id JOIN boards b ON b.id = t.board_id WHERE (t.id = ? OR t.title = ?) AND t.deleted_at IS NULL AND t.archived_at IS NULL",
             (task_id, task_id),
         ).fetchone()
@@ -129,7 +130,7 @@ class SqliteTaskQueries:
         sets.append("updated_at = ?")
         vals.append(now)
         vals.append(task_id)
-        con.execute(f"UPDATE tasks SET {', '.join(sets)} WHERE id = ?", vals)
+        con.execute(f"UPDATE tasks SET {', '.join(sets)} WHERE id = ?", vals)  # nosec: S608
         return True
 
     @staticmethod

@@ -147,8 +147,8 @@ def cmd_apply(args: argparse.Namespace) -> int:
             con.rollback()
             print(f"apply: FAIL: {exc}", file=sys.stderr)
             return 1
-    finally:
-        con.close()
+        finally:
+            con.close()
 
 
 def main() -> int:

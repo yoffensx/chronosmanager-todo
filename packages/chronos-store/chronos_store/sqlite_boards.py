@@ -139,7 +139,7 @@ class SqliteBoardOperations:
         if "position" in cols:
             b_cols.append("position")
             b_vals.append(0)
-        con.execute(
+        con.execute(  # nosec: S608
             f"INSERT INTO boards ({', '.join(b_cols)}) VALUES ({', '.join(['?'] * len(b_vals))})",
             b_vals,
         )
@@ -158,7 +158,7 @@ class SqliteBoardOperations:
             if "updated_at" in c_cols:
                 col_cols.append("updated_at")
                 col_vals.append(now)
-            con.execute(
+            con.execute(  # nosec: S608
                 f"INSERT INTO columns ({', '.join(col_cols)}) VALUES ({', '.join(['?'] * len(col_vals))})",
                 col_vals,
             )
