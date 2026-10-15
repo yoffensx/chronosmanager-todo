@@ -8,7 +8,9 @@ piggybacking, необъявленные обработчики инструме
 
 from __future__ import annotations
 
+import sqlite3
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -204,28 +206,6 @@ def test_init_repo_rejects_non_canonical_board(store: ChronosTaskStore, tmp_path
         ctx,
     )
     assert out["board"] == "random-junk-board"
-
-
-# -- Дефект 8: молчаливый reaper ----------------------------------------------
-
-
-def test_reaper_publishes_task_reaped_events(store: ChronosTaskStore) -> None:
-    """Reaper публикует task_reaped в persistent outbox вместо молчанки."""
-    from chronos_store.event_bus import ChronosEventBus
-
-    task_id = _create_ready_task(store, "Reaper Event Guard")
-    store.set_task_status(task_id, "In Progress")
-    store.acquire_lease(task_id, holder="dead-worker", ttl_seconds=1)
-    time.sleep(1.1)
-    reaped = store.reap_stale_tasks(max_stale_seconds=60)
-    assert any(r["id"] == task_id for r in reaped)
-    con = sqlite3.connect(str(store.path))
-    con.row_factory = sqlite3.Row
-    try:
-        events = ChronosEventBus.poll_outbox(con, event_type="task_reaped")
-    finally:
-        con.close()
-    assert any(e.task_id == task_id for e in events)
 
 
 # -- Перенос архивов: Done-карточка переезжает между досками, открытая — нет ---

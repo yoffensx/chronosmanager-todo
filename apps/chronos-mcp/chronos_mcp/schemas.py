@@ -86,6 +86,10 @@ TOOLS: list[dict] = [
                     "type": "string",
                     "description": "Project working directory (default: current)",
                 },
+                "allow_override": {
+                    "type": "boolean",
+                    "description": "Explicitly allow a board outside CANONICAL_BOARDS",
+                },
             },
         },
     },

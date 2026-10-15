@@ -10,6 +10,8 @@ from typing import Any
 
 from chronos_store.chronos_sqlite import (
     BOARD_ALIASES,
+    CANONICAL_BOARDS,
+    DOMAIN_BOARDS_HINT,
     ChronosTaskStore,
     normalize_board_name,
 )
@@ -96,6 +98,15 @@ def init_repo_handler(store: ChronosTaskStore, args: dict[str, Any]) -> dict[str
     norm = normalize_board_name(board)
     if norm in BOARD_ALIASES:
         norm = BOARD_ALIASES[norm]
+    # Allowlist канонических досок: SSOT не должен засоряться новыми досками
+    # вне согласованного списка (аудит 2026-10-15: 40 досок против 11 канонических).
+    allow_override = bool(args.get("allow_override"))
+    if norm not in CANONICAL_BOARDS and not allow_override:
+        raise ValueError(
+            f"Доска '{norm}' не входит в канонический список CANONICAL_BOARDS. "
+            f"{DOMAIN_BOARDS_HINT}\n"
+            "Для осознанного обхода передайте allow_override=true."
+        )
     cwd = Path(str(args.get("cwd") or os.environ.get("TALOS_CWD") or ".")).resolve()
     marker = cwd / ".chronos"
     marker.write_text(f"board: {norm}\n", encoding="utf-8")

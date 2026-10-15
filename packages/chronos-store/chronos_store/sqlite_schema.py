@@ -110,6 +110,9 @@ CANONICAL_BOARDS = {
     "logos-repos": "📝 Logos-repos: metis notes & SRS",
     "patched-chromium": "🌐 Patched-chromium: native Chromium patches",
     "chronosmanager-todo": "⚙️ Chronosmanager: task SSOT & MCP",
+    # Живая доска репо integrity/talos: talos.yaml маршрутизирует сюда,
+    # fallback_default резолвера возвращает её — канон доведён до факта.
+    "talos": "🛡️ Talos: zero-trust supervisor, gates & MCP gateway",
 }
 
 BOARD_ALIASES: dict[str, str] = {
