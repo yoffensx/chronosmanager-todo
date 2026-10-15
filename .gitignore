@@ -28,6 +28,11 @@ apps/desktop/src-tauri/database/todo.db
 apps/desktop/src-tauri/database/*.db-journal
 apps/desktop/src-tauri/database/*.db-wal
 apps/desktop/src-tauri/database/*.db-shm
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+chronos.db
 
 # Electron/Vite build artifacts
 dist/
