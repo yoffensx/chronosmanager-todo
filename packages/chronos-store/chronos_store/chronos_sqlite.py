@@ -267,6 +267,30 @@ class ChronosTaskStore(BaseTaskStore):
 
     def audit_tasks(self, project: str | None = None) -> dict[str, Any]:
         with self._conn() as con:
+            # Единый источник зависимостей — таблица task_dependencies; JSON-колонка
+            # dependency_ids остаётся фолбэком для схем без таблицы.
+            has_dep_table = con.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='task_dependencies'"
+            ).fetchone()
+            if has_dep_table:
+                rows = con.execute(
+                    "SELECT t.id, t.title, d.depends_on_id FROM tasks t "
+                    "JOIN task_dependencies d ON d.task_id = t.id WHERE t.deleted_at IS NULL"
+                ).fetchall()
+                deps_by_task: dict[str, list[str]] = {}
+                titles: dict[str, str] = {}
+                for r in rows:
+                    tid = str(r["id"])
+                    titles[tid] = str(r["title"])
+                    deps_by_task.setdefault(tid, []).append(str(r["depends_on_id"]))
+                waiting = []
+                for tid, deps in deps_by_task.items():
+                    unfin = self._unfinished_deps_count(con, deps)
+                    if unfin > 0:
+                        waiting.append(
+                            {"id": tid, "title": titles.get(tid, tid), "open_dependencies": unfin}
+                        )
+                return {"waiting": waiting}
             rows = con.execute(
                 "SELECT t.id, t.title, t.dependency_ids FROM tasks t WHERE t.deleted_at IS NULL AND t.dependency_ids IS NOT NULL"
             ).fetchall()
