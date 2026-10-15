@@ -17,6 +17,11 @@ dependencies = [
     "mcp>=1.0.0,<2.0.0",  # server.py использует decorators list_tools/call_tool + Tool(inputSchema=...) — API 1.x
 ]
 
+[project.optional-dependencies]
+# Опциональный домен: гейты/конфиг/проектор живут в talos. Без extra сервер
+# работает, но честно помечает деградацию (verified=false, fallback-пометки).
+talos = ["talos-core", "talos-gates"]
+
 [tool.hatch.build.targets.wheel]
 packages = ["chronos_mcp"]
 
