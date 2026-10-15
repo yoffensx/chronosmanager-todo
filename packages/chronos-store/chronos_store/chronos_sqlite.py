@@ -533,9 +533,11 @@ class ChronosTaskStore(BaseTaskStore):
                 "UPDATE tasks SET column_id = ?, completed_at = ?, updated_at = ? WHERE id = ?",
                 (cid, now, now, task_id),
             )
-            # Cleanup active leases
+            # Cleanup active leases: лизы задач/подзадач и сессионные локи,
+            # иначе get_session_task держит мёртвый лок до истечения TTL
             con.execute("DELETE FROM task_leases WHERE task_id = ?", (task_id,))
             con.execute("DELETE FROM subtask_leases WHERE task_id = ?", (task_id,))
+            con.execute("DELETE FROM locks WHERE task_id = ?", (task_id,))
 
             unblocked: list[dict[str, str]] = []
             cols = {str(r[1]) for r in con.execute("PRAGMA table_info(tasks)")}
