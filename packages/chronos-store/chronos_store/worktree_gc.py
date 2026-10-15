@@ -25,6 +25,7 @@ class WorktreeGC:
                 capture_output=True,
                 text=True,
                 check=False,
+                timeout=5.0,
             )
             if res.returncode != 0:
                 return []
@@ -81,6 +82,7 @@ class WorktreeGC:
                     capture_output=True,
                     text=True,
                     check=False,
+                    timeout=5.0,
                 )
                 cleaned.append(wt_path_str)
             except Exception:
@@ -93,6 +95,7 @@ class WorktreeGC:
                 capture_output=True,
                 text=True,
                 check=False,
+                timeout=5.0,
             )
         except Exception:
             pass

@@ -25,6 +25,10 @@ from chronos_store.sqlite_leases import SqliteLeaseManager
 from chronos_store.sqlite_lifecycle import SqliteLifecycle
 from chronos_store.sqlite_schema import (
     BOARD_ALIASES,
+    CANONICAL_BOARDS,
+    DISSOLVED_BOARDS,
+    DOMAIN_BOARDS_HINT,
+    DONE_KEEP_VISIBLE,
     KIND_TO_NAME,
     MIGRATIONS,
     NAME_TO_KIND,

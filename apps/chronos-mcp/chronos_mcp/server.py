@@ -138,7 +138,7 @@ def create_server() -> Server:
     @server.call_tool()
     async def call_tool(name: str, arguments: dict):
         try:
-            timeout_sec = float(os.environ.get("CHRONOS_TOOL_TIMEOUT", "60.0"))
+            timeout_sec = float(os.environ.get("CHRONOS_TOOL_TIMEOUT", "120.0"))
             res = await asyncio.wait_for(
                 asyncio.to_thread(dispatch_tool, name, arguments),
                 timeout=timeout_sec,
