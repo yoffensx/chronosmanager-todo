@@ -443,6 +443,11 @@ class ChronosTaskStore(BaseTaskStore):
             return res
 
     def set_task_status(self, task_id: str, new_status: str) -> bool:
+        if str(new_status).strip().lower() in ("done", "done"):
+            raise ValueError(
+                "Прямой перевод в Done запрещён. Используйте finalize_task — он проверяет "
+                "незакрытые подзадачи, прогон гейтов и fencing-токен."
+            )
         with self._write_conn() as con:
             row = con.execute(
                 "SELECT board_id FROM tasks WHERE id = ? AND deleted_at IS NULL", (task_id,)
@@ -495,9 +500,15 @@ class ChronosTaskStore(BaseTaskStore):
                     exp = str(row_lease["expires_at"])
                     if exp >= now:
                         active_gen = int(row_lease["generation"])
-                        if lease_generation is not None and lease_generation < active_gen:
+                        if lease_generation is None:
                             raise ValueError(
-                                f"STALE_FENCING_TOKEN: active task lease generation is {active_gen}, but received {lease_generation}"
+                                f"FENCING_TOKEN_REQUIRED: task '{task_id}' has active lease "
+                                f"generation {active_gen}, but no lease_generation was provided"
+                            )
+                        if lease_generation != active_gen:
+                            raise ValueError(
+                                f"STALE_FENCING_TOKEN: active task lease generation is {active_gen}, "
+                                f"but received {lease_generation}"
                             )
 
                 open_subs = con.execute(
@@ -790,6 +801,24 @@ class ChronosTaskStore(BaseTaskStore):
                 else None
             )
 
+    def list_active_locks(self) -> dict[str, TaskLock]:
+        with self._conn() as con:
+            cur = con.execute(
+                "SELECT task_id, session_id, agent, acquired_at, ttl_expires_at, mutation_lock FROM locks WHERE ttl_expires_at > ?",
+                (time.time(),),
+            )
+            out: dict[str, TaskLock] = {}
+            for r in cur.fetchall():
+                out[str(r["task_id"])] = TaskLock(
+                    task_id=str(r["task_id"]),
+                    agent_name=str(r["agent"]),
+                    session_id=str(r["session_id"]),
+                    acquired_at=float(r["acquired_at"]),
+                    expires_at=float(r["ttl_expires_at"]),
+                    mutation_lock=bool(r["mutation_lock"]),
+                )
+            return out
+
     def acquire_lease(
         self, task_id: str, holder: str, ttl_seconds: int = 1800, force: bool = False
     ) -> TaskLease:
@@ -809,6 +838,49 @@ class ChronosTaskStore(BaseTaskStore):
     def get_lease(self, task_id: str) -> TaskLease | None:
         with self._conn() as con:
             return SqliteLeaseManager.get_lease(con, task_id)
+
+    def get_lease_by_holder(self, holder: str) -> TaskLease | None:
+        """Последний активный лиз, удерживаемый указанной сессией (holder)."""
+        with self._conn() as con:
+            row = con.execute(
+                "SELECT task_id, holder, generation, expires_at, created_at FROM task_leases "
+                "WHERE holder = ? AND expires_at > ? ORDER BY created_at DESC LIMIT 1",
+                (holder, self._now_iso()),
+            ).fetchone()
+        if row is None:
+            return None
+        return TaskLease(
+            task_id=str(row["task_id"]),
+            holder=str(row["holder"]),
+            generation=int(row["generation"]),
+            expires_at=str(row["expires_at"]),
+            created_at=str(row["created_at"]),
+        )
+
+    def list_active_leases(self) -> list[TaskLease]:
+        """Все неистёкшие лизы задач — для однозначной проекции активной работы."""
+        with self._conn() as con:
+            rows = con.execute(
+                "SELECT task_id, holder, generation, expires_at, created_at FROM task_leases "
+                "WHERE expires_at > ? ORDER BY created_at ASC",
+                (self._now_iso(),),
+            ).fetchall()
+        return [
+            TaskLease(
+                task_id=str(r["task_id"]),
+                holder=str(r["holder"]),
+                generation=int(r["generation"]),
+                expires_at=str(r["expires_at"]),
+                created_at=str(r["created_at"]),
+            )
+            for r in rows
+        ]
+
+    @staticmethod
+    def _now_iso() -> str:
+        return (
+            datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+        )
 
     def validate_lease_generation(
         self, task_id: str, generation: int | None, strict: bool = False
