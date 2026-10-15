@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import logging
 import sqlite3
 from collections.abc import Callable
 from typing import Any
@@ -11,6 +12,8 @@ from typing import Any
 from chronos_store.event_bus import ChronosEvent, ChronosEventBus
 from chronos_store.sqlite_leases import SqliteLeaseManager
 from chronos_store.sqlite_schema import DONE_KEEP_VISIBLE
+
+logger = logging.getLogger("chronos.lifecycle")
 
 
 class SqliteLifecycle:
@@ -25,7 +28,8 @@ class SqliteLifecycle:
         try:
             val = json.loads(str(raw))
             return [str(x) for x in val] if isinstance(val, list) else []
-        except Exception:
+        except Exception as exc:
+            logger.debug("dependency_ids parse fallback to CSV: %s", exc)
             return [x.strip() for x in str(raw).split(",") if x.strip()]
 
     @classmethod
@@ -214,7 +218,7 @@ class SqliteLifecycle:
                         ),
                         con=con,
                     )
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.debug("task_reaped event not published for %s: %s", tid, exc)
 
         return reaped

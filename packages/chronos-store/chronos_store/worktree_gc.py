@@ -6,9 +6,12 @@
 
 from __future__ import annotations
 
+import logging
 import subprocess
 import time
 from pathlib import Path
+
+logger = logging.getLogger("chronos.worktree_gc")
 
 
 class WorktreeGC:
@@ -29,7 +32,8 @@ class WorktreeGC:
             )
             if res.returncode != 0:
                 return []
-        except Exception:
+        except Exception as exc:
+            logger.warning("git worktree list failed in %s: %s", cwd, exc)
             return []
 
         worktrees: list[dict[str, str]] = []
@@ -85,8 +89,8 @@ class WorktreeGC:
                     timeout=5.0,
                 )
                 cleaned.append(wt_path_str)
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning("worktree remove failed for %s: %s", wt_path_str, exc)
 
         try:
             subprocess.run(
@@ -97,8 +101,8 @@ class WorktreeGC:
                 check=False,
                 timeout=5.0,
             )
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("git worktree prune failed: %s", exc)
 
         return cleaned
 
@@ -126,8 +130,8 @@ class WorktreeGC:
                         check=False,
                     )
                     pruned.append(str(child))
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning("stale worktree prune failed for %s: %s", child, exc)
 
         try:
             subprocess.run(
@@ -137,7 +141,7 @@ class WorktreeGC:
                 text=True,
                 check=False,
             )
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("git worktree prune failed: %s", exc)
 
         return pruned

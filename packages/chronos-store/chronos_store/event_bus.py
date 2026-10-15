@@ -8,11 +8,14 @@ from __future__ import annotations
 
 import datetime
 import json
+import logging
 import sqlite3
 from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
+
+logger = logging.getLogger("chronos.event_bus")
 
 
 @dataclass
@@ -93,14 +96,14 @@ class ChronosEventBus:
                 con.commit()
                 event_id = cur.lastrowid
                 event.event_id = event_id
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning("outbox insert failed for %s/%s: %s", event.event_type, event.task_id, exc)
 
         for handler in cls._subscribers.get(event.event_type, []):
             try:
                 handler(event)
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning("subscriber handler failed for %s: %s", event.event_type, exc)
         return event_id
 
     @classmethod
@@ -126,7 +129,8 @@ class ChronosEventBus:
         for r in rows:
             try:
                 payload = json.loads(str(r["payload_json"] or "{}"))
-            except Exception:
+            except Exception as exc:
+                logger.debug("payload_json parse failed for event %s: %s", r["id"], exc)
                 payload = {}
             ev = ChronosEvent(
                 event_type=str(r["event_type"]),

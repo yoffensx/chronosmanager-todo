@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import logging
 import sqlite3
 import time
 import uuid
@@ -49,6 +50,8 @@ from chronos_store.sqlite_schema import (
 )
 from chronos_store.sqlite_tasks import SqliteTaskQueries
 from chronos_store.writer_queue import SqliteWriteQueue
+
+logger = logging.getLogger("chronos.store")
 
 
 class ChronosTaskStore(BaseTaskStore):
@@ -601,8 +604,8 @@ class ChronosTaskStore(BaseTaskStore):
                     ),
                     con=con,
                 )
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.debug("card_finalized event not published for %s: %s", task_id, exc)
 
             return {
                 "id": task_id,

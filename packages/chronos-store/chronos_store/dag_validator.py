@@ -7,8 +7,11 @@
 from __future__ import annotations
 
 import json
+import logging
 import sqlite3
 from collections import defaultdict
+
+logger = logging.getLogger("chronos.dag")
 
 
 class CyclicDependencyError(ValueError):
@@ -110,7 +113,8 @@ def validate_task_dependencies(con: sqlite3.Connection, task_id: str, new_dep_id
         try:
             val = json.loads(str(raw))
             deps = [str(x) for x in val] if isinstance(val, list) else []
-        except Exception:
+        except Exception as exc:
+            logger.debug("dependency_ids CSV fallback for %s: %s", tid, exc)
             deps = [x.strip() for x in str(raw).split(",") if x.strip()]
 
         nodes.append(tid)

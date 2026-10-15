@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 from collections.abc import Callable
 from pathlib import Path
@@ -34,6 +35,8 @@ from chronos_mcp.task_enhancer import (
 )
 
 ToolHandler = Callable[[ChronosTaskStore, dict[str, Any], frozenset[str], str], Any]
+
+logger = logging.getLogger("chronos.dispatch")
 TOOL_REGISTRY: dict[str, ToolHandler] = {}
 
 # Zero-Trust карта прав: инструмент -> требуемое разрешение сессии.
@@ -399,8 +402,8 @@ def _handle_update_subtask(
         if holder:
             try:
                 store.release_subtask_lease(tid, sub_id, holder=holder, generation=gen)
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning("subtask lease release failed for %s/%s: %s", tid, sub_id, exc)
         try:
             from chronos_store.event_bus import ChronosEvent
 
@@ -412,8 +415,8 @@ def _handle_update_subtask(
                     payload={"status": "done", "holder": holder},
                 )
             )
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("subtask_completed event not published: %s", exc)
     return {"success": True, "status": status}
 
 
@@ -555,7 +558,8 @@ def _cleanup_worktrees(cwd: str, tid: str) -> list[str]:
         from chronos_store.worktree_gc import WorktreeGC
 
         return WorktreeGC.cleanup_task_worktrees(cwd, tid)
-    except Exception:
+    except Exception as exc:
+        logger.warning("worktree cleanup failed for task %s: %s", tid, exc)
         return []
 
 

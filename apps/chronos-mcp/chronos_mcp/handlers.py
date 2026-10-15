@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
@@ -10,6 +11,9 @@ if TYPE_CHECKING:
     from chronos_store.chronos_sqlite import ChronosTaskStore
     from chronos_store.entities import TaskCard
     from talos_core.config import TalosPipelineConfig
+
+
+logger = logging.getLogger("chronos.handlers")
 
 
 def resolve_gate_config(cwd: str) -> TalosPipelineConfig | None:
@@ -94,8 +98,8 @@ def _save_gate_verification(
             cwd=cwd,
             session_id=session_id,
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("gate verification save failed for %s: %s", gate_name, exc)
 
 
 def _sync_task_status(
@@ -351,8 +355,8 @@ def get_context_handler(store: ChronosTaskStore, args: dict[str, Any]) -> str:
             if cfg is not None:
                 stale_sec = int(getattr(cfg.settings, "reaper_stale_seconds", 3600))
             store.reap_stale_tasks(max_stale_seconds=max(60, stale_sec))
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("reaper run failed in get_context: %s", exc)
 
     target = None
     held = lock_manager.get_session_task(session)

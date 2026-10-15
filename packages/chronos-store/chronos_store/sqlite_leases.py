@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import datetime
+import logging
 import sqlite3
 import time
 
 from chronos_store.entities import SubtaskLease, TaskLease, TaskLock
 from chronos_store.event_bus import ChronosEventBus
+
+logger = logging.getLogger("chronos.leases")
 
 
 class SqliteLeaseManager:
@@ -207,8 +210,11 @@ class SqliteLeaseManager:
                         import json
 
                         subtasks = json.loads(raw_subtasks)
-                    except Exception:
-                        pass
+                    except Exception as exc:
+                        logger.warning(
+                            "tasks.subtasks JSON parse failed for %s — ADR-0007 посчитает подзадачи пустыми: %s",
+                            task_id, exc,
+                        )
                 if not subtasks:
                     raise ValueError(
                         f"ADR-0007 violation: задача '{task_id}' не может быть взята в работу (acquire) без подзадач. "
