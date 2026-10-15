@@ -29,6 +29,7 @@ from chronos_mcp.handlers import (
     run_all_gates_handler,
     run_gate_handler,
 )
+from chronos_mcp.opencode_bridge import sync_opencode_todos
 from chronos_mcp.task_enhancer import (
     decompose_task_handler,
     normalize_task_description,
@@ -338,7 +339,11 @@ def _handle_update_task(
 def _handle_decompose_task(
     store: ChronosTaskStore, args: dict[str, Any], perms: frozenset[str], op_id: str
 ) -> Any:
-    return decompose_task_handler(store, args)
+    res = decompose_task_handler(store, args)
+    task_id_arg = str(args.get("taskId") or args.get("id") or "")
+    if task_id_arg:
+        sync_opencode_todos(store, task_id_arg)
+    return res
 
 
 @register_tool("move_task")
@@ -346,16 +351,19 @@ def _handle_move_task(
     store: ChronosTaskStore, args: dict[str, Any], perms: frozenset[str], op_id: str
 ) -> Any:
     if args.get("project"):
-        return store.move_task_to_board(
+        res = store.move_task_to_board(
             str(args["id"]),
             str(args["project"]),
             str(args["column"]) if args.get("column") else None,
         )
+        sync_opencode_todos(store, str(args["id"]))
+        return res
     if not args.get("column"):
         raise ValueError("column обязателен")
     ok = store.set_task_status(str(args["id"]), str(args["column"]))
     if not ok:
         raise ValueError("Задача не найдена")
+    sync_opencode_todos(store, str(args["id"]))
     return {"id": args["id"], "column": args["column"]}
 
 
@@ -375,6 +383,7 @@ def _handle_create_subtask(
     if args.get("lease_generation") is not None:
         store.validate_lease_generation(tid, int(args["lease_generation"]))
     sub = store.create_subtask(tid, title)
+    sync_opencode_todos(store, tid)
     return {"id": sub.id, "title": sub.title}
 
 
@@ -417,6 +426,8 @@ def _handle_update_subtask(
             )
         except Exception as exc:
             logger.debug("subtask_completed event not published: %s", exc)
+
+    sync_opencode_todos(store, tid)
     return {"success": True, "status": status}
 
 
@@ -607,6 +618,7 @@ def _handle_finalize_task(
         force=bool(args.get("force")),
         lease_generation=gen,
     )
+    sync_opencode_todos(store, tid, cwd=cwd, force_all_done=True)
     out["cleaned_worktrees"] = _cleanup_worktrees(cwd, tid)
     out["op_id"] = op_id
     out["verified"] = verified
