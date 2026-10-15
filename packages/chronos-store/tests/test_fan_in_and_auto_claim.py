@@ -66,19 +66,27 @@ def _ready_with_subtask(store: ChronosTaskStore, title: str) -> TaskCard:
     return card
 
 
-def test_get_context_auto_claim_without_session_promotes_and_locks(
+def test_get_context_read_only_without_session_and_claim_with_flag(
     store: ChronosTaskStore, locks_path: Path
 ) -> None:
+    """Голый вызов get_context — read-only (без промоции и лока); claim=true — клейм."""
     from chronos_mcp.handlers import get_context_handler
 
     card = _ready_with_subtask(store, "auto-claim цель")
 
+    # Read-only: задача остаётся в Ready, лока нет
     text = get_context_handler(store, {})
+    assert card.id in text
+    ro = store.get_task(card.id)
+    assert ro is not None and ro.status == "Ready"
+    assert not store.is_locked(card.id, session_id="other-session")
 
+    # Явный claim: промоция In Progress + лок за сессией
+    text = get_context_handler(store, {"claim": True})
     assert card.id in text
     claimed = store.get_task(card.id)
     assert claimed is not None and claimed.status == "In Progress"
-    # Анонимная сессия держит лок в SSOT — второй вызов не перехватит задачу
+    # Сессия держит лок в SSOT — второй вызов не перехватит задачу
     assert store.is_locked(card.id, session_id="other-session")
 
 
@@ -88,7 +96,7 @@ def test_get_context_skips_card_without_subtasks(store: ChronosTaskStore, locks_
     bare = store.create_task("talos", "без подзадач", column="Ready")
     good = _ready_with_subtask(store, "декомпозированная")
 
-    get_context_handler(store, {})
+    get_context_handler(store, {"claim": True})
 
     assert store.get_task(bare.id).status == "Ready"  # type: ignore[union-attr]
     assert store.get_task(good.id).status == "In Progress"  # type: ignore[union-attr]

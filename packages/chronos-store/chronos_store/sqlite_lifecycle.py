@@ -8,6 +8,7 @@ import sqlite3
 from collections.abc import Callable
 from typing import Any
 
+from chronos_store.event_bus import ChronosEvent, ChronosEventBus
 from chronos_store.sqlite_leases import SqliteLeaseManager
 from chronos_store.sqlite_schema import DONE_KEEP_VISIBLE
 
@@ -199,5 +200,21 @@ class SqliteLifecycle:
                 con.execute("DELETE FROM task_leases WHERE task_id = ?", (tid,))
                 con.execute("DELETE FROM locks WHERE task_id = ?", (tid,))
                 reaped.append({"id": tid, "title": str(r["title"]), "board_id": bid})
+                # Событие в persistent outbox: сброс задачи не остаётся молчанкой
+                try:
+                    ChronosEventBus.publish(
+                        ChronosEvent(
+                            event_type="task_reaped",
+                            task_id=tid,
+                            payload={
+                                "board_id": bid,
+                                "title": str(r["title"]),
+                                "reason": "stale_in_progress",
+                            },
+                        ),
+                        con=con,
+                    )
+                except Exception:
+                    pass
 
         return reaped

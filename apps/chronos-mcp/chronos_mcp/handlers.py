@@ -268,10 +268,47 @@ subtasks:
 """
 
 
+def _read_only_context(store: ChronosTaskStore, project: str | None, cwd: str) -> str:
+    """Read-only проекция активной задачи: без лизов, локов, промоций и reaper'а."""
+    target = store.get_active_task(project)
+    if target is None:
+        candidates = store.get_ready_candidates(project)
+        target = candidates[0] if candidates else None
+    if target is None:
+        scope = f" на доске '{project}'" if project else ""
+        return (
+            f"Нет активной задачи{scope}. "
+            "Это read-only проекция; для claim задачи передайте session, agent или task_id."
+        )
+    lease = store.get_lease(target.id)
+    lease_gen = lease.generation if lease else 0
+    cfg = resolve_gate_config(cwd)
+    budget = cfg.settings.context_budget_tokens if cfg else None
+    try:
+        from talos_core.projector import WindowedContextProjector
+
+        res_yaml = WindowedContextProjector.project_task(
+            target, context_budget_tokens=budget
+        ).to_yaml()
+        if "lease_generation:" not in res_yaml:
+            res_yaml += f"\nlease_generation: {lease_gen}\n"
+        return res_yaml
+    except ImportError:
+        return _project_context_fallback(target, lease_generation=lease_gen)
+
+
 def get_context_handler(store: ChronosTaskStore, args: dict[str, Any]) -> str:
-    """Оконная проекция активной задачи с поддержкой Zero-Trust Task Leases (ADR-0013)."""
-    session = str(args.get("session")) if args.get("session") else None
-    agent = str(args.get("agent") or "agent")
+    """Оконная проекция активной задачи с поддержкой Zero-Trust Task Leases (ADR-0013).
+
+    Claim-семантика: мутации SSOT (лок, промоция In Progress, лиз, reaper)
+    выполняются только при явном claim — наличии session/agent/task_id/subtask_id
+    или claim=true. Чистый вызов без аргументов — read-only проекция без
+    захвата лиза: чтение контекста не должно менять состояние задач.
+    """
+    session_arg = str(args.get("session")) if args.get("session") else None
+    agent = str(args.get("agent")) if args.get("agent") else None
+    requested_task_id = str(args["task_id"]) if args.get("task_id") else None
+    requested_subtask_id = str(args["subtask_id"]) if args.get("subtask_id") else None
     cwd_param = args.get("cwd") or os.environ.get("TALOS_CWD")
     project = str(args["project"]) if args.get("project") else None
     if not project and cwd_param:
@@ -283,10 +320,14 @@ def get_context_handler(store: ChronosTaskStore, args: dict[str, Any]) -> str:
         except Exception:
             project = None
 
-    if session is None:
-        # Auto-claim без session: анонимная сессия проходит тот же lock-контур,
-        # что и именованная (паритет: лок + промоция In Progress).
-        session = f"anon-{uuid4().hex[:8]}"
+    explicit_claim = bool(
+        session_arg or agent or requested_task_id or requested_subtask_id or args.get("claim")
+    )
+    if not explicit_claim:
+        return _read_only_context(store, project, str(cwd_param or "."))
+
+    session = session_arg or f"anon-{uuid4().hex[:8]}"
+    agent = agent or "agent"
 
     try:
         from talos_core.lock_manager import LockManager
@@ -297,10 +338,15 @@ def get_context_handler(store: ChronosTaskStore, args: dict[str, Any]) -> str:
             store  # store напрямую реализует acquire_lock/release_lock/is_locked/get_session_task
         )
 
-    # Запуск авто-сброса протухших задач (Reaper)
+    # Запуск авто-сброса протухших задач (Reaper) — только на claim-пути;
+    # окно staleness настраивается в talos.yaml (settings.reaper_stale_seconds).
     if hasattr(store, "reap_stale_tasks"):
         try:
-            store.reap_stale_tasks()
+            stale_sec = 3600
+            cfg = resolve_gate_config(str(cwd_param or "."))
+            if cfg is not None:
+                stale_sec = int(getattr(cfg.settings, "reaper_stale_seconds", 3600))
+            store.reap_stale_tasks(max_stale_seconds=max(60, stale_sec))
         except Exception:
             pass
 
@@ -313,7 +359,6 @@ def get_context_handler(store: ChronosTaskStore, args: dict[str, Any]) -> str:
     # In Progress карточкой борды (факт 2026-10-11: live-гейт aegis-harness
     # получал чужую In Progress-карточку вместо своей Ready). Только полные
     # id (fail-closed); Ready-карточка без подзадач отклоняется (ADR-0007).
-    requested_task_id = str(args["task_id"]) if args.get("task_id") else None
     if target is None and requested_task_id:
         card = store.get_task(requested_task_id)
         if card is None:

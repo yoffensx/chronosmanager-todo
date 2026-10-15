@@ -25,10 +25,6 @@ from chronos_store.sqlite_leases import SqliteLeaseManager
 from chronos_store.sqlite_lifecycle import SqliteLifecycle
 from chronos_store.sqlite_schema import (
     BOARD_ALIASES,
-    CANONICAL_BOARDS,
-    DISSOLVED_BOARDS,
-    DOMAIN_BOARDS_HINT,
-    DONE_KEEP_VISIBLE,
     KIND_TO_NAME,
     MIGRATIONS,
     NAME_TO_KIND,
@@ -38,6 +34,18 @@ from chronos_store.sqlite_schema import (
     _migration_sql,
     default_chronos_db_path,
     normalize_board_name,
+)
+from chronos_store.sqlite_schema import (
+    CANONICAL_BOARDS as CANONICAL_BOARDS,  # re-export для потребителей фасада
+)
+from chronos_store.sqlite_schema import (
+    DISSOLVED_BOARDS as DISSOLVED_BOARDS,  # re-export для потребителей фасада
+)
+from chronos_store.sqlite_schema import (
+    DOMAIN_BOARDS_HINT as DOMAIN_BOARDS_HINT,  # re-export для потребителей фасада
+)
+from chronos_store.sqlite_schema import (
+    DONE_KEEP_VISIBLE as DONE_KEEP_VISIBLE,  # re-export для потребителей фасада
 )
 from chronos_store.sqlite_tasks import SqliteTaskQueries
 from chronos_store.writer_queue import SqliteWriteQueue
@@ -443,7 +451,7 @@ class ChronosTaskStore(BaseTaskStore):
             return res
 
     def set_task_status(self, task_id: str, new_status: str) -> bool:
-        if str(new_status).strip().lower() in ("done", "done"):
+        if str(new_status).strip().lower() in ("done",):
             raise ValueError(
                 "Прямой перевод в Done запрещён. Используйте finalize_task — он проверяет "
                 "незакрытые подзадачи, прогон гейтов и fencing-токен."

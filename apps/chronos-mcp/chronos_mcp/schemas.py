@@ -274,12 +274,14 @@ TOOLS: list[dict] = [
             "⚠️ CALL THIS FIRST before any work. "
             "Returns the active task from Chronos SSOT: title, description, subtask "
             "checklist, file scope and the current step. Without it the task has not "
-            "started — you don't know what to do. With session/agent — atomic lease from "
-            "the Ready → In Progress queue. Optional project scopes the dispatch to one "
-            "board: without it the first In Progress card across ALL boards preempts "
-            "the Ready queue of the target board. Optional task_id binds the session "
-            "to that exact card (full UUID; fail-closed, ADR-0007 subtask check) — "
-            "takes precedence over the active-first dispatch."
+            "started — you don't know what to do. Claim semantics: a bare call is a "
+            "read-only projection (no lease, no promotion, no reaper); pass "
+            "session/agent — atomic lease from the Ready → In Progress queue; "
+            "claim=true forces claim without session. Optional project scopes the "
+            "dispatch to one board: without it the first In Progress card across ALL "
+            "boards preempts the Ready queue of the target board. Optional task_id "
+            "binds the session to that exact card (full UUID; fail-closed, ADR-0007 "
+            "subtask check) — takes precedence over the active-first dispatch."
         ),
         "inputSchema": {
             "type": "object",
@@ -289,6 +291,7 @@ TOOLS: list[dict] = [
                 "project": {"type": "string"},
                 "task_id": {"type": "string"},
                 "subtask_id": {"type": "string", "description": "Optional subtask ID for fine-grained parallel worker lease on a dedicated branch"},
+                "claim": {"type": "boolean", "description": "Force claim path without session/agent (mutations allowed)"},
             },
         },
     },

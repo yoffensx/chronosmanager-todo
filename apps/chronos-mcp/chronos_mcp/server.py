@@ -14,6 +14,7 @@ from chronos_store.chronos_sqlite import (
     default_chronos_db_path,
 )
 
+from chronos_mcp.audit import audit_tool_call
 from chronos_mcp.dispatch import execute_tool
 from chronos_mcp.piggybacking import format_focus_footer
 from chronos_mcp.schemas import TOOLS
@@ -137,23 +138,36 @@ def create_server() -> Server:
 
     @server.call_tool()
     async def call_tool(name: str, arguments: dict):
+        norm = _normalize_tool_name(name)
+        ctx = ToolContext.from_env(arguments if isinstance(arguments, dict) else {})
         try:
             timeout_sec = float(os.environ.get("CHRONOS_TOOL_TIMEOUT", "120.0"))
             res = await asyncio.wait_for(
-                asyncio.to_thread(dispatch_tool, name, arguments),
+                asyncio.to_thread(dispatch_tool, name, arguments, None, ctx),
                 timeout=timeout_sec,
             )
             out_str = (
                 json.dumps(res, ensure_ascii=False, indent=2) if not isinstance(res, str) else res
             )
-            norm = _normalize_tool_name(name)
             if norm not in _MUTATING_TOOLS:
-                footer = await asyncio.to_thread(format_focus_footer, _store())
+                session_arg = str((arguments or {}).get("session") or "")
+                footer = await asyncio.to_thread(format_focus_footer, _store(), session_arg)
                 text = f"{out_str}\n\n{footer}" if footer else out_str
             else:
                 text = out_str
         except asyncio.TimeoutError:
             text = f"Error: Tool '{name}' timed out"
+            # Поток с execute_tool убит по таймауту — квитанцию пишет транспорт
+            await asyncio.to_thread(
+                audit_tool_call,
+                norm,
+                accepted=False,
+                rejection_class="timeout",
+                session=ctx.principal,
+                arguments=arguments if isinstance(arguments, dict) else {},
+            )
+        except PermissionError as exc:
+            text = f"Error: {exc}"
         except Exception as exc:
             text = f"Error: {exc}"
         if TextContent is None:  # pragma: no cover

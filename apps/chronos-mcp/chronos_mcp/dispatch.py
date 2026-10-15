@@ -14,6 +14,7 @@ from chronos_store.chronos_sqlite import (
     normalize_board_name,
 )
 
+from chronos_mcp.audit import audit_tool_call
 from chronos_mcp.board_resolver import (
     invalidate_routing_cache,
     resolve_board_with_source,
@@ -32,6 +33,51 @@ from chronos_mcp.task_enhancer import (
 
 ToolHandler = Callable[[ChronosTaskStore, dict[str, Any], frozenset[str], str], Any]
 TOOL_REGISTRY: dict[str, ToolHandler] = {}
+
+# Zero-Trust карта прав: инструмент -> требуемое разрешение сессии.
+# Проверяется в execute_tool до вызова обработчика; TALOS_PERMS задаёт набор
+# разрешений сессии (см. server.ToolContext.from_env).
+TOOL_PERMISSIONS: dict[str, str] = {
+    "list_projects": "tasks:read",
+    "list_boards": "tasks:read",
+    "get_active_board": "tasks:read",
+    "explain_board_routing": "tasks:read",
+    "list_tasks": "tasks:read",
+    "get_task": "tasks:read",
+    "search_tasks": "tasks:read",
+    "get_context": "tasks:read",
+    "audit_tasks": "tasks:read",
+    "format_commit_message": "tasks:read",
+    "suggest_improvements": "tasks:read",
+    "enhance_prompt": "tasks:read",
+    "create_task": "tasks:write",
+    "update_task": "tasks:write",
+    "move_task": "tasks:write",
+    "create_subtask": "tasks:write",
+    "decompose_task": "tasks:write",
+    "update_subtask": "tasks:write",
+    "set_active_board": "tasks:write",
+    "delete_board": "tasks:write",
+    "init_repo": "tasks:write",
+    "finalize_task": "tasks:write",
+    "renew_lease": "tasks:write",
+    "release_lease": "tasks:write",
+    "run_gate": "gates:run",
+    "run_all_gates": "gates:run",
+}
+
+
+def check_permissions(name: str, perms: frozenset[str]) -> str:
+    """Проверяет право сессии на инструмент; возвращает имя требуемого права."""
+    required = TOOL_PERMISSIONS.get(name)
+    if required is None:
+        raise ValueError(f"Unknown tool: {name}")
+    if required not in perms:
+        raise PermissionError(
+            f"Отказано: инструмент '{name}' требует право '{required}'; "
+            f"сессия имеет: {sorted(perms)}"
+        )
+    return required
 
 
 def register_tool(name: str):
@@ -416,28 +462,81 @@ def _handle_search_tasks(
     ]
 
 
-def _verify_finalize_gates(store: ChronosTaskStore, tid: str, cwd: str, session: str) -> str:
-    from talos_gates.verifier import VerificationStore, get_snapshot_hash
+@register_tool("audit_tasks")
+def _handle_audit_tasks(
+    store: ChronosTaskStore, args: dict[str, Any], perms: frozenset[str], op_id: str
+) -> Any:
+    project = str(args["project"]) if args.get("project") else None
+    return store.audit_tasks(project)
+
+
+@register_tool("suggest_improvements")
+def _handle_suggest_improvements(
+    store: ChronosTaskStore, args: dict[str, Any], perms: frozenset[str], op_id: str
+) -> Any:
+    return {
+        "status": "not_available",
+        "tool": "suggest_improvements",
+        "reason": "бэкенд код-анализа (Code Advisor) поставляется пакетом talos-core и "
+        "недоступен в окружении chronos-mcp",
+        "remedy": "установите talos-core в окружение MCP или вызывайте анализ через talos",
+    }
+
+
+@register_tool("enhance_prompt")
+def _handle_enhance_prompt(
+    store: ChronosTaskStore, args: dict[str, Any], perms: frozenset[str], op_id: str
+) -> Any:
+    return {
+        "status": "not_available",
+        "tool": "enhance_prompt",
+        "reason": "бэкенд промпт-инжинира (Prompt Enhancer) поставляется пакетом talos-core и "
+        "недоступен в окружении chronos-mcp",
+        "remedy": "установите talos-core в окружение MCP или вызывайте улучшение промпта через talos",
+    }
+
+
+def _verify_finalize_gates(
+    store: ChronosTaskStore, tid: str, cwd: str, session: str
+) -> tuple[str, bool, str]:
+    """Верификация гейтов задачи перед финализацией.
+
+    Возвращает (snapshot_hash, verified, reason). verified=True только когда
+    для задачи есть актуальные PASS-записи прогонов гейтов. Отсутствие пакета
+    talos_gates, отсутствие записей прогонов и ошибки верификации честно
+    помечаются как пропуск с причиной, а не подменяются успехом.
+    Устаревшие гейты (код изменён после прогона) — жёсткий отказ ValueError.
+    """
+    try:
+        from talos_gates.verifier import VerificationStore, get_snapshot_hash
+    except ImportError:
+        return "", False, "talos_gates_unavailable: пакет talos не установлен в окружении MCP"
 
     snapshot_hash = get_snapshot_hash(cwd)
     vstore = VerificationStore(str(store.path)) if getattr(store, "path", None) else None
-    if vstore is not None:
-        gate_names = [
-            str(r.get("gate_name")) for r in vstore.get_task_summary(task_id=tid) if r.get("gate_name")
-        ]
-        if gate_names:
-            ok, stale = vstore.all_gates_current_pass(
-                task_id=tid,
-                gate_names=gate_names,
-                cwd=cwd,
-                session_id=session or None,
-            )
-            if not ok:
-                raise ValueError(
-                    "кодовая база изменилась после прогона гейтов: "
-                    f"устаревшие гейты: {', '.join(stale) if stale else 'нет актуальных PASS'}"
-                )
-    return snapshot_hash
+    if vstore is None:
+        return snapshot_hash, False, "verification_store_unavailable: стор без пути к SSOT"
+    gate_names = [
+        str(r.get("gate_name")) for r in vstore.get_task_summary(task_id=tid) if r.get("gate_name")
+    ]
+    if not gate_names:
+        return (
+            snapshot_hash,
+            False,
+            "no_gate_runs_recorded: для задачи нет записанных прогонов гейтов",
+        )
+    ok, stale = vstore.all_gates_current_pass(
+        task_id=tid,
+        gate_names=gate_names,
+        cwd=cwd,
+        session_id=session or None,
+    )
+    if not ok:
+        raise ValueError(
+            "кодовая база изменилась после прогона гейтов: "
+            f"устаревшие гейты: {', '.join(stale) if stale else 'нет актуальных PASS'}"
+        )
+    return snapshot_hash, True, ""
 
 
 def _cleanup_worktrees(cwd: str, tid: str) -> list[str]:
@@ -474,13 +573,19 @@ def _handle_finalize_task(
     cwd = str(args.get("cwd") or os.environ.get("TALOS_CWD") or ".")
     session = str(args.get("session") or "")
     snapshot_hash = ""
+    verified = False
+    gates_reason = ""
     if not force:
         try:
-            snapshot_hash = _verify_finalize_gates(store, tid, cwd, session)
+            snapshot_hash, verified, gates_reason = _verify_finalize_gates(
+                store, tid, cwd, session
+            )
         except ValueError:
             raise
-        except Exception:
-            pass
+        except Exception as exc:
+            gates_reason = f"gate_verification_error: {exc}"
+    else:
+        gates_reason = "forced: finalize выполнен с force=True без верификации гейтов"
     out = store.finalize_task(
         tid,
         summary=args.get("summary"),
@@ -489,8 +594,10 @@ def _handle_finalize_task(
     )
     out["cleaned_worktrees"] = _cleanup_worktrees(cwd, tid)
     out["op_id"] = op_id
-    out["verified"] = True
+    out["verified"] = verified
     out["snapshot_hash"] = snapshot_hash
+    if gates_reason:
+        out["gates_skipped_reason"] = gates_reason
     if idemp:
         store.record_idempotency(idemp, "finalize_task", json.dumps(out))
     return out
@@ -524,8 +631,31 @@ def execute_tool(
     perms: frozenset[str],
     op_id: str,
 ) -> Any:
-    """Выполняет MCP-инструмент через зарегистрированный обработчик."""
-    handler = TOOL_REGISTRY.get(name)
-    if handler is None:
-        raise ValueError(f"Unknown tool: {name}")
-    return handler(store, args, perms, op_id)
+    """Выполняет MCP-инструмент через зарегистрированный обработчик.
+
+    Zero-Trust: перед запуском проверяется право сессии по карте
+    TOOL_PERMISSIONS; неизвестный инструмент и недостаток прав отклоняются
+    до вызова обработчика. Каждый вызов (accepted/rejected) фиксируется
+    audit-квитанцией; сбой записи аудита не ломает инструмент (fail-open).
+    """
+    try:
+        check_permissions(name, perms)
+    except PermissionError:
+        audit_tool_call(
+            name, accepted=False, rejection_class="missing_permission", session=op_id, arguments=args
+        )
+        raise
+    except ValueError:
+        audit_tool_call(
+            name, accepted=False, rejection_class="unknown_tool", session=op_id, arguments=args
+        )
+        raise
+    try:
+        result = TOOL_REGISTRY[name](store, args, perms, op_id)
+    except Exception:
+        audit_tool_call(
+            name, accepted=False, rejection_class="error", session=op_id, arguments=args
+        )
+        raise
+    audit_tool_call(name, accepted=True, rejection_class=None, session=op_id, arguments=args)
+    return result

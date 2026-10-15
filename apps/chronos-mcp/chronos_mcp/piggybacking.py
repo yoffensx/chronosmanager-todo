@@ -41,15 +41,52 @@ def _suggest_next_action(
         return f"💡 Текущий фокус: выполните правки для '{active_title[:40]}' -> update_subtask"
 
 
-def format_focus_footer(store: ChronosTaskStore | None) -> str:
-    """Генерирует компактную плашку активной задачи для Tool Response Piggybacking (с Smart Suggester).
+def _session_task(store: ChronosTaskStore, session: str):
+    """Задача, закреплённая за сессией: сперва session-lock, затем лиз по holder."""
+    try:
+        held = store.get_session_task(session)
+    except Exception:
+        held = None
+    if held is not None:
+        task = store.get_task(held.task_id)
+        if task is not None:
+            return task
+    try:
+        lease = store.get_lease_by_holder(session)
+    except Exception:
+        lease = None
+    if lease is not None:
+        return store.get_task(lease.task_id)
+    return None
 
+
+def _unambiguous_active_task(store: ChronosTaskStore):
+    """Задача активной работы без session — только когда активный лиз ровно один.
+
+    При нуле или нескольких параллельных лизах однозначности нет: показывать
+    первую попавшуюся In Progress задачу чужой сессии нельзя.
+    """
+    try:
+        leases = store.list_active_leases()
+    except Exception:
+        return None
+    if len(leases) == 1:
+        return store.get_task(leases[0].task_id)
+    return None
+
+
+def format_focus_footer(store: ChronosTaskStore | None, session: str | None = None) -> str:
+    """Генерирует компактную плашку активной задачи для Tool Response Piggybacking.
+
+    Плашка привязана к работе сессии: с session показывается задача, залоченная
+    или залезенная этой сессией; без session — только если активный лиз в SSOT
+    ровно один. Задачи чужих сессий не подставляются никогда.
     Fail-open: возвращает пустую строку при любой ошибке.
     """
     if store is None:
         return ""
     try:
-        task = store.get_active_task()
+        task = _session_task(store, session) if session else _unambiguous_active_task(store)
         if task is None:
             return ""
         short_id = task.id[:8]
