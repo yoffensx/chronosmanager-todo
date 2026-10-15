@@ -294,7 +294,11 @@ def _read_only_context(store: ChronosTaskStore, project: str | None, cwd: str) -
             res_yaml += f"\nlease_generation: {lease_gen}\n"
         return res_yaml
     except ImportError:
-        return _project_context_fallback(target, lease_generation=lease_gen)
+        # Явная пометка деградации: без talos_core агент видит, что проекция урезана
+        return (
+            _project_context_fallback(target, lease_generation=lease_gen)
+            + "# projector_fallback: talos_core не установлен -- оконная проекция недоступна\n"
+        )
 
 
 def get_context_handler(store: ChronosTaskStore, args: dict[str, Any]) -> str:
@@ -470,7 +474,11 @@ description: |
             res_yaml += f"\nlease_generation: {lease_gen}\n"
         return res_yaml
     except ImportError:
-        return _project_context_fallback(target, lease_generation=lease_gen)
+        # Явная пометка деградации: без talos_core агент видит, что проекция урезана
+        return (
+            _project_context_fallback(target, lease_generation=lease_gen)
+            + "# projector_fallback: talos_core не установлен — оконная проекция недоступна\n"
+        )
 
 
 def format_commit_message_handler(store: ChronosTaskStore, args: dict[str, Any]) -> dict[str, Any]:
