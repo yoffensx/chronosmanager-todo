@@ -132,7 +132,8 @@ class SqliteBoardOperations:
             datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
         )
         cols = {str(r[1]) for r in con.execute("PRAGMA table_info(boards)")}
-        b_cols, b_vals = ["id", "name", "created_at", "updated_at"], [bid, b_name, now, now]
+        b_cols: list[str] = ["id", "name", "created_at", "updated_at"]
+        b_vals: list[str | int] = [bid, b_name, now, now]
         if "color" in cols:
             b_cols.append("color")
             b_vals.append("#3b82f6")

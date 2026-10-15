@@ -240,7 +240,8 @@ class ChronosPgTaskStore:
         priority: str | None = None,
     ) -> bool:
         with self._conn() as con:
-            sets, vals = [], []
+            sets: list[str] = []
+            vals: list[str | uuid.UUID] = []
             if title:
                 sets.append("title = %s")
                 vals.append(title)

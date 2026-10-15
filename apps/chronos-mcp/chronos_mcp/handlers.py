@@ -337,10 +337,12 @@ def get_context_handler(store: ChronosTaskStore, args: dict[str, Any]) -> str:
     session = session_arg or f"anon-{uuid4().hex[:8]}"
     agent = agent or "agent"
 
+    # Протокол LockManager-поведения: оба варианта реализуют
+    # acquire_lock/release_lock/is_locked/get_session_task.
     try:
         from talos_core.lock_manager import LockManager
 
-        lock_manager = LockManager(store=store)
+        lock_manager: LockManager | ChronosTaskStore = LockManager(store=store)
     except ImportError:
         lock_manager = (
             store  # store напрямую реализует acquire_lock/release_lock/is_locked/get_session_task

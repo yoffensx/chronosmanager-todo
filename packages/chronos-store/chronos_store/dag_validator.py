@@ -52,7 +52,7 @@ def detect_cycle_dfs(nodes: list[str], adj: dict[str, list[str]]) -> list[str] |
                 if color[v] == 1:
                     # Цикл найден: восстанавливаем путь от v до u и обратно в v
                     cycle = [v]
-                    curr = u
+                    curr: str | None = u
                     while curr is not None and curr != v:
                         cycle.append(curr)
                         curr = parent.get(curr)

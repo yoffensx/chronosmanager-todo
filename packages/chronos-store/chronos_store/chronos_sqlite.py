@@ -262,8 +262,8 @@ class ChronosTaskStore(BaseTaskStore):
             rows = con.execute(query, params).fetchall()
             summary = {"To Do": 0, "Ready": 0, "In Progress": 0, "Blocked": 0, "Done": 0}
             for r in rows:
-                kind = r["kind"] or NAME_TO_KIND.get(r["name"])
-                canon = KIND_TO_NAME.get(kind, r["name"])
+                kind = str(r["kind"]) if r["kind"] else NAME_TO_KIND.get(str(r["name"]))
+                canon = KIND_TO_NAME.get(kind or "", str(r["name"]))
                 if canon in summary:
                     summary[canon] += 1
             return summary
@@ -363,7 +363,9 @@ class ChronosTaskStore(BaseTaskStore):
                 description = ""
 
             if not description and spec:
-                description = TaskCard(id=tid, title=title, status="", priority=priority, board="", spec=spec).to_markdown_description()
+                description = TaskCard(
+                    id=tid, title=title, status="", description="", priority=priority, board="", spec=spec
+                ).to_markdown_description()
 
             if tid in parsed_deps or title in parsed_deps:
                 raise ValueError(f"Задача {tid} не может зависеть от самой себя")
