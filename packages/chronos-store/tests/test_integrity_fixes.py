@@ -185,3 +185,71 @@ def test_tool_calls_are_audited(
     assert '"tool": "list_projects"' in content or '"tool":"list_projects"' in content
     assert "delete_board" in content
     assert "missing_permission" in content
+
+
+# -- Дефект 7: allowlist канонических досок -----------------------------------
+
+
+def test_init_repo_rejects_non_canonical_board(store: ChronosTaskStore, tmp_path: Path) -> None:
+    """init_repo отклоняет доски вне CANONICAL_BOARDS без явного allow_override."""
+    ctx = ToolContext()
+    with pytest.raises(ValueError, match="канонический"):
+        dispatch_tool(
+            "init_repo", {"board": "random-junk-board", "cwd": str(tmp_path)}, store, ctx
+        )
+    out = dispatch_tool(
+        "init_repo",
+        {"board": "random-junk-board", "cwd": str(tmp_path), "allow_override": True},
+        store,
+        ctx,
+    )
+    assert out["board"] == "random-junk-board"
+
+
+# -- Дефект 8: молчаливый reaper ----------------------------------------------
+
+
+def test_reaper_publishes_task_reaped_events(store: ChronosTaskStore) -> None:
+    """Reaper публикует task_reaped в persistent outbox вместо молчанки."""
+    from chronos_store.event_bus import ChronosEventBus
+
+    task_id = _create_ready_task(store, "Reaper Event Guard")
+    store.set_task_status(task_id, "In Progress")
+    store.acquire_lease(task_id, holder="dead-worker", ttl_seconds=1)
+    time.sleep(1.1)
+    reaped = store.reap_stale_tasks(max_stale_seconds=60)
+    assert any(r["id"] == task_id for r in reaped)
+    con = sqlite3.connect(str(store.path))
+    con.row_factory = sqlite3.Row
+    try:
+        events = ChronosEventBus.poll_outbox(con, event_type="task_reaped")
+    finally:
+        con.close()
+    assert any(e.task_id == task_id for e in events)
+
+
+# -- Перенос архивов: Done-карточка переезжает между досками, открытая — нет ---
+
+
+def test_done_task_can_move_between_boards(store: ChronosTaskStore) -> None:
+    """Перенос уже-Done карточки на другую доску легитимен (консолидация архивов)."""
+    store.create_task("argus-bot", "Move Target Anchor", column="Ready")
+    card = store.create_task("talos", "Done Archive Mover", column="Ready")
+    store.create_subtask(card.id, "[core] Step for archive mover: src/x.py, DoD: ok")
+    for sub in store.get_subtasks(card.id):
+        store.update_subtask(card.id, sub.id, True, status="done")
+    store.finalize_task(card.id)
+    out = store.move_task_to_board(card.id, "argus-bot")
+    assert out["board"] == "argus-bot"
+    moved = store.get_task(card.id)
+    assert moved is not None
+    assert moved.status == "Done"
+    assert moved.board == "argus-bot"
+
+
+def test_open_task_cannot_move_to_done_cross_board(store: ChronosTaskStore) -> None:
+    """Открытую задачу нельзя протащить в Done даже кросс-досочно."""
+    store.create_task("argus-bot", "Cross Done Anchor", column="Ready")
+    card = store.create_task("talos", "Open Cross Done Guard", column="Ready")
+    with pytest.raises(ValueError, match="finalize_task"):
+        store.move_task_to_board(card.id, "argus-bot", "Done")

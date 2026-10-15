@@ -765,7 +765,10 @@ class ChronosTaskStore(BaseTaskStore):
                 raise ValueError(f"Целевая доска '{norm}' не существует")
             target_bid = str(b_row["id"])
             target_col = column or str(row["cur_name"])
-            if target_col in ("Done", "done"):
+            # Запрет — на перевод ОТКРЫТОЙ задачи в Done (обход finalize_task).
+            # Перенос уже-Done карточки между досками легитимен: completed_at
+            # сохраняется, статус не меняется (консолидация архивов досок).
+            if target_col in ("Done", "done") and str(row["cur_name"]).lower() not in ("done",):
                 raise ValueError("Прямой перенос в Done запрещён. Используйте finalize_task.")
             cid = self._column_id(con, target_bid, target_col)
             now = (
