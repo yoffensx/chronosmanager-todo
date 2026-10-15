@@ -145,6 +145,14 @@ class SqliteLeaseManager:
     def release_lock(
         cls, con: sqlite3.Connection, task_id: str, session_id: str | None = None
     ) -> bool:
+        """Снимает сессионный лок и связанный task-лиз (обе системы блокировки).
+
+        Инвариант reclaim-флоу: release_lock завершает locks И task_leases.
+        Связка load-bearing: после release_lock get_context auto-claim обязан
+        уметь пере-захватить задачу другим holder'ом через acquire_lease —
+        если бы лиз прежнего holder'а дожил по TTL (30 мин), reclaim был бы
+        заблокирован без фактической работы над задачей.
+        """
         cls.ensure_tables(con)
         now = time.time()
         cur = con.execute(

@@ -255,3 +255,17 @@ def test_open_task_cannot_move_to_done_cross_board(store: ChronosTaskStore) -> N
     card = store.create_task("talos", "Open Cross Done Guard", column="Ready")
     with pytest.raises(ValueError, match="finalize_task"):
         store.move_task_to_board(card.id, "argus-bot", "Done")
+
+
+# -- release_lock завершает обе системы блокировки (контракт reclaim) --------
+
+
+def test_release_lock_also_releases_task_lease(store: ChronosTaskStore) -> None:
+    """release_lock освобождает locks и task_leases: reclaim другим holder'ом возможен."""
+    task_id = _create_ready_task(store, "Release Coupling Guard")
+    _promote_in_progress(store, task_id)
+    store.acquire_lease(task_id, holder="coupling-session", ttl_seconds=600)
+    assert store.get_lease(task_id) is not None
+    store.release_lock(task_id, session_id="coupling-session")
+    assert store.get_lock(task_id) is None
+    assert store.get_lease(task_id) is None
