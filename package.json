@@ -34,7 +34,7 @@
 		"dev:vite": "vite apps/desktop --port 3000 --host",
 		"build": "tsc --noEmit && vite build apps/desktop",
 		"typecheck": "tsc --noEmit",
-		"test": "python ops/tools/schema-check.py && python ops/tools/generate-sql-whitelist.py --check && node --test tests/*.test.cjs && pnpm exec tsx --test tests/domain.test.ts tests/kind-completion.test.ts tests/lifecycle-columns.test.ts tests/archive-auto.test.ts tests/sql-guard.test.ts tests/export-import.test.ts tests/export-import-sql.test.ts && vitest run",
+		"test": "python ops/tools/schema-check.py && python ops/tools/generate-sql-whitelist.py --check && node --test tests/*.test.cjs && pnpm exec tsx --test tests/domain.test.ts tests/kind-completion.test.ts tests/lifecycle-columns.test.ts tests/archive-auto.test.ts tests/sql-guard.test.ts tests/export-import.test.ts tests/export-import-sql.test.ts tests/export-import-runtime.test.ts && vitest run",
 		"preview": "vite preview apps/desktop",
 		"tauri": "pnpm -C apps/desktop exec tauri",
 		"app:dev": "pnpm -C apps/desktop dev",

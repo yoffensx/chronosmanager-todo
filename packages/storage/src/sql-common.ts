@@ -16,6 +16,7 @@ import type {
 	Template,
 } from "@chronos/core/types";
 import { uid } from "@chronos/core/uid";
+import { buildBackupJson, exportSelectStatements, generateImportStatements } from "./export-import-sql";
 import { buildSeed } from "./seed";
 import type {
 	CreateTaskInput,
@@ -1078,6 +1079,29 @@ export abstract class BaseSqlStorage implements Storage {
 			for (const t of snapshot.templates) {
 				await this.createTemplate(t);
 			}
+		});
+	}
+
+	// backup: export/import JSON (chronos-backup v1, веха 1)
+	async exportBackupJson(): Promise<string> {
+		const stmts = exportSelectStatements();
+		const rows = this.t.selectAll
+			? await this.t.selectAll(stmts.map((s) => s.sql))
+			: await Promise.all(stmts.map((s) => this.t.select(s.sql)));
+		const rowsByTable: Record<string, Array<Record<string, unknown>>> = {};
+		stmts.forEach((stmt, i) => {
+			rowsByTable[stmt.table] = (rows[i] ?? []) as Array<Record<string, unknown>>;
+		});
+		return buildBackupJson(rowsByTable);
+	}
+
+	async importBackupJson(json: string): Promise<void> {
+		const { truncates, inserts } = generateImportStatements(json);
+		// Атомарность обеспечивает tx(): в Tauri-адаптере BEGIN..COMMIT буферизуются
+		// и выполняются одним sql_batch (одна транзакция в Rust, rollback при ошибке).
+		await this.tx(async () => {
+			for (const sql of truncates) await this.t.execute(sql);
+			for (const stmt of inserts) await this.t.execute(stmt.sql, stmt.params);
 		});
 	}
 }

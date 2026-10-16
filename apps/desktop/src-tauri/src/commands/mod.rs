@@ -23,6 +23,38 @@ pub struct SqlStatement {
     pub values: Vec<serde_json::Value>,
 }
 
+/// Диалог сохранения бэкапа (chronos-backup v1): rfd — тот же крейт, что внутри
+/// tauri-plugin-dialog; отдельная команда вместо двух плагинов (dialog+fs),
+/// чтобы не расширять поверхность capabilities ради одной пары операций.
+/// Запись — file.write() rfd (async, без tokio::fs — tokio не прямой dep).
+#[tauri::command]
+pub async fn save_backup_file(default_name: String, content: String) -> Result<String, String> {
+    let file = rfd::AsyncFileDialog::new()
+        .add_filter("Chronos backup (JSON)", &["json"])
+        .set_file_name(&default_name)
+        .save_file()
+        .await
+        .ok_or("диалог сохранения отменён")?;
+    file.write(content.as_bytes())
+        .await
+        .map_err(|e| format!("не удалось записать файл: {e}"))?;
+    Ok(file.path().to_string_lossy().into_owned())
+}
+
+/// Диалог открытия бэкапа: возвращает содержимое JSON выбранного файла.
+/// rfd read() возвращает Vec<u8> без Result (паникует при ошибке чтения —
+/// документированная асимметрия с write, см. rfd file_handle/native.rs).
+#[tauri::command]
+pub async fn open_backup_file() -> Result<String, String> {
+    let file = rfd::AsyncFileDialog::new()
+        .add_filter("Chronos backup (JSON)", &["json"])
+        .pick_file()
+        .await
+        .ok_or("диалог открытия отменён")?;
+    let bytes = file.read().await;
+    String::from_utf8(bytes).map_err(|e| format!("файл не является UTF-8: {e}"))
+}
+
 static WRITE_POOL: OnceLock<sqlx::SqlitePool> = OnceLock::new();
 static READ_POOL: OnceLock<sqlx::SqlitePool> = OnceLock::new();
 

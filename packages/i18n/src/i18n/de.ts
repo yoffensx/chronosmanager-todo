@@ -33,6 +33,16 @@ export const dict = {
 	reset: "Auf Standard zurücksetzen",
 	preview: "Vorschau",
 	sampleTask: "Beispielaufgabe",
+	backup: "Backup & Übertragung",
+	backupDesc:
+		"Vollständiges Backup der Boards als JSON (chronos-backup v1). Import ersetzt ALLE Daten.",
+	backupExport: "JSON exportieren",
+	backupImport: "JSON importieren",
+	backupExported: "Backup gespeichert",
+	backupImported: "Daten importiert — wird neu geladen…",
+	backupCancelled: "Abgebrochen",
+	backupDesktopOnly: "Export/Import ist im SQLite-Modus (Desktop) verfügbar",
+	backupImportFailed: "Import fehlgeschlagen",
 	sampleDesc:
 		"So sehen Karten und Schaltflächen mit den aktuellen Einstellungen aus.",
 	primaryButton: "Schaltfläche",

@@ -1,0 +1,121 @@
+import { useI18n } from "@chronos/i18n";
+import { getStorage } from "@chronos/storage";
+import {
+	defaultBackupName,
+	openBackupFile,
+	saveBackupFile,
+} from "@chronos/storage/backup-files";
+import { Button } from "@chronos/ui/primitives/button";
+import { Check, Download, Loader2, TriangleAlert, Upload } from "lucide-react";
+import { motion, type Variants } from "motion/react";
+import { useState } from "react";
+
+type BackupMethods = {
+	exportBackupJson?: () => Promise<string>;
+	importBackupJson?: (json: string) => Promise<void>;
+};
+
+type Status =
+	| { kind: "idle" }
+	| { kind: "busy" }
+	| { kind: "done"; message: string }
+	| { kind: "error"; message: string };
+
+const item: Variants = {
+	hidden: { opacity: 0, y: 12 },
+	show: {
+		opacity: 1,
+		y: 0,
+		transition: { type: "spring", stiffness: 320, damping: 26 },
+	},
+};
+
+/** Backup-методы есть только на SQL-адаптерах (SQLite desktop); web-fallback — нет. */
+async function backupMethods(): Promise<BackupMethods | null> {
+	const storage = (await getStorage()) as unknown as BackupMethods;
+	if (typeof storage.exportBackupJson !== "function") return null;
+	return storage;
+}
+
+export function BackupSection({ variants }: { variants?: Variants }) {
+	const { t } = useI18n();
+	const [status, setStatus] = useState<Status>({ kind: "idle" });
+
+	async function handleExport() {
+		setStatus({ kind: "busy" });
+		try {
+			const methods = await backupMethods();
+			if (!methods) {
+				setStatus({ kind: "error", message: t("backupDesktopOnly") });
+				return;
+			}
+			const json = await methods.exportBackupJson?.();
+			if (json === undefined) {
+				setStatus({ kind: "error", message: t("backupDesktopOnly") });
+				return;
+			}
+			const result = await saveBackupFile(defaultBackupName(), json);
+			setStatus(
+				result === "saved"
+					? { kind: "done", message: t("backupExported") }
+					: { kind: "done", message: t("backupCancelled") },
+			);
+		} catch (e) {
+			setStatus({ kind: "error", message: String(e) });
+		}
+	}
+
+	async function handleImport() {
+		setStatus({ kind: "busy" });
+		try {
+			const methods = await backupMethods();
+			if (!methods) {
+				setStatus({ kind: "error", message: t("backupDesktopOnly") });
+				return;
+			}
+			const opened = await openBackupFile();
+			if (opened.status === "cancelled") {
+				setStatus({ kind: "done", message: t("backupCancelled") });
+				return;
+			}
+			await methods.importBackupJson?.(opened.json);
+			// Импорт заменяет все данные: стор перечитает snapshot при перезагрузке.
+			setStatus({ kind: "done", message: t("backupImported") });
+			window.location.reload();
+		} catch (e) {
+			setStatus({ kind: "error", message: `${t("backupImportFailed")}: ${String(e)}` });
+		}
+	}
+
+	return (
+		<motion.div variants={variants} className="flex flex-col gap-3">
+			<p className="text-sm text-muted-foreground">{t("backupDesc")}</p>
+			<div className="flex flex-wrap gap-3">
+				<Button variant="outline" size="sm" onClick={handleExport} disabled={status.kind === "busy"}>
+					{status.kind === "busy" ? (
+						<Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+					) : (
+						<Download className="mr-1.5 h-3.5 w-3.5" />
+					)}
+					{t("backupExport")}
+				</Button>
+				<Button variant="outline" size="sm" onClick={handleImport} disabled={status.kind === "busy"}>
+					<Upload className="mr-1.5 h-3.5 w-3.5" />
+					{t("backupImport")}
+				</Button>
+			</div>
+			{status.kind === "done" && (
+				<p className="flex items-center gap-1.5 text-sm text-emerald-500">
+					<Check className="h-3.5 w-3.5" />
+					{status.message}
+				</p>
+			)}
+			{status.kind === "error" && (
+				<p className="flex items-center gap-1.5 text-sm text-destructive">
+					<TriangleAlert className="h-3.5 w-3.5" />
+					{status.message}
+				</p>
+			)}
+		</motion.div>
+	);
+}

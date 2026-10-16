@@ -33,6 +33,16 @@ export const dict = {
 	reset: "Restablecer valores",
 	preview: "Vista previa",
 	sampleTask: "Tarea de ejemplo",
+	backup: "Copia y transferencia",
+	backupDesc:
+		"Copia completa de tableros en JSON (chronos-backup v1). La importación reemplaza TODOS los datos.",
+	backupExport: "Exportar JSON",
+	backupImport: "Importar JSON",
+	backupExported: "Copia guardada",
+	backupImported: "Datos importados — recargando…",
+	backupCancelled: "Cancelado",
+	backupDesktopOnly: "Exportar/importar está disponible en modo SQLite (escritorio)",
+	backupImportFailed: "La importación falló",
 	sampleDesc:
 		"Así se ven las tarjetas y los botones con la configuración actual.",
 	primaryButton: "Botón",

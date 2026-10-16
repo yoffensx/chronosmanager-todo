@@ -1,4 +1,5 @@
 import { ApiTokensSection } from "@chronos/features/settings/components/api-tokens-section";
+import { BackupSection } from "@chronos/features/settings/components/backup-section";
 import { CloudSyncSection } from "@chronos/features/settings/components/cloud-sync-section";
 import { HotkeysSection } from "@chronos/features/settings/components/hotkeys-section";
 import { type TranslationKey, useI18n } from "@chronos/i18n";
@@ -393,6 +394,9 @@ export function SettingsPage() {
 
 					{/* Облачная синхронизация */}
 					<CloudSyncSection />
+
+					{/* Бэкап и перенос (chronos-backup v1, веха 1) */}
+					<BackupSection />
 
 					{/* API для ИИ-агентов */}
 					<ApiTokensSection />
