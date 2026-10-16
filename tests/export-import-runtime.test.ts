@@ -13,12 +13,19 @@ import { BaseSqlStorage } from "../packages/storage/src/sql-common";
 class FakeSqlStorage extends BaseSqlStorage {
 	rows: Record<string, Array<Record<string, unknown>>> = {};
 	log: string[] = [];
+	/** Ответ PRAGMA quick_check: "ok" по умолчанию; для fail-теста — иное. */
+	quickCheckVerdict: string = "ok";
 
 	protected async openTransport(): Promise<SqlTransport> {
 		const self = this;
 		return {
 			select: async <T>(sql: string): Promise<T> => {
+				if (sql.startsWith("PRAGMA quick_check")) {
+					self.log.push(sql);
+					return [{ quick_check: self.quickCheckVerdict }] as T;
+				}
 				const table = /FROM\s+(\w+)/.exec(sql)?.[1] ?? "";
+				self.log.push(`SELECT ${table}`);
 				return (self.rows[table] ?? []) as T;
 			},
 			selectAll: async (queries) =>
@@ -106,7 +113,11 @@ test("оркестрация: importBackupJson атомарен — BEGIN, DELET
 	assert.equal(begins.length, 1, "ровно одна транзакция");
 	assert.equal(commits.length, 1, "COMMIT после успешной работы");
 	assert.equal(storage.log.indexOf("BEGIN"), 0, "BEGIN первым");
-	assert.equal(storage.log[storage.log.length - 1], "COMMIT", "COMMIT последним");
+	assert.equal(
+		storage.log[storage.log.length - 1],
+		"PRAGMA quick_check",
+		"quick_check после COMMIT (веха 2.7)",
+	);
 	assert.equal(
 		storage.log.indexOf("DELETE FROM templates") < storage.log.indexOf("DELETE FROM boards"),
 		true,
@@ -163,4 +174,35 @@ test("оркестрация: невалидный бэкап отклоняет
 		"транзакция не открывалась — данные не тронуты",
 	);
 	assert.equal(storage.rows.boards?.length, 1, "данные остались на месте");
+});
+
+test("оркестрация: quick_check после COMMIT — ok проходит, не-ok = честный throw", async () => {
+	const bundle = BackupService.createJsonBackup({
+		boards: [{ id: "b3", name: "Ok", color: "#3b82f6", position: 0 }],
+		columns: [],
+		tasks: [],
+		subtasks: [],
+		labels: [],
+		task_labels: [],
+		task_dependencies: [],
+	});
+
+	const okStorage = new FakeSqlStorage();
+	await okStorage.init();
+	await okStorage.importBackupJson(bundle);
+	assert.equal(
+		okStorage.log.includes("COMMIT"),
+		true,
+		`COMMIT был до quick_check; лог: ${JSON.stringify(okStorage.log)}`,
+	);
+	assert.equal(okStorage.log.includes("PRAGMA quick_check"), true);
+
+	const badStorage = new FakeSqlStorage();
+	await badStorage.init();
+	badStorage.quickCheckVerdict = "corrupted";
+	await assert.rejects(
+		() => badStorage.importBackupJson(bundle),
+		/integrity check после импорта/,
+	);
+	assert.equal(badStorage.log.includes("COMMIT"), true, "данные уже применены");
 });

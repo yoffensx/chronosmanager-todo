@@ -12,6 +12,9 @@ use std::str::FromStr;
 
 const KEEP_BACKUPS: usize = 10;
 const BACKUP_PREFIX: &str = "todo-backup-";
+/// Префикс снапшотов перед импортом (ротация раздельная — миграционные
+/// todo-backup-* не трогаются).
+const PREIMPORT_PREFIX: &str = "todo-preimport-";
 
 /// Применённых миграций; None — schema_migrations отсутствует (свежая/легаси БД).
 async fn applied_migrations_count(pool: &sqlx::SqlitePool) -> Result<Option<i64>, String> {
@@ -31,15 +34,15 @@ async fn applied_migrations_count(pool: &sqlx::SqlitePool) -> Result<Option<i64>
     Ok(Some(count))
 }
 
-/// Ротация: остаются `keep` новейших todo-backup-*.db (число в имени = epoch secs).
-fn rotate_backups(backups_dir: &Path, keep: usize) -> Result<(), String> {
+/// Ротация: остаются `keep` новейших `{prefix}*.db` (число в имени = epoch secs).
+fn rotate_backups(backups_dir: &Path, prefix: &str, keep: usize) -> Result<(), String> {
     let mut stamped: Vec<(u64, PathBuf)> = Vec::new();
     let entries = std::fs::read_dir(backups_dir)
         .map_err(|e| format!("не удалось прочитать {}: {e}", backups_dir.display()))?;
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
         let Some(stamp) = name
-            .strip_prefix(BACKUP_PREFIX)
+            .strip_prefix(prefix)
             .and_then(|rest| rest.strip_suffix(".db"))
             .and_then(|num| num.parse::<u64>().ok())
         else {
@@ -101,7 +104,7 @@ pub async fn backup_before_migrations(
             .execute(&pool)
             .await
             .map_err(|e| format!("VACUUM INTO не удался: {e}"))?;
-        rotate_backups(backups_dir, KEEP_BACKUPS)?;
+        rotate_backups(backups_dir, BACKUP_PREFIX, KEEP_BACKUPS)?;
         Ok::<Option<PathBuf>, String>(Some(target))
     }
     .await;
@@ -122,6 +125,62 @@ pub async fn backup_before_migrations_cmd(
         .ok_or_else(|| "не удалось определить каталог бэкапов".to_string())?;
     let target =
         backup_before_migrations(&db_path, &backups_dir, crate::db::migrations().len()).await?;
+    Ok(target.map(|p| p.to_string_lossy().into_owned()))
+}
+
+/// Безусловный снапшот перед импортом (замена ВСЕХ данных): VACUUM INTO
+/// todo-preimport-<epoch>.db, ротация 10 отдельно от миграционных бэкапов.
+/// None — БД не существует (импортовать некуда).
+pub async fn snapshot_before_import(
+    db_path: &Path,
+    backups_dir: &Path,
+) -> Result<Option<PathBuf>, String> {
+    if !db_path.exists() {
+        return Ok(None);
+    }
+    let url = format!("sqlite:{}", db_path.display());
+    let options = sqlx::sqlite::SqliteConnectOptions::from_str(&url)
+        .map_err(|e| e.to_string())?
+        .create_if_missing(false)
+        .journal_mode(sqlx::sqlite::SqliteJournalMode::Wal)
+        .busy_timeout(std::time::Duration::from_millis(15000));
+    let pool = sqlx::sqlite::SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect_with(options)
+        .await
+        .map_err(|e| format!("не удалось открыть {} : {e}", db_path.display()))?;
+
+    let result = async {
+        std::fs::create_dir_all(backups_dir)
+            .map_err(|e| format!("не удалось создать {}: {e}", backups_dir.display()))?;
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|e| e.to_string())?
+            .as_secs();
+        let target = backups_dir.join(format!("{PREIMPORT_PREFIX}{stamp}.db"));
+        let escaped = target.to_string_lossy().replace('\'', "''");
+        sqlx::query(&format!("VACUUM INTO '{escaped}'"))
+            .execute(&pool)
+            .await
+            .map_err(|e| format!("VACUUM INTO не удался: {e}"))?;
+        rotate_backups(backups_dir, PREIMPORT_PREFIX, KEEP_BACKUPS)?;
+        Ok::<Option<PathBuf>, String>(Some(target))
+    }
+    .await;
+
+    pool.close().await;
+    result
+}
+
+/// Tauri-команда: снапшот перед импортом (безусловный).
+#[tauri::command]
+pub async fn snapshot_db_cmd(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    let db_path = crate::commands::resolve_db_path(&app)?;
+    let backups_dir = db_path
+        .parent()
+        .map(|dir| dir.join("backups"))
+        .ok_or_else(|| "не удалось определить каталог бэкапов".to_string())?;
+    let target = snapshot_before_import(&db_path, &backups_dir).await?;
     Ok(target.map(|p| p.to_string_lossy().into_owned()))
 }
 
@@ -261,7 +320,7 @@ mod tests {
             let path = dir.join(format!("todo-backup-{stamp}.db"));
             std::fs::write(&path, b"x").expect("файл-заглушка создан");
         }
-        rotate_backups(&dir, 10).expect("ротация не упала");
+        rotate_backups(&dir, "todo-backup-", 10).expect("ротация не упала");
         let mut left: Vec<u64> = std::fs::read_dir(&dir)
             .expect("каталог читается")
             .flatten()

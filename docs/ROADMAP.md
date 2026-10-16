@@ -81,7 +81,7 @@
   - [x] Единая переменная `CHRONOS_MIGRATIONS_DIR` + манифест-паритет `manifest.json` (файлы+sha384) в `ops/tools/schema-check.py`; тест установки из wheel в чистом venv — открыт.
   - [x] Паритет 3 раннеров (Rust/Node/Python) по sha384 (`tests/schema-contract.test.cjs` + `ops/tools/schema-check.py`); депрекация и удаление легаси Electron-мигратора (`apps/desktop/electron`, контрактный раннер) — открыто.
   - [x] Автоматическая генерация снапшота инструментов: `ops/tools/generate-tools-snapshot.py` (`--check` в CI) → `apps/chronos-mcp/tools.snapshot.json`.
-  - [x] Снапшоты `todo.db` перед накатом (`ops/backup/backup.py`, `VACUUM INTO`) + тест целостности/отката (`test_db_snapshots_and_integrity.py`); генерация CSP-meta — открыта (веха 2.7).
+  - [x] Снапшоты `todo.db` перед накатом (`ops/backup/backup.py`, `VACUUM INTO`) + тест целостности/отката (`test_db_snapshots_and_integrity.py`); integrity-проверка после restore из UI-импорта (`PRAGMA quick_check` после COMMIT, задача `180e78a3`); генерация CSP-meta — открыта (веха 2.7).
 - [ ] **Детализация Wave 1–4 (улучшение 2026-10-09):** heartbeat каждые TTL/3, lease-reaper, outbox `chronos.card_moved.v1`, методика M1 по `x-worker-id` + ABAB, O-минус file-checkpoint до Temporal, очереди/лимиты/mTLS/codec/SLO, кэш-формат `talos-gate-json/v1` — см. карточки `aegis-harness` (Волны 0–4 + desktop).
 
 ---

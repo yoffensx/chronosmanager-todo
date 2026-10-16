@@ -98,3 +98,16 @@ export async function openBackupFile(): Promise<BackupOpenResult> {
 		input.click();
 	});
 }
+
+/**
+ * Безусловный pre-import снапшот БД (VACUUM INTO todo-preimport-*.db, ротация 10).
+ * Только Tauri: импорт заменяет все данные — прежнее состояние должно быть
+ * восстановимо даже при валидном, но нежелательном бандле. Сбой — не блокирует
+ * импорт (warn на месте вызова).
+ */
+export async function snapshotDatabase(): Promise<string | null> {
+	if (!isTauri()) return null;
+	const { invoke } = await import("@tauri-apps/api/core");
+	const path = await invoke<string | null>("snapshot_db_cmd");
+	return path ?? null;
+}

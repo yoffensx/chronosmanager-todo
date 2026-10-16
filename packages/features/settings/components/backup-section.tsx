@@ -7,6 +7,7 @@ import {
 	openBackupFile,
 	saveBackupFile,
 	saveMarkdownFile,
+	snapshotDatabase,
 } from "@chronos/storage/backup-files";
 import { Button } from "@chronos/ui/primitives/button";
 import { Check, Download, FileText, Loader2, TriangleAlert, Upload } from "lucide-react";
@@ -101,6 +102,14 @@ export function BackupSection({ variants }: { variants?: Variants }) {
 			if (opened.status === "cancelled") {
 				setStatus({ kind: "done", message: t("backupCancelled") });
 				return;
+			}
+			// Pre-import снапшот (Tauri): импорт заменяет ВСЕ данные — прежнее
+			// состояние восстанавливаемо из backups/todo-preimport-*.db.
+			// Сбой снапшота не блокирует импорт.
+			try {
+				await snapshotDatabase();
+			} catch (warn) {
+				console.warn("[backup] pre-import снапшот не выполнен:", warn);
 			}
 			await methods.importBackupJson?.(opened.json);
 			// Импорт заменяет все данные: стор перечитает snapshot при перезагрузке.

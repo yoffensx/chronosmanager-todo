@@ -34,7 +34,8 @@ pub fn run() {
             commands::save_backup_file,
             commands::save_markdown_file,
             commands::open_backup_file,
-            backup::backup_before_migrations_cmd
+            backup::backup_before_migrations_cmd,
+            backup::snapshot_db_cmd
         ])
         .setup(setup::init)
         .on_window_event(setup::handle_window_event)

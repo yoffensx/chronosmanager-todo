@@ -1103,5 +1103,12 @@ export abstract class BaseSqlStorage implements Storage {
 			for (const sql of truncates) await this.t.execute(sql);
 			for (const stmt of inserts) await this.t.execute(stmt.sql, stmt.params);
 		});
+		// Веха 2.7: целостность после restore. Если быстрый чек не «ok» — честная
+		// ошибка пользователю (восстановление из pre-import снапшота — вручную).
+		const rows = await this.t.select<{ [key: string]: unknown }>("PRAGMA quick_check");
+		const verdict = rows?.[0] ? Object.values(rows[0])[0] : undefined;
+		if (verdict !== "ok") {
+			throw new Error(`integrity check после импорта: ${String(verdict)}`);
+		}
 	}
 }
