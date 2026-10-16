@@ -9,6 +9,14 @@ import { BaseSqlStorage } from "./sql-common";
 
 export class TauriSqlStorage extends BaseSqlStorage {
 	protected async openTransport(): Promise<SqlTransport> {
+		// Бэкап перед накатом миграций (веха 2.0): Database.load применяет
+		// миграции, поэтому снапшот обязателен ДО загрузки — детерминированный
+		// порядок вместо гонки setup/webview. Сбой бэкапа не блокирует старт.
+		try {
+			await invoke("backup_before_migrations");
+		} catch (e) {
+			console.warn("[backup] предмиграционный снапшот не выполнен:", e);
+		}
 		const db = await Database.load("sqlite:todo.db");
 
 		// tauri-plugin-sql держит пул соединений sqlx: BEGIN/COMMIT отдельными

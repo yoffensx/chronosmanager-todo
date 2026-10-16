@@ -1,3 +1,4 @@
+pub mod backup;
 pub mod commands;
 pub mod db;
 pub mod setup;
@@ -31,7 +32,8 @@ pub fn run() {
             commands::sql_batch,
             commands::sql_select_batch,
             commands::save_backup_file,
-            commands::open_backup_file
+            commands::open_backup_file,
+            backup::backup_before_migrations_cmd
         ])
         .setup(setup::init)
         .on_window_event(setup::handle_window_event)
