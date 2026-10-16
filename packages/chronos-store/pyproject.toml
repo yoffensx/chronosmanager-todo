@@ -18,6 +18,9 @@ dependencies = []
 [project.optional-dependencies]
 pg = ["psycopg[binary]>=3.2"]
 
+[dependency-groups]
+dev = ["pytest>=8.0"]
+
 [tool.hatch.build.targets.wheel]
 packages = ["chronos_store"]
 

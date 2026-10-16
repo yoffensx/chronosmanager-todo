@@ -46,7 +46,11 @@ TOOLS: list[dict] = [
                 "project": {
                     "type": "string",
                     "description": "Board name (from list_boards) to activate",
-                }
+                },
+                "board": {
+                    "type": "string",
+                    "description": "Alternative name for project (legacy alias)",
+                },
             },
         },
     },
@@ -174,6 +178,10 @@ TOOLS: list[dict] = [
                 },
                 "priority": {"type": "string", "enum": ["low", "medium", "high", "critical"]},
                 "depends_on": {"type": "array", "items": {"type": "string"}},
+                "cwd": {
+                    "type": "string",
+                    "description": "Working directory for board auto-detection (fallback: TALOS_CWD)",
+                },
             },
         },
     },
@@ -231,6 +239,10 @@ TOOLS: list[dict] = [
                     "type": "string",
                     "description": "Concrete step with module, files and DoD (>= 10 chars)",
                 },
+                "lease_generation": {
+                    "type": "number",
+                    "description": "Fencing token из get_context; валидируется при активном lease родительской задачи",
+                },
             },
         },
     },
@@ -246,6 +258,10 @@ TOOLS: list[dict] = [
             "required": ["taskId"],
             "properties": {
                 "taskId": {"type": "string", "description": "Task ID to decompose"},
+                "id": {
+                    "type": "string",
+                    "description": "Alternative name for taskId (legacy alias)",
+                },
                 "steps": {
                     "type": "array",
                     "items": {"type": "string"},
@@ -273,6 +289,14 @@ TOOLS: list[dict] = [
                     "type": "number",
                     "description": "Fencing token из get_context (lease_generation); обязателен при активном lease задачи",
                 },
+                "holder": {
+                    "type": "string",
+                    "description": "Lease holder ID; при done=true освобождает суб-lease подзадачи",
+                },
+                "status": {
+                    "type": "string",
+                    "description": "Status override when done=false (default: todo)",
+                },
             },
         },
     },
@@ -298,8 +322,14 @@ TOOLS: list[dict] = [
                 "agent": {"type": "string"},
                 "project": {"type": "string"},
                 "task_id": {"type": "string"},
-                "subtask_id": {"type": "string", "description": "Optional subtask ID for fine-grained parallel worker lease on a dedicated branch"},
-                "claim": {"type": "boolean", "description": "Force claim path without session/agent (mutations allowed)"},
+                "subtask_id": {
+                    "type": "string",
+                    "description": "Optional subtask ID for fine-grained parallel worker lease on a dedicated branch",
+                },
+                "claim": {
+                    "type": "boolean",
+                    "description": "Force claim path without session/agent (mutations allowed)",
+                },
             },
         },
     },
@@ -338,6 +368,14 @@ TOOLS: list[dict] = [
                 "session": {
                     "type": "string",
                     "description": "Agent session ID: a PASS snapshot only counts for its own session",
+                },
+                "lease_generation": {
+                    "type": "number",
+                    "description": "Fencing token из get_context (lease_generation); обязателен при активном lease задачи",
+                },
+                "idempotency_key": {
+                    "type": "string",
+                    "description": "Ключ идемпотентности повторной финализации (PASS-квитанция VerificationStore)",
                 },
             },
         },
