@@ -221,7 +221,8 @@ class SqliteLeaseManager:
                     except Exception as exc:
                         logger.warning(
                             "tasks.subtasks JSON parse failed for %s — ADR-0007 посчитает подзадачи пустыми: %s",
-                            task_id, exc,
+                            task_id,
+                            exc,
                         )
                 if not subtasks:
                     raise ValueError(
@@ -475,7 +476,9 @@ class SqliteLeaseManager:
             (task_id, subtask_id),
         ).fetchone()
         if row is None:
-            raise ValueError(f"No active lease found for subtask '{subtask_id}' of task '{task_id}'")
+            raise ValueError(
+                f"No active lease found for subtask '{subtask_id}' of task '{task_id}'"
+            )
         current_holder, current_gen, branch, created_at = (
             str(row["holder"]),
             int(row["generation"]),

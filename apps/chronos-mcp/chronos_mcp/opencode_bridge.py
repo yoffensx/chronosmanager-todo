@@ -69,17 +69,21 @@ def sync_opencode_todos(
                 else:
                     status = "pending"
 
-                todos.append({
-                    "id": sub_id,
-                    "content": title,
-                    "status": status,
-                })
+                todos.append(
+                    {
+                        "id": sub_id,
+                        "content": title,
+                        "status": status,
+                    }
+                )
         else:
-            todos.append({
-                "id": str(getattr(task, "id", task_id)),
-                "content": str(getattr(task, "title", "Task")),
-                "status": "completed" if is_task_done else "in_progress",
-            })
+            todos.append(
+                {
+                    "id": str(getattr(task, "id", task_id)),
+                    "content": str(getattr(task, "title", "Task")),
+                    "status": "completed" if is_task_done else "in_progress",
+                }
+            )
 
         workspace = find_workspace_root(cwd)
         opencode_dir = workspace / ".opencode"

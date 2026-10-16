@@ -96,7 +96,10 @@ class TaskCard:
         goal = self.goal or "Цель не указана"
         scope_str = "\n".join(f"- {s}" for s in self.scope) if self.scope else "По контексту задачи"
         dod_str = "\n".join(f"- {d}" for d in self.dod) if self.dod else "Тесты green"
-        inv_str = "\n".join(f"- {i}" for i in (self.invariants or self.spec.get("invariants", []))) or "Без регрессий"
+        inv_str = (
+            "\n".join(f"- {i}" for i in (self.invariants or self.spec.get("invariants", [])))
+            or "Без регрессий"
+        )
         return f"## 🎯 Цель и контекст\n{goal}\n\n## 📂 Скоуп (файлы и модули)\n{scope_str}\n\n## ✅ Критерии сдачи (DoD)\n{dod_str}\n\n## 🛡️ Ограничения и инварианты\n{inv_str}"
 
     def __getitem__(self, item: str) -> Any:

@@ -71,8 +71,7 @@ class SqliteLifecycle:
             return
         cid = column_id_fn(con, board_id, "Done")
         now = (
-            datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3]
-            + "Z"
+            datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
         )
         rows = con.execute(
             "SELECT id FROM tasks WHERE board_id = ? AND column_id = ? AND deleted_at IS NULL AND archived_at IS NULL ORDER BY COALESCE(completed_at, updated_at, created_at) DESC, position DESC",

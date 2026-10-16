@@ -35,7 +35,9 @@ class AutoMergeConflictArbiter:
     CONFLICT_END = re.compile(r"^>{7}\s*(.*)$")
 
     @classmethod
-    def resolve_file_conflicts(cls, conflicted_text: str, file_path: str = "") -> MergeResolutionResult:
+    def resolve_file_conflicts(
+        cls, conflicted_text: str, file_path: str = ""
+    ) -> MergeResolutionResult:
         lines = conflicted_text.splitlines(keepends=True)
         out_lines: list[str] = []
         in_conflict = False
@@ -87,7 +89,7 @@ class AutoMergeConflictArbiter:
             else:
                 out_lines.append(line)
 
-        is_fully_resolved = (conflicts_count == resolved_count)
+        is_fully_resolved = conflicts_count == resolved_count
         return MergeResolutionResult(
             resolved=is_fully_resolved,
             content="".join(out_lines),
@@ -97,7 +99,9 @@ class AutoMergeConflictArbiter:
         )
 
     @classmethod
-    def _arbitrate_chunk(cls, ours: list[str], theirs: list[str], file_path: str) -> list[str] | None:
+    def _arbitrate_chunk(
+        cls, ours: list[str], theirs: list[str], file_path: str
+    ) -> list[str] | None:
         """Синтаксический арбитраж чанка:
 
         1. Непересекающиеся импорты -> дедупликация и объединение.
@@ -107,7 +111,9 @@ class AutoMergeConflictArbiter:
         # Сценарий 1: Конфликт в секции импортов (Python/TS)
         ours_imports = [line for line in ours if cls._is_import(line)]
         theirs_imports = [line for line in theirs if cls._is_import(line)]
-        if len(ours_imports) == len([line for line in ours if line.strip()]) and len(theirs_imports) == len([line for line in theirs if line.strip()]):
+        if len(ours_imports) == len([line for line in ours if line.strip()]) and len(
+            theirs_imports
+        ) == len([line for line in theirs if line.strip()]):
             combined = []
             seen = set()
             for line in ours + theirs:
@@ -138,7 +144,12 @@ class AutoMergeConflictArbiter:
     @staticmethod
     def _is_import(line: str) -> bool:
         s = line.strip()
-        return s.startswith("import ") or s.startswith("from ") or s.startswith("export * from") or s.startswith("import {")
+        return (
+            s.startswith("import ")
+            or s.startswith("from ")
+            or s.startswith("export * from")
+            or s.startswith("import {")
+        )
 
     @staticmethod
     def _is_def(line: str) -> bool:

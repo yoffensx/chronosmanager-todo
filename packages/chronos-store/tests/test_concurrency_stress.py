@@ -94,6 +94,7 @@ def test_concurrency_chaos_parallel_workers(store: ChronosTaskStore) -> None:
     # Проверка окна видимости DONE_KEEP_VISIBLE
     visible_done_tasks = store.list_tasks(status="Done", project="talos")
     from chronos_store.sqlite_schema import DONE_KEEP_VISIBLE
+
     assert len(visible_done_tasks) == DONE_KEEP_VISIBLE
 
 
@@ -127,6 +128,7 @@ def test_concurrent_read_write_with_reaper(store: ChronosTaskStore) -> None:
             errors.append(e)
 
     import threading
+
     reaper_thread = threading.Thread(target=reaper_loop)
     reaper_thread.start()
 

@@ -196,9 +196,7 @@ def test_init_repo_rejects_non_canonical_board(store: ChronosTaskStore, tmp_path
     """init_repo отклоняет доски вне CANONICAL_BOARDS без явного allow_override."""
     ctx = ToolContext()
     with pytest.raises(ValueError, match="канонический"):
-        dispatch_tool(
-            "init_repo", {"board": "random-junk-board", "cwd": str(tmp_path)}, store, ctx
-        )
+        dispatch_tool("init_repo", {"board": "random-junk-board", "cwd": str(tmp_path)}, store, ctx)
     out = dispatch_tool(
         "init_repo",
         {"board": "random-junk-board", "cwd": str(tmp_path), "allow_override": True},

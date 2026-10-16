@@ -88,6 +88,7 @@ def check_permissions(name: str, perms: frozenset[str]) -> str:
 
 def register_tool(name: str):
     """Декоратор для регистрации обработчика MCP-инструмента."""
+
     def decorator(fn: ToolHandler) -> ToolHandler:
         TOOL_REGISTRY[name] = fn
         return fn
@@ -194,9 +195,7 @@ def _handle_init_repo(
 def _handle_explain_board_routing(
     store: ChronosTaskStore, args: dict[str, Any], perms: frozenset[str], op_id: str
 ) -> Any:
-    return explain_board_routing(
-        store, str(args.get("cwd") or os.environ.get("TALOS_CWD") or ".")
-    )
+    return explain_board_routing(store, str(args.get("cwd") or os.environ.get("TALOS_CWD") or "."))
 
 
 @register_tool("list_tasks")
@@ -603,9 +602,7 @@ def _handle_finalize_task(
     gates_reason = ""
     if not force:
         try:
-            snapshot_hash, verified, gates_reason = _verify_finalize_gates(
-                store, tid, cwd, session
-            )
+            snapshot_hash, verified, gates_reason = _verify_finalize_gates(store, tid, cwd, session)
         except ValueError:
             raise
         except Exception as exc:
@@ -669,7 +666,11 @@ def execute_tool(
         check_permissions(name, perms)
     except PermissionError:
         audit_tool_call(
-            name, accepted=False, rejection_class="missing_permission", session=op_id, arguments=args
+            name,
+            accepted=False,
+            rejection_class="missing_permission",
+            session=op_id,
+            arguments=args,
         )
         raise
     except ValueError:

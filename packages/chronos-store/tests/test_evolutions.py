@@ -20,6 +20,7 @@ def store(tmp_path: Path) -> ChronosTaskStore:
 
 # -- 1. Conflict Arbiter Tests -----------------------------------------------
 
+
 def test_conflict_arbiter_resolves_disjoint_imports() -> None:
     conflicted = """<<<<<<< HEAD
 import os
@@ -75,6 +76,7 @@ def calculate(x):
 
 # -- 2. Event Bus Tests ------------------------------------------------------
 
+
 def test_event_bus_subscription_and_publishing() -> None:
     ChronosEventBus.clear()
     events_received: list[ChronosEvent] = []
@@ -84,7 +86,9 @@ def test_event_bus_subscription_and_publishing() -> None:
 
     ChronosEventBus.subscribe("subtask_completed", on_subtask_completed)
 
-    evt = ChronosEvent(event_type="subtask_completed", task_id="t-1", subtask_id="s-1", payload={"ok": True})
+    evt = ChronosEvent(
+        event_type="subtask_completed", task_id="t-1", subtask_id="s-1", payload={"ok": True}
+    )
     ChronosEventBus.publish(evt)
 
     assert len(events_received) == 1
@@ -98,7 +102,10 @@ def test_event_bus_subscription_and_publishing() -> None:
 
 # -- 3. Worker Concurrency Throttle Tests ------------------------------------
 
-def test_worker_concurrency_throttle_queue(store: ChronosTaskStore, monkeypatch: pytest.MonkeyPatch) -> None:
+
+def test_worker_concurrency_throttle_queue(
+    store: ChronosTaskStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Проверка ограничения параллелизма воркеров при auto-claim из Ready очереди."""
     from talos_core.config import PipelineSettings, TalosPipelineConfig
 
@@ -112,6 +119,7 @@ def test_worker_concurrency_throttle_queue(store: ChronosTaskStore, monkeypatch:
         steps=[],
     )
     import chronos_mcp.handlers as h_mod
+
     monkeypatch.setattr(h_mod, "resolve_gate_config", lambda cwd: mock_cfg)
 
     # Создаем 3 задачи в In Progress (чтобы превысить лимит 2)

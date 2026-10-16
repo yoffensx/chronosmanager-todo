@@ -109,22 +109,24 @@ def dispatch_tool(
     return execute_tool(norm_name, call_args, store, ctx.perms, ctx.op_id)
 
 
-_MUTATING_TOOLS = frozenset({
-    "update_subtask",
-    "create_subtask",
-    "move_task",
-    "renew_lease",
-    "release_lease",
-    "finalize_task",
-    "format_commit_message",
-    "run_gate",
-    "run_all_gates",
-    "init_repo",
-    "set_active_board",
-    "delete_board",
-    "update_task",
-    "create_task",
-})
+_MUTATING_TOOLS = frozenset(
+    {
+        "update_subtask",
+        "create_subtask",
+        "move_task",
+        "renew_lease",
+        "release_lease",
+        "finalize_task",
+        "format_commit_message",
+        "run_gate",
+        "run_all_gates",
+        "init_repo",
+        "set_active_board",
+        "delete_board",
+        "update_task",
+        "create_task",
+    }
+)
 
 
 def create_server() -> Server:

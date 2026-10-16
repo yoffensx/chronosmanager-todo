@@ -34,9 +34,7 @@ def _two_boards(store: ChronosTaskStore) -> None:
     store.create_subtask(target.id, "[core] Шаг: src/x.py, DoD: тесты green")
 
 
-def test_without_project_global_active_preempts(
-    store: ChronosTaskStore, locks_path: Path
-) -> None:
+def test_without_project_global_active_preempts(store: ChronosTaskStore, locks_path: Path) -> None:
     _two_boards(store)
 
     active = store.get_active_task()
@@ -77,9 +75,7 @@ def test_project_scoping_survives_blocked_fallback(
 # ── Таргетированный lease по task_id (Ф7, карточка 590128d0) ─────────────────
 
 
-def test_task_id_binds_exact_card_and_promotes(
-    store: ChronosTaskStore, locks_path: Path
-) -> None:
+def test_task_id_binds_exact_card_and_promotes(store: ChronosTaskStore, locks_path: Path) -> None:
     """task_id сильнее active-first: чужая In Progress не перебивает цель."""
 
     from chronos_mcp.handlers import get_context_handler
@@ -126,9 +122,7 @@ def test_task_id_conflict_is_honest_error_without_fallthrough(
     assert "чужая глобально-активная" not in out2
 
 
-def test_task_id_rejects_card_without_subtasks(
-    store: ChronosTaskStore, locks_path: Path
-) -> None:
+def test_task_id_rejects_card_without_subtasks(store: ChronosTaskStore, locks_path: Path) -> None:
     """ADR-0007: Ready-карточка без подзадач не берётся таргетированно."""
 
     from chronos_mcp.handlers import get_context_handler
@@ -145,9 +139,7 @@ def test_task_id_rejects_card_without_subtasks(
     assert store.get_task(bare.id).status == "Ready"  # type: ignore[union-attr]
 
 
-def test_task_id_unknown_returns_error(
-    store: ChronosTaskStore, locks_path: Path
-) -> None:
+def test_task_id_unknown_returns_error(store: ChronosTaskStore, locks_path: Path) -> None:
     """Неизвестный id — Error, диспетчер не падает в актив чужой борды."""
 
     from chronos_mcp.handlers import get_context_handler

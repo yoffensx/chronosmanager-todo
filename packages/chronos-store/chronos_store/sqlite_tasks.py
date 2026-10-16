@@ -46,6 +46,7 @@ class SqliteTaskQueries:
         if has_spec and "spec_json" in row.keys() and row["spec_json"]:
             try:
                 import json
+
                 spec = json.loads(str(row["spec_json"]))
             except Exception:
                 spec = {}
@@ -61,7 +62,9 @@ class SqliteTaskQueries:
                 id=str(r["id"]),
                 title=str(r["title"]),
                 done=bool(r["done"]),
-                status=str(r["status"]) if has_meta and r["status"] else ("done" if r["done"] else "todo"),
+                status=str(r["status"])
+                if has_meta and r["status"]
+                else ("done" if r["done"] else "todo"),
                 required_role=str(r["required_role"]) if has_meta and r["required_role"] else None,
                 branch=str(r["branch"]) if has_meta and r["branch"] else None,
             )
@@ -92,7 +95,9 @@ class SqliteTaskQueries:
                 id=str(r["id"]),
                 title=str(r["title"]),
                 done=bool(r["done"]),
-                status=str(r["status"]) if has_meta and r["status"] else ("done" if r["done"] else "todo"),
+                status=str(r["status"])
+                if has_meta and r["status"]
+                else ("done" if r["done"] else "todo"),
                 required_role=str(r["required_role"]) if has_meta and r["required_role"] else None,
                 branch=str(r["branch"]) if has_meta and r["branch"] else None,
             )
@@ -123,6 +128,7 @@ class SqliteTaskQueries:
             vals.append(priority)
         if spec is not None and _has_tasks_spec(con):
             import json
+
             sets.append("spec_json = ?")
             vals.append(json.dumps(spec))
         if not sets:

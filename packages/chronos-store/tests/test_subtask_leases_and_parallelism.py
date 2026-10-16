@@ -20,27 +20,39 @@ def store(tmp_path: Path) -> ChronosTaskStore:
 def test_parallel_subtask_leases_two_workers_same_task(store: ChronosTaskStore) -> None:
     """Два агента могут одновременно брать в работу разные подзадачи одной задачи."""
     card = store.create_task("talos", "Мультиагентная задача", column="In Progress")
-    s1 = store.create_subtask(card.id, "[core] Ядро парсера: src/parser.py, DoD: tests green", required_role="backend")
-    s2 = store.create_subtask(card.id, "[test] Написание тестов: tests/test_parser.py, DoD: tests green", required_role="qa")
+    s1 = store.create_subtask(
+        card.id, "[core] Ядро парсера: src/parser.py, DoD: tests green", required_role="backend"
+    )
+    s2 = store.create_subtask(
+        card.id,
+        "[test] Написание тестов: tests/test_parser.py, DoD: tests green",
+        required_role="qa",
+    )
 
     # Воркер 1 берет подзадачу 1
-    ctx1 = get_context_handler(store, {
-        "session": "worker-session-1",
-        "agent": "worker-backend",
-        "task_id": card.id,
-        "subtask_id": s1.id,
-    })
+    ctx1 = get_context_handler(
+        store,
+        {
+            "session": "worker-session-1",
+            "agent": "worker-backend",
+            "task_id": card.id,
+            "subtask_id": s1.id,
+        },
+    )
     assert s1.id in ctx1
     assert "feat/" in ctx1
     assert "worker-session-1" in ctx1
 
     # Воркер 2 берет подзадачу 2 одновременно (не блокируется!)
-    ctx2 = get_context_handler(store, {
-        "session": "worker-session-2",
-        "agent": "worker-qa",
-        "task_id": card.id,
-        "subtask_id": s2.id,
-    })
+    ctx2 = get_context_handler(
+        store,
+        {
+            "session": "worker-session-2",
+            "agent": "worker-qa",
+            "task_id": card.id,
+            "subtask_id": s2.id,
+        },
+    )
     assert s2.id in ctx2
     assert "worker-session-2" in ctx2
 
@@ -99,7 +111,9 @@ def test_subtask_lease_renew_and_heartbeat(store: ChronosTaskStore) -> None:
     assert l1.generation == 1
 
     # Успешный renew тем же воркером с тем же generation
-    l2 = store.renew_subtask_lease(card.id, s1.id, holder="worker-heartbeat", generation=1, ttl_seconds=500)
+    l2 = store.renew_subtask_lease(
+        card.id, s1.id, holder="worker-heartbeat", generation=1, ttl_seconds=500
+    )
     assert l2.generation == 1
     assert l2.expires_at >= l1.expires_at
 
@@ -170,11 +184,14 @@ def test_custom_branch_and_subtask_not_found(store: ChronosTaskStore) -> None:
     assert lease.branch == custom_branch
 
     # get_context с несуществующим subtask_id возвращает понятную ошибку
-    err_msg = get_context_handler(store, {
-        "session": "test-session",
-        "task_id": card.id,
-        "subtask_id": "nonexistent-subtask-uuid",
-    })
+    err_msg = get_context_handler(
+        store,
+        {
+            "session": "test-session",
+            "task_id": card.id,
+            "subtask_id": "nonexistent-subtask-uuid",
+        },
+    )
     assert "Error: subtask 'nonexistent-subtask-uuid' not found" in err_msg
 
 
@@ -200,4 +217,3 @@ def test_subtask_release_lease(store: ChronosTaskStore) -> None:
     l_new = store.acquire_subtask_lease(card.id, s1.id, holder="worker-next")
     assert l_new.holder == "worker-next"
     assert l_new.generation == 1
-

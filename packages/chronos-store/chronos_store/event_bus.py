@@ -25,7 +25,9 @@ class ChronosEvent:
     subtask_id: str | None = None
     payload: dict[str, Any] = field(default_factory=dict)
     timestamp: str = field(
-        default_factory=lambda: datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+        default_factory=lambda: (
+            datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+        )
     )
     event_id: int | None = None
 
@@ -55,9 +57,7 @@ class ChronosEventBus:
         con.execute(
             "CREATE INDEX IF NOT EXISTS idx_chronos_events_type ON chronos_events(event_type)"
         )
-        con.execute(
-            "CREATE INDEX IF NOT EXISTS idx_chronos_events_task ON chronos_events(task_id)"
-        )
+        con.execute("CREATE INDEX IF NOT EXISTS idx_chronos_events_task ON chronos_events(task_id)")
         con.execute(
             "CREATE INDEX IF NOT EXISTS idx_chronos_events_poll ON chronos_events(id, processed_at)"
         )
@@ -97,7 +97,9 @@ class ChronosEventBus:
                 event_id = cur.lastrowid
                 event.event_id = event_id
             except Exception as exc:
-                logger.warning("outbox insert failed for %s/%s: %s", event.event_type, event.task_id, exc)
+                logger.warning(
+                    "outbox insert failed for %s/%s: %s", event.event_type, event.task_id, exc
+                )
 
         for handler in cls._subscribers.get(event.event_type, []):
             try:
@@ -160,7 +162,9 @@ class ChronosEventBus:
         con.commit()
 
     @classmethod
-    def get_events(cls, task_id: str | None = None, event_type: str | None = None) -> list[ChronosEvent]:
+    def get_events(
+        cls, task_id: str | None = None, event_type: str | None = None
+    ) -> list[ChronosEvent]:
         res = cls._history
         if task_id:
             res = [e for e in res if e.task_id == task_id]

@@ -17,7 +17,6 @@ def store(tmp_path: Path) -> ChronosTaskStore:
     return ChronosTaskStore(db_file)
 
 
-
 def test_strict_fencing_enforcement_on_leased_task(store: ChronosTaskStore) -> None:
     """Проверка требования fencing token при наличии активной аренды."""
     task_id = _create_ready_task(store, "Strict Fencing Task")

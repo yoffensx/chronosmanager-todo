@@ -83,7 +83,9 @@ def validate_no_cycles(nodes: list[str], edges: list[tuple[str, str]]) -> None:
         raise CyclicDependencyError(cycle)
 
 
-def validate_task_dependencies(con: sqlite3.Connection, task_id: str, new_dep_ids: list[str]) -> None:
+def validate_task_dependencies(
+    con: sqlite3.Connection, task_id: str, new_dep_ids: list[str]
+) -> None:
     """Валидирует граф зависимостей карточек задач в SQLite перед сохранением."""
     if not new_dep_ids:
         return

@@ -81,19 +81,17 @@ def test_subtask_fencing_token_enforcement(store: ChronosTaskStore) -> None:
     assert lease1.generation == 1
 
     # Агент 2 принудительно перехватывает лиз (generation = 2)
-    lease2 = store.acquire_subtask_lease(task.id, sub.id, holder="agent-2", ttl_seconds=300, force=True)
+    lease2 = store.acquire_subtask_lease(
+        task.id, sub.id, holder="agent-2", ttl_seconds=300, force=True
+    )
     assert lease2.generation == 2
 
     # Агент 1 просыпается и пытается завершить подзадачу с устаревшим токеном gen=1
     with pytest.raises(ValueError, match="STALE_FENCING_TOKEN"):
-        store.update_subtask(
-            task.id, sub.id, done=True, status="done", fencing_token=1
-        )
+        store.update_subtask(task.id, sub.id, done=True, status="done", fencing_token=1)
 
     # Агент 2 завершает подзадачу с актуальным токеном gen=2 -> УСПЕХ
-    ok = store.update_subtask(
-        task.id, sub.id, done=True, status="done", fencing_token=2
-    )
+    ok = store.update_subtask(task.id, sub.id, done=True, status="done", fencing_token=2)
     assert ok is True
 
 

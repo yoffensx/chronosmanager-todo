@@ -322,6 +322,7 @@ def get_context_handler(store: ChronosTaskStore, args: dict[str, Any]) -> str:
     if not project and cwd_param:
         try:
             from chronos_mcp.dispatch import resolve_board_with_source
+
             b, src = resolve_board_with_source(store, str(cwd_param))
             if src in ("talos_yaml", "path_match", "active_board"):
                 project = b
@@ -391,7 +392,11 @@ def get_context_handler(store: ChronosTaskStore, args: dict[str, Any]) -> str:
         target = card
     # Проверка лимита параллелизма воркеров (Worker Concurrency Throttle)
     cfg = resolve_gate_config(str(cwd_param or "."))
-    max_workers = cfg.settings.max_parallel_workers if (cfg and hasattr(cfg.settings, "max_parallel_workers")) else 4
+    max_workers = (
+        cfg.settings.max_parallel_workers
+        if (cfg and hasattr(cfg.settings, "max_parallel_workers"))
+        else 4
+    )
     if requested_task_id is None and not args.get("subtask_id"):
         # Если воркер делает автоматический захват из очереди, проверяем лимит одновременно активных задач
         active_count = len(store.list_tasks(status="In Progress", project=project))
@@ -409,7 +414,14 @@ def get_context_handler(store: ChronosTaskStore, args: dict[str, Any]) -> str:
             # Если задача залочена другой сессией, но вызывающий воркер ищет конкретную подзадачу — проверяем
             requested_subtask_id = str(args["subtask_id"]) if args.get("subtask_id") else None
             if requested_subtask_id:
-                sub = next((s for s in cand.subtasks if s.id == requested_subtask_id or s.title == requested_subtask_id), None)
+                sub = next(
+                    (
+                        s
+                        for s in cand.subtasks
+                        if s.id == requested_subtask_id or s.title == requested_subtask_id
+                    ),
+                    None,
+                )
                 if sub is not None:
                     target = cand
                     break
@@ -439,7 +451,14 @@ def get_context_handler(store: ChronosTaskStore, args: dict[str, Any]) -> str:
 
     requested_subtask_id = str(args["subtask_id"]) if args.get("subtask_id") else None
     if requested_subtask_id and target:
-        sub = next((s for s in target.subtasks if s.id == requested_subtask_id or s.title == requested_subtask_id), None)
+        sub = next(
+            (
+                s
+                for s in target.subtasks
+                if s.id == requested_subtask_id or s.title == requested_subtask_id
+            ),
+            None,
+        )
         if sub is None:
             return f"Error: subtask '{requested_subtask_id}' not found in task '{target.id}'"
         branch_name = f"feat/{target.id[:8]}-sub-{sub.id[:8]}"

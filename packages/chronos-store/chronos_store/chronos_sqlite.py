@@ -364,7 +364,13 @@ class ChronosTaskStore(BaseTaskStore):
 
             if not description and spec:
                 description = TaskCard(
-                    id=tid, title=title, status="", description="", priority=priority, board="", spec=spec
+                    id=tid,
+                    title=title,
+                    status="",
+                    description="",
+                    priority=priority,
+                    board="",
+                    spec=spec,
                 ).to_markdown_description()
 
             if tid in parsed_deps or title in parsed_deps:
@@ -385,6 +391,7 @@ class ChronosTaskStore(BaseTaskStore):
             parsed_deps = resolved_deps
             if parsed_deps:
                 from chronos_store.dag_validator import validate_task_dependencies
+
                 validate_task_dependencies(con, tid, parsed_deps)
 
             if parsed_deps and self._unfinished_deps_count(con, parsed_deps) > 0:
@@ -598,6 +605,7 @@ class ChronosTaskStore(BaseTaskStore):
 
             try:
                 from chronos_store.event_bus import ChronosEvent, ChronosEventBus
+
                 ChronosEventBus.publish(
                     ChronosEvent(
                         event_type="card_finalized",
@@ -1006,6 +1014,7 @@ class ChronosTaskStore(BaseTaskStore):
 
     def publish_event(self, event: Any) -> int | None:
         from chronos_store.event_bus import ChronosEventBus
+
         with self._write_conn() as con:
             return ChronosEventBus.publish(event, con=con)
 
@@ -1016,6 +1025,7 @@ class ChronosTaskStore(BaseTaskStore):
         limit: int = 50,
     ) -> list[Any]:
         from chronos_store.event_bus import ChronosEventBus
+
         with self._conn() as con:
             return ChronosEventBus.poll_outbox(
                 con, last_seen_id=last_seen_id, event_type=event_type, limit=limit
@@ -1023,5 +1033,6 @@ class ChronosTaskStore(BaseTaskStore):
 
     def mark_events_processed(self, event_ids: list[int]) -> None:
         from chronos_store.event_bus import ChronosEventBus
+
         with self._conn() as con:
             ChronosEventBus.mark_processed(con, event_ids)
