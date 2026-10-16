@@ -16,7 +16,16 @@ fn normalize_sql(raw: &'static str) -> &'static str {
 }
 
 pub fn init_plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R, std::option::Option<tauri_plugin_sql::PluginConfig>> {
-    let migrations = vec![
+    tauri_plugin_sql::Builder::default()
+        .add_migrations("sqlite:todo.db", migrations())
+        .build()
+}
+
+/// Список миграций для "sqlite:todo.db" — SSOT-каталог packages/db-schema.
+/// Единая точка: прод-плагин и интеграционный тест ниже берут один и тот же
+/// вектор (фаза INSPECT задачи db43b445 — раннер раньше был без тестов).
+pub(crate) fn migrations() -> Vec<Migration> {
+    vec![
         Migration {
             version: 1,
             description: "core kanban: boards, columns, tasks",
@@ -101,9 +110,117 @@ pub fn init_plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R, std::op
             sql: normalize_sql(include_str!("../../../../packages/db-schema/migrations/0014_task_dependencies.sql")),
             kind: MigrationKind::Up,
         },
-    ];
+    ]
+}
 
-    tauri_plugin_sql::Builder::default()
-        .add_migrations("sqlite:todo.db", migrations)
-        .build()
+#[cfg(test)]
+mod tests {
+    use super::migrations;
+    use sqlx::migrate::Migrator;
+    use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
+    use tauri_plugin_sql::MigrationKind;
+    use std::str::FromStr;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    /// Контракт каталога: версии подряд с 1, все Up, SQL без CRLF
+    /// (иначе sha-384 чексумма sqlx разъедется между раннерами — см. normalize_sql).
+    #[test]
+    fn migrations_contiguous_up_and_lf_only() {
+        let migrations = migrations();
+        assert_eq!(migrations.len(), 14, "SSOT-каталог: 14 миграций");
+        for (idx, migration) in migrations.iter().enumerate() {
+            assert_eq!(migration.version, (idx + 1) as i64, "версии подряд с 1");
+            assert!(matches!(migration.kind, MigrationKind::Up));
+            assert!(!migration.sql.is_empty(), "пустой SQL у {}", migration.version);
+            assert!(
+                !migration.sql.contains("\r\n"),
+                "миграция {} содержит CRLF после normalize_sql",
+                migration.version
+            );
+        }
+    }
+
+    /// Интеграционный тест: все миграции применяются к свежей SQLite тем же
+    /// раннером (sqlx::migrate::Migrator), которым их применяет tauri-plugin-sql.
+    /// MigrationSource в sqlx 0.8 принимает только путь к каталогу, поэтому
+    /// миграции записываются в temp-каталог в формате sqlx `<VERSION>_<DESC>.up.sql`
+    /// (суффикс `.up.sql` даёт ReversibleUp — тот же тип, что и маппинг плагина).
+    #[test]
+    fn all_migrations_apply_to_fresh_sqlite() {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("system clock")
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!(
+            "chronos-migrations-test-{}-{}",
+            std::process::id(),
+            nanos
+        ));
+        std::fs::create_dir_all(&dir).expect("temp dir создан");
+        for migration in migrations() {
+            let file = dir.join(format!(
+                "{:04}_migration.up.sql",
+                migration.version
+            ));
+            std::fs::write(&file, migration.sql).expect("миграция записана в temp-каталог");
+        }
+
+        let url = format!("sqlite:{}\\todo.db", dir.display());
+
+        tauri::async_runtime::block_on(async {
+            let options = SqliteConnectOptions::from_str(&url)
+                .expect("валидный sqlite url")
+                .create_if_missing(true);
+            let pool = SqlitePoolOptions::new()
+                .max_connections(1)
+                .connect_with(options)
+                .await
+                .expect("temp sqlite pool");
+
+            let migrator = Migrator::new(dir.as_path())
+                .await
+                .expect("migrator из SSOT-миграций");
+            migrator.run(&pool).await.expect("применение всех миграций");
+
+            let applied: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM _sqlx_migrations")
+                .fetch_one(&pool)
+                .await
+                .expect("_sqlx_migrations доступна");
+            assert_eq!(applied, 14, "в _sqlx_migrations все миграции");
+
+            let tables: Vec<String> =
+                sqlx::query_scalar("SELECT name FROM sqlite_master WHERE type = 'table'")
+                    .fetch_all(&pool)
+                    .await
+                    .expect("sqlite_master читается");
+            for expected in [
+                "boards",
+                "columns",
+                "tasks",
+                "subtasks",
+                "labels",
+                "task_labels",
+                "calendars",
+                "calendar_events",
+                "templates",
+                "task_leases",
+                "idempotency_keys",
+                "task_dependencies",
+            ] {
+                assert!(
+                    tables.iter().any(|t| t == expected),
+                    "таблица {expected} отсутствует после миграций"
+                );
+            }
+
+            // Seed kind-колонок (0006/0007) тут не проверяется: он привязан к
+            // доскам, а доски не сеются миграциями вовсе (`INSERT INTO boards`
+            // отсутствует в SSOT) — дефолтную доску создаёт пользователь через
+            // GUI. На свежей БД columns закономерно пуста.
+
+            pool.close().await;
+        });
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

@@ -53,22 +53,22 @@
 - [x] **Python-контур (эта сторона):** `apps/chronos-mcp` + `packages/chronos-store` перенесены из talos (uv-workspace); chronos-store читает SSOT миграций, вшитая копия удалена; `ops/db/migrate.py` (ex `tools/db-migrate`) + `ops/tools/schema-check.py` заменили одноразовые скрипты; gate-инструменты деградируют без talos-пакетов.
 - [x] **Зачистка talos:** удаление копий в `integrity/talos` + перевод потребителей (cli.py, CI editable-installs, mcp-registry/chronos.json) на chronosmanager — выполнено ранее (код копий в talos отсутствует; `pyproject.toml` apps/talos тянет chronos-mcp/chronos-store из git chronosmanager + uv-source на `../../chronosmanager`; CI `talos-gate.yml` ставит chronos из git; `mcp-registry/config/chronos.json` указывает на `integrity/chronosmanager`). Верифицировано живым прогоном 2026-10-12: импорт `chronos_store`/`chronos_mcp` в venv talos резолвится в `integrity/chronosmanager/...`, chronos-тесты talos — 21 passed, 0 failed.
 - [x] **Серверный контур Aegis (ops-meta, [ADR-0011] aegis-platform):** схема `16_chronos.sql` (роль `chronos_app`, аудит, seeds `aegis-platform`), домен `chronos` в `aegis_event_bus`, NATS-пользователь, compose-профиль `chronos`, Caddy `/chronos/*`, реестры и наблюдаемость — закоммичено в aegis-platform (bc15cac). Скелет `services/chronos-api` (/healthz, /metrics, MCP streamable-HTTP — E2E проверен) — здесь.
-- [ ] **chronos-api v0.2:** PG-адаптер `ChronosPgTaskStore` + издатель/потребитель шины (outbox), сборка и публикация образа.
-- [ ] **CLI/TUI:** `aegis task ls/add/move/done` с `--aggregate`, `link_commit_task` на карточках chronos, канбан-вкладка в TUI.
+- [x] **chronos-api (поставлен как v0.3, см. CHANGELOG):** PG-адаптер `ChronosPgTaskStore` (`chronos_store/chronos_pg.py` + `pg_leases.py`, 6/6 unittest против реального PostgreSQL 17), издатель/потребитель шины (`chronos_api/bus.py` — transactional outbox → NATS JetStream, Materializer), REST `/api/*` (`chronos_api/rest.py`), `Containerfile` для сборки образа. Публикация образа в registry — ops-контур aegis-platform.
+- [ ] **CLI/TUI:** `aegis task ls/add/move/done` с `--aggregate`, `link_commit_task` на карточках chronos, канбан-вкладка в TUI. REST-бэкенд для `aegis task` готов (`chronos_api/rest.py`); сами CLI/TUI/хук — контур aegis-platform.
 - [ ] **Миграция второго писателя:** `athena-brain/chronos-client.ts` (прямой `node:sqlite` в `todo.db`) → `chronos-sdk`.
 
 ---
 
-## ⚡ Веха 2.6: Zero-Trust Task Leases, Fencing & Durable Execution (ADR-0013) — В ПЛАНЕ
+## ⚡ Веха 2.6: Zero-Trust Task Leases, Fencing & Durable Execution (ADR-0013) — В РАЗРАБОТКЕ
 
-- [ ] **Task Leases в SQLite SSOT (Волна 1):**
+- [x] **Task Leases в SQLite SSOT (Волна 1):**
   - Миграция `0013_task_leases.sql` (`task_id`, `holder`, `generation`, `expires_at`, `created_at`) в одной транзакции с `revision`.
-  - Ликвидация внешнего `locks.json` в пользу ACID-транзакций в SQLite.
-- [ ] **Fencing Tokens & Heartbeat:**
+  - Ликвидация внешнего `locks.json` в пользу ACID-транзакций в SQLite (`SqliteLeaseManager`, ADR-0013).
+- [x] **Fencing Tokens & Heartbeat:**
   - `chronos__get_context` возвращает fencing-токен `lease_generation`.
-  - Мутации (`chronos__update_subtask`, `chronos__run_gate`, `chronos__finalize_task`) отклоняются без валидного `lease_generation` (защита от зомби-воркеров, кейс c22).
-  - Инструменты MCP `chronos__renew_lease` и `chronos__release_lease` с коротким TTL (300 с) и heartbeat-продлением.
-- [ ] **Idempotency Keys:**
+  - Мутации (`chronos__update_subtask`, `chronos__run_gate`, `chronos__finalize_task`) отклоняются без валидного `lease_generation` (защита от зомби-воркеров, кейс c22; live-верифицировано 2026-10-16: `FENCING_TOKEN_REQUIRED` на мутацию с активным lease).
+  - Инструменты MCP `chronos__renew_lease` и `chronos__release_lease` с heartbeat-продлением; TTL поднят с 300 до 1800 с (задача `7bdf98d9`).
+- [x] **Idempotency Keys:**
   - Таблица `idempotency_keys` (`key`, `operation`, `result_json`, `created_at`).
   - Защита от двойного `finalize_task` и дублирования подзадач при ретраях оркестратора (кейс c21).
 - [x] **Интеграция с Durable Orchestrator (Temporal / Волна 3):**
@@ -76,10 +76,10 @@
   - Outbox-события `chronos.card_moved.v1` в NATS JetStream для бессерверного запуска workflow.
   - Обязательная проверка PASS-квитанции `VerificationStore` перед переводом в Done (`finalize_task`).
 - [ ] **Устранение расхождений миграций и раннеров (Волна 0):**
-  - Единая переменная `CHRONOS_MIGRATIONS_DIR`, чтение манифеста из package-data wheel + тест установки из wheel в чистом venv.
-  - Депрекация и удаление легаси Electron-мигратора в `apps/desktop/electron`; паритет 3 раннеров (Rust/Node/Python) по sha384 в `schema-contract.test.cjs`.
-  - Автоматическая генерация снапшота инструментов в `apps/chronos-mcp/tools.snapshot.json` для тестов паритета в Talos и Harness.
-  - Снапшот `todo.db` + `VACUUM INTO` перед накатом, тест отката, CSP из одного источника (`tauri.conf.json`).
+  - [x] Единая переменная `CHRONOS_MIGRATIONS_DIR` + манифест-паритет `manifest.json` (файлы+sha384) в `ops/tools/schema-check.py`; тест установки из wheel в чистом venv — открыт.
+  - [x] Паритет 3 раннеров (Rust/Node/Python) по sha384 (`tests/schema-contract.test.cjs` + `ops/tools/schema-check.py`); депрекация и удаление легаси Electron-мигратора (`apps/desktop/electron`, контрактный раннер) — открыто.
+  - [x] Автоматическая генерация снапшота инструментов: `ops/tools/generate-tools-snapshot.py` (`--check` в CI) → `apps/chronos-mcp/tools.snapshot.json`.
+  - [x] Снапшоты `todo.db` перед накатом (`ops/backup/backup.py`, `VACUUM INTO`) + тест целостности/отката (`test_db_snapshots_and_integrity.py`); CSP из одного источника (`tauri.conf.json`) — открыт (веха 2.7).
 - [ ] **Детализация Wave 1–4 (улучшение 2026-10-09):** heartbeat каждые TTL/3, lease-reaper, outbox `chronos.card_moved.v1`, методика M1 по `x-worker-id` + ABAB, O-минус file-checkpoint до Temporal, очереди/лимиты/mTLS/codec/SLO, кэш-формат `talos-gate-json/v1` — см. карточки `aegis-harness` (Волны 0–4 + desktop).
 
 ---
