@@ -91,9 +91,9 @@
 - [ ] **Export/Import:** JSON full-backup + Markdown-экспорт, import с dry-run, round-trip тесты.
 - [ ] **Quick Capture:** `Win+Alt+N` <200мс, фолбэк трей-меню.
 - [ ] **Подпись и обновления:** Authenticode MSI/NSIS, Tauri Updater staged 10%→100%.
-- [ ] **CSP единый:**
+- [x] **CSP единый:**
   - [x] CSP SSOT в `tauri.conf.json` (`app.security.csp`) + контракт ключевых директив (`tests/csp-contract.test.mjs`: default-src/connect-src 'self', object-src 'none').
-  - [ ] Генерация CSP-meta из SSOT + тест равенства (meta в `apps/desktop/index.html` отсутствует).
+  - [x] CSP-meta в `apps/desktop/index.html` из SSOT (web-превью; Tauri инжектит заголовок в webview) + тест байт-в-байт равенства meta ↔ SSOT (пересечение политик — расхождение сломало бы один из режимов).
 - [ ] **OAuth-токен:** Windows Credential Manager (`secure-store`/DPAPI), миграция из localStorage, запрет `localStorage.*token` тестом.
 - [ ] **Снапшоты БД:** ротация 10, `integrity_check` после restore.
 

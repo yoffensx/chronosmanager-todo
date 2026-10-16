@@ -19,6 +19,8 @@ test("BackupService — Full JSON round-trip export and dry-run import", () => {
 		],
 		labels: [{ id: "l1", name: "Bug", color: "#ff0000" }],
 		task_labels: [{ task_id: "t1", label_id: "l1" }],
+		// Контракт v1: task_dependencies обязательны (миграция 0014, задача e22d2f16)
+		task_dependencies: [],
 	};
 
 	// 1. Export JSON
