@@ -79,7 +79,7 @@
   - [x] Единая переменная `CHRONOS_MIGRATIONS_DIR` + манифест-паритет `manifest.json` (файлы+sha384) в `ops/tools/schema-check.py`; тест установки из wheel в чистом venv — открыт.
   - [x] Паритет 3 раннеров (Rust/Node/Python) по sha384 (`tests/schema-contract.test.cjs` + `ops/tools/schema-check.py`); депрекация и удаление легаси Electron-мигратора (`apps/desktop/electron`, контрактный раннер) — открыто.
   - [x] Автоматическая генерация снапшота инструментов: `ops/tools/generate-tools-snapshot.py` (`--check` в CI) → `apps/chronos-mcp/tools.snapshot.json`.
-  - [x] Снапшоты `todo.db` перед накатом (`ops/backup/backup.py`, `VACUUM INTO`) + тест целостности/отката (`test_db_snapshots_and_integrity.py`); CSP из одного источника (`tauri.conf.json`) — открыт (веха 2.7).
+  - [x] Снапшоты `todo.db` перед накатом (`ops/backup/backup.py`, `VACUUM INTO`) + тест целостности/отката (`test_db_snapshots_and_integrity.py`); генерация CSP-meta — открыта (веха 2.7).
 - [ ] **Детализация Wave 1–4 (улучшение 2026-10-09):** heartbeat каждые TTL/3, lease-reaper, outbox `chronos.card_moved.v1`, методика M1 по `x-worker-id` + ABAB, O-минус file-checkpoint до Temporal, очереди/лимиты/mTLS/codec/SLO, кэш-формат `talos-gate-json/v1` — см. карточки `aegis-harness` (Волны 0–4 + desktop).
 
 ---
@@ -89,7 +89,9 @@
 - [ ] **Export/Import:** JSON full-backup + Markdown-экспорт, import с dry-run, round-trip тесты.
 - [ ] **Quick Capture:** `Win+Alt+N` <200мс, фолбэк трей-меню.
 - [ ] **Подпись и обновления:** Authenticode MSI/NSIS, Tauri Updater staged 10%→100%.
-- [ ] **CSP единый:** генерация meta из `tauri.conf.json` + тест равенства.
+- [ ] **CSP единый:**
+  - [x] CSP SSOT в `tauri.conf.json` (`app.security.csp`) + контракт ключевых директив (`tests/csp-contract.test.mjs`: default-src/connect-src 'self', object-src 'none').
+  - [ ] Генерация CSP-meta из SSOT + тест равенства (meta в `apps/desktop/index.html` отсутствует).
 - [ ] **OAuth-токен:** Windows Credential Manager (`secure-store`/DPAPI), миграция из localStorage, запрет `localStorage.*token` тестом.
 - [ ] **Снапшоты БД:** ротация 10, `integrity_check` после restore.
 
