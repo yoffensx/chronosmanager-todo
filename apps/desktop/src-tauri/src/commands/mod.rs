@@ -23,14 +23,18 @@ pub struct SqlStatement {
     pub values: Vec<serde_json::Value>,
 }
 
-/// Диалог сохранения бэкапа (chronos-backup v1): rfd — тот же крейт, что внутри
-/// tauri-plugin-dialog; отдельная команда вместо двух плагинов (dialog+fs),
-/// чтобы не расширять поверхность capabilities ради одной пары операций.
-/// Запись — file.write() rfd (async, без tokio::fs — tokio не прямой dep).
-#[tauri::command]
-pub async fn save_backup_file(default_name: String, content: String) -> Result<String, String> {
+/// Общий rfd-диалог сохранения текстового файла (крейт тот же, что внутри
+/// tauri-plugin-dialog; отдельные команды вместо плагинов dialog+fs, чтобы не
+/// расширять поверхность capabilities). Запись — file.write() rfd (async, без
+/// tokio::fs — tokio не прямой dep).
+async fn save_text_via_dialog(
+    default_name: String,
+    content: String,
+    filter_name: &str,
+    extensions: &[&str],
+) -> Result<String, String> {
     let file = rfd::AsyncFileDialog::new()
-        .add_filter("Chronos backup (JSON)", &["json"])
+        .add_filter(filter_name, extensions)
         .set_file_name(&default_name)
         .save_file()
         .await
@@ -39,6 +43,18 @@ pub async fn save_backup_file(default_name: String, content: String) -> Result<S
         .await
         .map_err(|e| format!("не удалось записать файл: {e}"))?;
     Ok(file.path().to_string_lossy().into_owned())
+}
+
+/// Диалог сохранения бэкапа (chronos-backup v1).
+#[tauri::command]
+pub async fn save_backup_file(default_name: String, content: String) -> Result<String, String> {
+    save_text_via_dialog(default_name, content, "Chronos backup (JSON)", &["json"]).await
+}
+
+/// Диалог сохранения Markdown-экспорта досок (веха 1).
+#[tauri::command]
+pub async fn save_markdown_file(default_name: String, content: String) -> Result<String, String> {
+    save_text_via_dialog(default_name, content, "Markdown", &["md"]).await
 }
 
 /// Диалог открытия бэкапа: возвращает содержимое JSON выбранного файла.

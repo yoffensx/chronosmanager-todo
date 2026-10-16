@@ -1,12 +1,15 @@
+import { BackupService } from "@chronos/core/backup-service";
 import { useI18n } from "@chronos/i18n";
 import { getStorage } from "@chronos/storage";
 import {
 	defaultBackupName,
+	defaultMarkdownName,
 	openBackupFile,
 	saveBackupFile,
+	saveMarkdownFile,
 } from "@chronos/storage/backup-files";
 import { Button } from "@chronos/ui/primitives/button";
-import { Check, Download, Loader2, TriangleAlert, Upload } from "lucide-react";
+import { Check, Download, FileText, Loader2, TriangleAlert, Upload } from "lucide-react";
 import { motion, type Variants } from "motion/react";
 import { useState } from "react";
 
@@ -65,6 +68,27 @@ export function BackupSection({ variants }: { variants?: Variants }) {
 		}
 	}
 
+	async function handleExportMarkdown() {
+		setStatus({ kind: "busy" });
+		try {
+			const storage = await getStorage();
+			const snapshot = await storage.load();
+			const markdown = BackupService.exportAllBoardsToMarkdown({
+				boards: snapshot.boards,
+				columns: snapshot.columns,
+				tasks: snapshot.tasks,
+			});
+			const result = await saveMarkdownFile(defaultMarkdownName(), markdown);
+			setStatus(
+				result === "saved"
+					? { kind: "done", message: t("backupMdExported") }
+					: { kind: "done", message: t("backupCancelled") },
+			);
+		} catch (e) {
+			setStatus({ kind: "error", message: String(e) });
+		}
+	}
+
 	async function handleImport() {
 		setStatus({ kind: "busy" });
 		try {
@@ -102,6 +126,15 @@ export function BackupSection({ variants }: { variants?: Variants }) {
 				<Button variant="outline" size="sm" onClick={handleImport} disabled={status.kind === "busy"}>
 					<Upload className="mr-1.5 h-3.5 w-3.5" />
 					{t("backupImport")}
+				</Button>
+				<Button
+					variant="outline"
+					size="sm"
+					onClick={handleExportMarkdown}
+					disabled={status.kind === "busy"}
+				>
+					<FileText className="mr-1.5 h-3.5 w-3.5" />
+					{t("backupExportMd")}
 				</Button>
 			</div>
 			{status.kind === "done" && (

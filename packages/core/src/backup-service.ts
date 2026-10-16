@@ -12,6 +12,7 @@ import {
 	TABLE_ORDER,
 	type ExportTable,
 } from "./export-tables";
+import { isActiveTask, type Board, type Column, type Task } from "./types";
 
 export interface FullBackupPayload {
 	version: number;
@@ -161,6 +162,51 @@ export class BackupService {
 				Record<string, unknown>
 			>,
 		})).filter((part) => part.rows.length > 0);
+	}
+
+	/**
+	 * Экспорт всех досок в один Markdown (Logseq/Notion/локальные заметки, веха 1).
+	 * Активный срез (isActiveTask): soft-deleted и архивированные не включаются.
+	 * Порядок задач — по колонкам доски; статус задачи — имя её колонки;
+	 * подзадачи — чекбоксы. Доски разделяются горизонтальной линией.
+	 */
+	static exportAllBoardsToMarkdown(input: {
+		boards: Board[];
+		columns: Column[];
+		tasks: Task[];
+	}): string {
+		const boardColumns = (boardId: string): Column[] =>
+			input.columns
+				.filter((c) => c.boardId === boardId)
+				.sort((a, b) => a.position - b.position);
+		const activeBoardTasks = (boardId: string): Task[] =>
+			input.tasks
+				.filter((task) => task.boardId === boardId && isActiveTask(task))
+				.sort((a, b) => a.position - b.position);
+
+		return input.boards
+			.map((board) =>
+				this.exportBoardToMarkdown(
+					{ id: board.id, name: board.name },
+					boardColumns(board.id).flatMap((column) =>
+						activeBoardTasks(board.id)
+							.filter((task) => task.columnId === column.id)
+							.map((task) => ({
+								id: task.id,
+								title: task.title,
+								description: task.description || undefined,
+								priority: task.priority,
+								status: column.name,
+								subtasks: task.subtasks.map((st) => ({
+									id: st.id,
+									title: st.title,
+									done: st.done,
+								})),
+							})),
+					),
+				),
+			)
+			.join("\n\n---\n\n");
 	}
 
 	/**

@@ -32,6 +32,7 @@ pub fn run() {
             commands::sql_batch,
             commands::sql_select_batch,
             commands::save_backup_file,
+            commands::save_markdown_file,
             commands::open_backup_file,
             backup::backup_before_migrations_cmd
         ])

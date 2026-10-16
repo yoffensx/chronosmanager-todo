@@ -212,6 +212,74 @@ test("валидация: строка-не-объект и неизвестна
 	if (!extra.ok) assert.match(extra.error, /hacked/);
 });
 
+// --- markdown-экспорт ------------------------------------------------------
+
+import type { Board, Column, Task } from "../packages/core/src/types";
+import { isActiveTask } from "../packages/core/src/types";
+
+function mdTask(overrides: Partial<Task> & { id: string; columnId: string }): Task {
+	return {
+		id: overrides.id,
+		columnId: overrides.columnId,
+		boardId: overrides.boardId ?? "b1",
+		title: overrides.title ?? "Задача",
+		description: overrides.description ?? "",
+		priority: overrides.priority ?? "medium",
+		dueDate: null,
+		hasDueTime: false,
+		dueEnd: null,
+		recurrence: "none",
+		recurrenceDays: [],
+		recurrenceInterval: 1,
+		recurrenceEnd: null,
+		recurrenceCount: null,
+		position: overrides.position ?? 0,
+		createdAt: "2026-10-01T00:00:00Z",
+		completedAt: overrides.completedAt ?? null,
+		archivedAt: overrides.archivedAt ?? null,
+		deletedAt: overrides.deletedAt ?? null,
+		focusSeconds: 0,
+		labelIds: [],
+		subtasks: overrides.subtasks ?? [],
+	};
+}
+
+test("markdown-экспорт: активный срез, статус из колонки, чекбоксы подзадач, разделитель", () => {
+	const boards: Board[] = [
+		{ id: "b1", name: "Dev", color: "#3b82f6", position: 0, createdAt: "", groupName: null, archivedAt: null },
+		{ id: "b2", name: "Home", color: "#22c55e", position: 1, createdAt: "", groupName: null, archivedAt: null },
+	];
+	const columns: Column[] = [
+		{ id: "c1", boardId: "b1", name: "To Do", position: 0, kind: "todo" },
+		{ id: "c2", boardId: "b1", name: "Done", position: 1, kind: "done" },
+		{ id: "c3", boardId: "b2", name: "To Do", position: 0, kind: "todo" },
+	];
+	const tasks: Task[] = [
+		mdTask({ id: "t1", columnId: "c1", title: "Первая", priority: "high", position: 0,
+			subtasks: [{ id: "s1", taskId: "t1", title: "Готовый шаг", done: true, position: 0, dueDate: null },
+				{ id: "s2", taskId: "t1", title: "Открытый шаг", done: false, position: 1, dueDate: null }] }),
+		mdTask({ id: "t2", columnId: "c2", title: "Завершённая", position: 0 }),
+		mdTask({ id: "t3", columnId: "c1", title: "Удалённая", position: 1, deletedAt: "2026-10-15T00:00:00Z" }),
+		mdTask({ id: "t4", columnId: "c3", title: "Домашняя", boardId: "b2", position: 0 }),
+	];
+
+	const markdown = BackupService.exportAllBoardsToMarkdown({ boards, columns, tasks });
+
+	assert.match(markdown, /board_id: "b1"/);
+	assert.match(markdown, /# Dev/);
+	assert.match(markdown, /### \[high\] Первая/);
+	assert.match(markdown, /- \*\*Статус:\*\* To Do/);
+	assert.match(markdown, /- \[x\] Готовый шаг/);
+	assert.match(markdown, /- \[ \] Открытый шаг/);
+	assert.match(markdown, /### \[medium\] Завершённая/);
+	assert.match(markdown, /- \*\*Статус:\*\* Done/);
+	assert.doesNotMatch(markdown, /Удалённая/, "soft-deleted не входит в активный срез");
+	assert.match(markdown, /# Home/);
+	assert.match(markdown, /### \[medium\] Домашняя/);
+	const hrCount = (markdown.match(/^---$/gm) ?? []).length;
+	assert.ok(hrCount >= 4, `frontmatter+разделители: hr >= 4, фактически ${hrCount}`);
+});
+
 // --- контракт со схемой ----------------------------------------------------
 
 test("контракт: TABLE_COLUMNS байт-в-байт соответствует sql-whitelist.json", () => {

@@ -22,7 +22,7 @@
 - [ ] **Экспорт и импорт досок** (шаги 1–2 выполнены — задачи `e22d2f16`, `c87a71da`):
   - [x] Полный бэкап данных в формате JSON: домен (`@chronos/core` backup-service + export-tables: формат `chronos-backup` v1, fail-closed валидация, FK-план, task_dependencies) + SQL-планы для SQLite-транспорта (`@chronos/storage` export-import-sql.ts, `$N`-плейсхолдеры, DELETE в обратном FK-порядке); 14 тестов, контракт TABLE_COLUMNS ↔ sql-whitelist.json.
   - [x] Runtime-интеграция: `BaseSqlStorage.exportBackupJson/importBackupJson` (импорт атомарен — BEGIN..COMMIT одним sql_batch), команды `save_backup_file`/`open_backup_file` (rfd-диалоги в `commands/mod.rs`), секция «Бэкап и перенос» в settings (6 локалей), web-fallback (blob-download / file input); 4 теста оркестрации с fake-транспортом (атомарность, round-trip, отказ до BEGIN).
-  - [ ] Экспорт структуры досок и карточек в чистый Markdown (для Logseq, Notion, локальных заметок) — `BackupService.exportBoardToMarkdown` есть, UI/вывод в файл — открыт.
+  - [x] Экспорт структуры досок и карточек в чистый Markdown (Logseq/Notion/локальные заметки): `BackupService.exportAllBoardsToMarkdown` (активный срез, статус из колонки, чекбоксы подзадач, разделители досок) + кнопка в settings + `save_markdown_file` (rfd) + web-fallback; tsx-тест markdown-вывода.
   - [ ] Merge-импорт (перенос досок без замены всех данных) и web-fallback-адаптер экспорта — открыт.
 - [ ] **Шаблоны досок из коробки:**
   - Предустановленные шаблоны: Sprint/Scrum, GTD (Getting Things Done), Bug Tracker, Personal Goals.

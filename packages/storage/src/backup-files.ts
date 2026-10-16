@@ -14,6 +14,35 @@ export function defaultBackupName(): string {
 	return `chronos-backup-${stamp}.json`;
 }
 
+export function defaultMarkdownName(): string {
+	const stamp = new Date().toISOString().slice(0, 10);
+	return `chronos-boards-${stamp}.md`;
+}
+
+export async function saveMarkdownFile(
+	defaultName: string,
+	content: string,
+): Promise<BackupSaveResult> {
+	if (isTauri()) {
+		const { invoke } = await import("@tauri-apps/api/core");
+		try {
+			await invoke("save_markdown_file", { defaultName, content });
+			return "saved";
+		} catch (e) {
+			if (String(e).includes("отменён")) return "cancelled";
+			throw e;
+		}
+	}
+	const blob = new Blob([content], { type: "text/markdown;charset=utf-8" });
+	const url = URL.createObjectURL(blob);
+	const anchor = document.createElement("a");
+	anchor.href = url;
+	anchor.download = defaultName;
+	anchor.click();
+	URL.revokeObjectURL(url);
+	return "saved";
+}
+
 export async function saveBackupFile(
 	defaultName: string,
 	content: string,

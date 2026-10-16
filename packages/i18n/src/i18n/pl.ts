@@ -37,6 +37,8 @@ export const dict = {
 	backupDesc: "Pełna kopia tablic do JSON (chronos-backup v1). Import zastępuje WSZYSTKIE dane.",
 	backupExport: "Eksportuj JSON",
 	backupImport: "Importuj JSON",
+	backupExportMd: "Eksportuj Markdown",
+	backupMdExported: "Markdown zapisany",
 	backupExported: "Kopia zapisana",
 	backupImported: "Dane zaimportowane — ponowne ładowanie…",
 	backupCancelled: "Anulowano",

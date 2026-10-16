@@ -37,6 +37,8 @@ export const dict = {
 	backupDesc: "Full boards backup as JSON (chronos-backup v1). Import replaces ALL data.",
 	backupExport: "Export JSON",
 	backupImport: "Import JSON",
+	backupExportMd: "Export Markdown",
+	backupMdExported: "Markdown saved",
 	backupExported: "Backup saved",
 	backupImported: "Data imported — reloading…",
 	backupCancelled: "Cancelled",

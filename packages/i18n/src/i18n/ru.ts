@@ -37,6 +37,8 @@ export const dict = {
 	backupDesc: "Полный бэкап досок в JSON (chronos-backup v1). Импорт заменяет ВСЕ данные.",
 	backupExport: "Экспортировать JSON",
 	backupImport: "Импортировать JSON",
+	backupExportMd: "Экспортировать Markdown",
+	backupMdExported: "Markdown сохранён",
 	backupExported: "Бэкап сохранён",
 	backupImported: "Данные импортированы — перезагрузка…",
 	backupCancelled: "Отменено",
