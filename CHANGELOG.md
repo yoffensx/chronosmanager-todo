@@ -53,6 +53,12 @@
 - **`ChronosPgTaskStore`** — PG-адаптер контракта (переехал в `chronos_store`, optional extra `[pg]`): UUID/JSONB/timestamptz проекция на схему `chronos`, fan-in/block/audit/finalize-guard семантики ADR-0006, 6/6 unittest против реального PostgreSQL 17.
 - **[ADR-0012](docs/adr/0012-root-taxonomy-ops-and-edge.md) — закрытие таксономии корня:** `supabase/functions` → `services/edge-*` (long-running HTTP = services), `supabase/{migrations,config.toml}` + `scripts/` + `tools/db-migrate` → `ops/db/`, консолидация `tools/` в `ops/tools/` (`schema-check.py`, `generate-sql-whitelist.py`) с манифестом `packages/db-schema/sql-whitelist.json`; ликвидация `gui/` (распределение по core/ui/store/features), vite-корень → `apps/desktop/`; единый реестр миграций `packages/db-schema/manifest.json`; навигационный индекс серверного кода — `docs/BACKEND.md`. Корень репозитория содержит строго 4 продуктовые/системные категории: `apps/`, `services/`, `packages/`, `ops/`.
 
+### Исправлено
+- **Восстановлены зелёные локальные гейты (задача `f1ed097c`)**:
+  - **SQL-whitelist**: Манифест `packages/db-schema/sql-whitelist.json` отстал от миграции `0014_task_dependencies.sql` (коммит `2674bbc`) — таблица `task_dependencies` отсутствовала в whitelist, из-за чего `pnpm test` падал на `generate-sql-whitelist.py --check`, а до vitest прогон не доходил. Манифест регенерирован (+5 колонок), `--check` зелёный.
+  - **uv-workspace резолв**: Удалён нерезолвимый extra `[talos]` из `apps/chronos-mcp/pyproject.toml` (коммит `d68b22b` добавил его без регенерации `uv.lock`): `talos-core`/`talos-gates` не публикуются на PyPI, универсальный резолв extra ронял весь workspace — `uv run` без `--frozen` падал на любом пакете. Контракт возвращён к корневому комментарию: talos-пакеты ставит в окружение потребитель (editable из монорепо talos); без них MCP-сервер честно деградирует (`verified=false`, fallback-пометки). `uv lock --check` зелёный.
+  - **MCP inputSchema `update_subtask`**: Обработчик `_handle_update_subtask` (`dispatch.py`) читает `lease_generation` (fencing token), но inputSchema в `schemas.py` поле не объявляла — клиенты со строгой JSON-Schema-валидацией (ZCode и др.) отрезали его, и любую задачу с активным lease (generation ≥ 1) было невозможно двигать: `FENCING_TOKEN_REQUIRED` на каждый вызов. Поле объявлено в схеме, `tools.snapshot.json` регенерирован (25 инструментов), parity-тест зелёный.
+
 ### Планируется
 - Автоматическое создание локальных резервных копий БД перед применением новых миграций.
 - Экспорт и импорт досок в форматах JSON и Markdown.

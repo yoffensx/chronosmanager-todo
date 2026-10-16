@@ -17,10 +17,10 @@ dependencies = [
     "mcp>=1.0.0,<2.0.0",  # server.py использует decorators list_tools/call_tool + Tool(inputSchema=...) — API 1.x
 ]
 
-[project.optional-dependencies]
-# Опциональный домен: гейты/конфиг/проектор живут в talos. Без extra сервер
-# работает, но честно помечает деградацию (verified=false, fallback-пометки).
-talos = ["talos-core", "talos-gates"]
+# Extra [talos] отсутствует намеренно: talos-core/talos-gates не публикуются на
+# PyPI, uv-резолв extra роняет весь workspace-лок. talos-пакеты ставит в
+# окружение ПОТРЕБИТЕЛЬ (editable из монорепо talos, см. корневой pyproject.toml);
+# без них сервер честно помечает деградацию (verified=false, fallback-пометки).
 
 [tool.hatch.build.targets.wheel]
 packages = ["chronos_mcp"]

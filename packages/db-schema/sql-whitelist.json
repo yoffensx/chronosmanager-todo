@@ -57,6 +57,11 @@
       "task_id",
       "title"
     ],
+    "task_dependencies": [
+      "created_at",
+      "depends_on_id",
+      "task_id"
+    ],
     "task_labels": [
       "label_id",
       "task_id"

@@ -269,6 +269,10 @@ TOOLS: list[dict] = [
                 "subtask": {"type": "string"},
                 "done": {"type": "boolean"},
                 "title": {"type": "string"},
+                "lease_generation": {
+                    "type": "number",
+                    "description": "Fencing token из get_context (lease_generation); обязателен при активном lease задачи",
+                },
             },
         },
     },
