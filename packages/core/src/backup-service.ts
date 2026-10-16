@@ -1,6 +1,17 @@
 /**
  * BackupService — сервис экспорта/импорта данных и снапшотов (ADR-0014 / Волна 5).
+ * Валидация и план импорта — fail-closed; канон таблиц и колонок — export-tables.ts
+ * (контракт со схемой — tests/export-import.test.ts против sql-whitelist.json).
  */
+
+import {
+	BACKUP_FORMAT,
+	BACKUP_VERSION,
+	REQUIRED_TABLES,
+	TABLE_COLUMNS,
+	TABLE_ORDER,
+	type ExportTable,
+} from "./export-tables";
 
 export interface FullBackupPayload {
 	version: number;
@@ -11,6 +22,7 @@ export interface FullBackupPayload {
 	subtasks: Array<Record<string, unknown>>;
 	labels: Array<Record<string, unknown>>;
 	task_labels: Array<Record<string, unknown>>;
+	task_dependencies: Array<Record<string, unknown>>;
 	calendars?: Array<Record<string, unknown>>;
 	calendar_events?: Array<Record<string, unknown>>;
 	templates?: Array<Record<string, unknown>>;
@@ -25,6 +37,17 @@ export interface ImportReport {
 	conflicts: Array<{ type: string; id: string; title: string }>;
 }
 
+/** План импорта: таблицы в FK-безопасном порядке, строки по канону колонок. */
+export interface ImportPlan {
+	table: ExportTable;
+	rows: Array<Record<string, unknown>>;
+}
+
+/** Результат parseBackup: данные или причина отказа (без исключений на пути UI). */
+export type ParseBackupResult =
+	| { ok: true; payload: FullBackupPayload }
+	| { ok: false; error: string };
+
 export class BackupService {
 	/**
 	 * Формирует JSON-дамп всех сущностей системы.
@@ -36,12 +59,13 @@ export class BackupService {
 		subtasks: Array<Record<string, unknown>>;
 		labels: Array<Record<string, unknown>>;
 		task_labels: Array<Record<string, unknown>>;
+		task_dependencies: Array<Record<string, unknown>>;
 		calendars?: Array<Record<string, unknown>>;
 		calendar_events?: Array<Record<string, unknown>>;
 		templates?: Array<Record<string, unknown>>;
 	}): string {
 		const payload: FullBackupPayload = {
-			version: 1,
+			version: BACKUP_VERSION,
 			timestamp: new Date().toISOString(),
 			boards: data.boards || [],
 			columns: data.columns || [],
@@ -49,11 +73,94 @@ export class BackupService {
 			subtasks: data.subtasks || [],
 			labels: data.labels || [],
 			task_labels: data.task_labels || [],
+			task_dependencies: data.task_dependencies || [],
 			calendars: data.calendars || [],
 			calendar_events: data.calendar_events || [],
 			templates: data.templates || [],
 		};
-		return JSON.stringify(payload, null, 2);
+		return JSON.stringify({ format: BACKUP_FORMAT, ...payload }, null, 2);
+	}
+
+	/**
+	 * Fail-closed парсинг и валидация бэкапа: формат/версия, обязательные таблицы —
+	 * массивы, каждая строка — объект, ключи строк — только канонические колонки
+	 * (неизвестная колонка = отказ, молча терять данные нельзя).
+	 */
+	static parseBackup(json: string): ParseBackupResult {
+		let raw: unknown;
+		try {
+			raw = JSON.parse(json);
+		} catch {
+			return { ok: false, error: "бэкап не является валидным JSON" };
+		}
+		if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+			return { ok: false, error: "бэкап должен быть JSON-объектом" };
+		}
+		const obj = raw as Record<string, unknown>;
+		if (typeof obj.format === "string" && obj.format !== BACKUP_FORMAT) {
+			return { ok: false, error: `неизвестный format: ${obj.format}` };
+		}
+		if (obj.version !== BACKUP_VERSION) {
+			return { ok: false, error: `ожидается version ${BACKUP_VERSION}, получено ${String(obj.version)}` };
+		}
+		if (typeof obj.timestamp !== "string") {
+			return { ok: false, error: "timestamp отсутствует или не строка" };
+		}
+
+		const payload: FullBackupPayload = {
+			version: BACKUP_VERSION,
+			timestamp: obj.timestamp,
+			boards: [],
+			columns: [],
+			tasks: [],
+			subtasks: [],
+			labels: [],
+			task_labels: [],
+			task_dependencies: [],
+		};
+		for (const table of TABLE_ORDER) {
+			const value = obj[table];
+			if (value === undefined || value === null) {
+				if ((REQUIRED_TABLES as readonly string[]).includes(table)) {
+					return { ok: false, error: `обязательная таблица ${table} отсутствует` };
+				}
+				continue;
+			}
+			if (!Array.isArray(value)) {
+				return { ok: false, error: `таблица ${table} должна быть массивом` };
+			}
+			const allowed: readonly string[] = TABLE_COLUMNS[table];
+			for (let i = 0; i < value.length; i++) {
+				const row = value[i];
+				if (typeof row !== "object" || row === null || Array.isArray(row)) {
+					return { ok: false, error: `${table}[${i}]: строка должна быть объектом` };
+				}
+				for (const key of Object.keys(row)) {
+					if (!allowed.includes(key)) {
+						return {
+							ok: false,
+							error: `${table}[${i}]: неизвестная колонка "${key}"`,
+						};
+					}
+				}
+			}
+			(payload as unknown as Record<ExportTable, Array<Record<string, unknown>>>)[table] =
+				value;
+		}
+		return { ok: true, payload };
+	}
+
+	/**
+	 * План импорта: таблицы в FK-безопасном порядке TABLE_ORDER (boards -> labels
+	 * -> columns -> tasks -> ...), строки после валидации parseBackup.
+	 */
+	static importPlan(payload: FullBackupPayload): ImportPlan[] {
+		return TABLE_ORDER.map((table) => ({
+			table,
+			rows: (payload[table as keyof FullBackupPayload] ?? []) as Array<
+				Record<string, unknown>
+			>,
+		})).filter((part) => part.rows.length > 0);
 	}
 
 	/**

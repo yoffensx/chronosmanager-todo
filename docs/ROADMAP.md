@@ -19,10 +19,10 @@
 
 ## 🚀 Веха 1: Мобильность данных и интеграции (v0.2.0) — В РАЗРАБОТКЕ
 
-- [ ] **Экспорт и импорт досок:**
-  - Полный бэкап данных в формате JSON.
-  - Экспорт структуры досок и карточек в чистый Markdown (для Logseq, Notion, локальных заметок).
-  - Восстановление и перенос досок между устройствами.
+- [ ] **Экспорт и импорт досок** (шаг 1 выполнен — задача `e22d2f16`):
+  - [x] Полный бэкап данных в формате JSON: домен (`@chronos/core` backup-service + export-tables: формат `chronos-backup` v1, fail-closed валидация, FK-план, task_dependencies) + SQL-планы для SQLite-транспорта (`@chronos/storage` export-import-sql.ts, `$N`-плейсхолдеры, DELETE в обратном FK-порядке); 14 тестов, контракт TABLE_COLUMNS ↔ sql-whitelist.json. UI/рантайм-интеграция (диалоги, запись файла, runtime-вызов) — открыт.
+  - [ ] Экспорт структуры досок и карточек в чистый Markdown (для Logseq, Notion, локальных заметок) — `BackupService.exportBoardToMarkdown` есть, UI/вывод в файл — открыт.
+  - [ ] Восстановление и перенос досок между устройствами (runtime-часть импорта).
 - [ ] **Шаблоны досок из коробки:**
   - Предустановленные шаблоны: Sprint/Scrum, GTD (Getting Things Done), Bug Tracker, Personal Goals.
 - [ ] **Глобальный Quick Capture:**
