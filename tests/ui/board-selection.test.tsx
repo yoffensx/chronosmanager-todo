@@ -13,6 +13,7 @@ import { renderWithProviders } from "./helpers";
 const storageStub = {
 	type: "test",
 	updateTask: () => Promise.resolve(),
+	deleteTask: () => Promise.resolve(),
 	saveTaskPositions: () => Promise.resolve(),
 	replaceAll: () => Promise.resolve(),
 } as unknown as Storage;

@@ -13,35 +13,35 @@ export default defineConfig({
 		alias: [
 			{
 				find: "@chronos/core",
-				replacement: path.resolve(__dirname, "./packages/core/src"),
+				replacement: path.resolve(import.meta.dirname, "./packages/core/src"),
 			},
 			{
 				find: "@chronos/i18n",
-				replacement: path.resolve(__dirname, "./packages/i18n/src/i18n.ts"),
+				replacement: path.resolve(import.meta.dirname, "./packages/i18n/src/i18n.ts"),
 			},
 			{
 				find: "@chronos/ui",
-				replacement: path.resolve(__dirname, "./packages/ui/src"),
+				replacement: path.resolve(import.meta.dirname, "./packages/ui/src"),
 			},
 			{
 				find: "@chronos/store/src",
-				replacement: path.resolve(__dirname, "./packages/store/src"),
+				replacement: path.resolve(import.meta.dirname, "./packages/store/src"),
 			},
 			{
 				find: "@chronos/store",
-				replacement: path.resolve(__dirname, "./packages/store/src"),
+				replacement: path.resolve(import.meta.dirname, "./packages/store/src"),
 			},
 			{
 				find: "@chronos/storage/src",
-				replacement: path.resolve(__dirname, "./packages/storage/src"),
+				replacement: path.resolve(import.meta.dirname, "./packages/storage/src"),
 			},
 			{
 				find: "@chronos/storage",
-				replacement: path.resolve(__dirname, "./packages/storage/src"),
+				replacement: path.resolve(import.meta.dirname, "./packages/storage/src"),
 			},
 			{
 				find: "@chronos/features",
-				replacement: path.resolve(__dirname, "./packages/features"),
+				replacement: path.resolve(import.meta.dirname, "./packages/features"),
 			},
 		],
 	},

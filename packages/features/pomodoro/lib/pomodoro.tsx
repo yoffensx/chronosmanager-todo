@@ -86,44 +86,40 @@ export function PomodoroProvider({ children }: { children: React.ReactNode }) {
 	);
 
 	useEffect(() => {
-		if (!state.running) return;
 		const interval = setInterval(() => {
-			setState((prev) => {
-				if (!prev.running) return prev;
-				if (prev.phase === "focus") unsavedFocus.current += 1;
+			if (!state.running) return;
+			if (state.phase === "focus") unsavedFocus.current += 1;
 
-				// Обычный тик: меняется только внешний remaining-стор, контекст
-				// (и его потребители) не трогаются.
-				if (remainingSeconds > 1) {
-					setRemaining(remainingSeconds - 1);
-					return prev;
-				}
+			if (remainingSeconds > 1) {
+				setRemaining(remainingSeconds - 1);
+				return;
+			}
 
-				// Phase finished
-				if (prev.phase === "focus") {
-					const loc = getStoredLocale();
-					notify(
-						translate("pomodoroDoneTitle", loc),
-						translate("pomodoroDoneBody", loc),
-					);
-					setRemaining(BREAK_SECONDS);
-					return {
-						...prev,
-						phase: "break",
-						completedSessions: prev.completedSessions + 1,
-					};
-				}
+			// Phase finished
+			if (state.phase === "focus") {
+				const loc = getStoredLocale();
+				notify(
+					translate("pomodoroDoneTitle", loc),
+					translate("pomodoroDoneBody", loc),
+				);
+				setRemaining(BREAK_SECONDS);
+				setState((prev) => ({
+					...prev,
+					phase: "break",
+					completedSessions: prev.completedSessions + 1,
+				}));
+			} else {
 				const loc = getStoredLocale();
 				notify(
 					translate("breakDoneTitle", loc),
 					translate("breakDoneBody", loc),
 				);
 				setRemaining(FOCUS_SECONDS);
-				return { ...prev, phase: "focus" };
-			});
+				setState((prev) => ({ ...prev, phase: "focus" }));
+			}
 		}, 1000);
 		return () => clearInterval(interval);
-	}, [state.running]);
+	}, [state.running, state.phase]);
 
 	// Flush accumulated focus seconds every 15s and on stop.
 	useEffect(() => {
