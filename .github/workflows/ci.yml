@@ -49,6 +49,9 @@ jobs:
       - name: cargo clippy
         run: cargo clippy --manifest-path apps/desktop/src-tauri/Cargo.toml -- -D warnings
 
+      - name: cargo test
+        run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml
+
   python:
     name: Python (chronos-mcp/store/api)
     runs-on: windows-latest
@@ -73,6 +76,9 @@ jobs:
 
       - name: Tools snapshot check (SSOT 25 tools)
         run: uv run --package chronos-api python ops/tools/generate-tools-snapshot.py --check
+
+      - name: Wheel install check (SSOT migrations from package-data)
+        run: uv run --package chronos-api python ops/tools/check-wheel-install.py
 
       # Версия ruff пинуется: формат-стайл меняется между минорками, плавающая
       # версия роняет format-check без изменений кода. При апгрейде — разовый

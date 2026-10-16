@@ -4,8 +4,10 @@ ADR-0008 / веха 2.6 (Волна 0): force-include "../db-schema" в pyprojec
 SSOT-миграции в wheel (chronos_store/db_schema). Скрипт воспроизводит реальный
 сценарий внешнего потребителя: сборка wheel -> изолированный venv -> установка
 -> импорт из чужого CWD -> миграции резолвятся из package-data (site-packages),
-а не из монорепо. Без сети: `uv build --offline`, установка только локального
-колеса (chronos-store zero-dep); CHRONOS_MIGRATIONS_DIR из окружения вычищается.
+а не из монорепо. Изоляция гарантирована на этапе установки: локальное zero-dep
+колеко ставится с `--offline` (никаких обращений к индексам); сборочному бэкенду
+(hatchling) разрешён доступ к кэшу/PyPI — на свежем CI-раннере кэш может быть
+пуст. CHRONOS_MIGRATIONS_DIR из окружения вычищается.
 
 Запуск: uv run --package chronos-api python ops/tools/check-wheel-install.py
 """
@@ -61,7 +63,7 @@ def main() -> int:
     tmp = Path(tempfile.mkdtemp(prefix="chronos-wheel-check-"))
     try:
         dist = tmp / "dist"
-        print("[1/4] uv build --package chronos-store (wheel, offline)...")
+        print("[1/4] uv build --package chronos-store (wheel)...")
         build = subprocess.run(
             [
                 uv,
@@ -69,7 +71,6 @@ def main() -> int:
                 "--package",
                 "chronos-store",
                 "--wheel",
-                "--offline",
                 "--out-dir",
                 str(dist),
             ],
