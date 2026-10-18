@@ -175,6 +175,32 @@ class SqliteTaskQueries:
         )
 
     @staticmethod
+    def resolve_subtask_ref(rows: list[sqlite3.Row], ref: str) -> str | None:
+        """Мягкий резолвинг ref подзадачи: точный id/title → lower → substring.
+
+        Одиночный кандидат — uuid, ноль или несколько — None (вызов честно
+        отклоняется выше, а не роняется на опечатке).
+        """
+        needle = str(ref).strip()
+        if not needle:
+            return None
+        low = needle.lower()
+        exact = [str(r["id"]) for r in rows if needle in (str(r["id"]), str(r["title"]))]
+        if len(exact) == 1:
+            return exact[0]
+        ci = [str(r["id"]) for r in rows if str(r["title"]).lower() == low]
+        if len(ci) == 1:
+            return ci[0]
+        fuzzy = [
+            str(r["id"])
+            for r in rows
+            if low in str(r["title"]).lower() or low in str(r["id"]).lower()
+        ]
+        if len(fuzzy) == 1:
+            return fuzzy[0]
+        return None
+
+    @staticmethod
     def update_subtask(
         con: sqlite3.Connection,
         task_id: str,
@@ -190,6 +216,8 @@ class SqliteTaskQueries:
             (str(r["id"]) for r in rows if subtask_title_or_id in (str(r["id"]), str(r["title"]))),
             None,
         )
+        if not target:
+            target = SqliteTaskQueries.resolve_subtask_ref(rows, subtask_title_or_id)
         if not target:
             return False
 

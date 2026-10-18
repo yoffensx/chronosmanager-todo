@@ -349,21 +349,58 @@ def _handle_decompose_task(
 def _handle_move_task(
     store: ChronosTaskStore, args: dict[str, Any], perms: frozenset[str], op_id: str
 ) -> Any:
+    tid = str(args["id"])
+    raw_column = str(args.get("column") or "").strip().lower()
+    if raw_column == "done":
+        auto = _try_autofinalize(store, tid, args, perms, op_id)
+        if auto is not None:
+            sync_opencode_todos(store, tid)
+            return auto
     if args.get("project"):
         res = store.move_task_to_board(
-            str(args["id"]),
+            tid,
             str(args["project"]),
             str(args["column"]) if args.get("column") else None,
         )
-        sync_opencode_todos(store, str(args["id"]))
+        sync_opencode_todos(store, tid)
         return res
     if not args.get("column"):
         raise ValueError("column обязателен")
-    ok = store.set_task_status(str(args["id"]), str(args["column"]))
+    ok = store.set_task_status(tid, str(args["column"]))
     if not ok:
         raise ValueError("Задача не найдена")
-    sync_opencode_todos(store, str(args["id"]))
-    return {"id": args["id"], "column": args["column"]}
+    sync_opencode_todos(store, tid)
+    return {"id": tid, "column": args["column"]}
+
+
+def _try_autofinalize(
+    store: ChronosTaskStore, tid: str, args: dict[str, Any],
+    perms: frozenset[str], op_id: str,
+) -> dict[str, Any] | None:
+    """move_task(column=Done) без ступора: готовая к финализации задача
+    закрывается через тот же контракт finalize_task.
+
+    Возвращает None, если авто-закрытие невозможно (нет карточки, незакрытые
+    подзадачи, отказ от fencing-контракта) — тогда путь падает в прежний
+    ValueError уровня store с текстом 'finalize_task'
+    (контракт test_integrity_fixes сохранён).
+    """
+    card = store.get_task(tid)
+    if card is None or card.status == "Done":
+        return None
+    subs = store.get_subtasks(tid)
+    if any(not getattr(s, "done", False) for s in subs):
+        return None
+    fargs: dict[str, Any] = {"id": tid}
+    gen = int(args["lease_generation"]) if args.get("lease_generation") is not None else None
+    if gen is None:
+        lease = store.get_lease(tid)
+        gen = lease.generation if lease is not None else None
+    if gen is not None:
+        fargs["lease_generation"] = gen
+    out = _handle_finalize_task(store, fargs, perms, op_id)
+    out["autofinalized"] = True
+    return out
 
 
 @register_tool("create_subtask")
@@ -392,6 +429,11 @@ def _handle_update_subtask(
 ) -> Any:
     tid = str(args.get("taskId") or "")
     sub_id = str(args.get("subtask") or args.get("title") or "")
+    # Мягкий резолвинг: точный id → точный title → lower → substring.
+    # Резолв ДО лизов: lease-контур всегда ключует по uuid подзадачи.
+    resolved = store.resolve_subtask_id(tid, sub_id) if sub_id else None
+    if resolved:
+        sub_id = resolved
     gen = int(args["lease_generation"]) if args.get("lease_generation") is not None else None
     # Check subtask-level lease first, then fall back to task-level lease
     sub_lease = store.get_subtask_lease(tid, sub_id)
@@ -438,7 +480,7 @@ def _handle_renew_lease(
         str(args.get("task_id") or ""),
         holder=str(args.get("holder") or ""),
         generation=int(args["generation"]) if args.get("generation") is not None else None,
-        ttl_seconds=int(args.get("ttl_seconds") or 1800),
+        ttl_seconds=int(args.get("ttl_seconds") or 300),
     )
     return {
         "task_id": lease.task_id,

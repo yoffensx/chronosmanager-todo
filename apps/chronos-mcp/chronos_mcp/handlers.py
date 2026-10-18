@@ -463,7 +463,7 @@ def get_context_handler(store: ChronosTaskStore, args: dict[str, Any]) -> str:
             return f"Error: subtask '{requested_subtask_id}' not found in task '{target.id}'"
         branch_name = f"feat/{target.id[:8]}-sub-{sub.id[:8]}"
         sub_lease = store.acquire_subtask_lease(
-            target.id, sub.id, holder=session, ttl_seconds=1800, branch=branch_name
+            target.id, sub.id, holder=session, ttl_seconds=300, branch=branch_name
         )
         return f"""task_id: '{target.id}'
 subtask_id: '{sub.id}'
@@ -483,7 +483,7 @@ description: |
 """
 
     # Захват lease в SQLite SSOT (ADR-0013)
-    lease = store.acquire_lease(target.id, holder=session, ttl_seconds=1800)
+    lease = store.acquire_lease(target.id, holder=session, ttl_seconds=300)
     lease_gen = lease.generation
 
     cfg = resolve_gate_config(str(args.get("cwd") or os.environ.get("TALOS_CWD") or "."))

@@ -56,11 +56,7 @@ TOOLS: list[dict] = [
     },
     {
         "name": "explain_board_routing",
-        "description": (
-            "Routing Explain Plan: which board will be selected for the current "
-            "environment, which source matched (.chronos marker, talos.yaml, git remote, "
-            "repo folder name, is_active in DB, env variable) and the full decision chain."
-        ),
+        "description": "Explain which board this cwd resolves to and why (full decision chain: marker, talos.yaml, git remote, DB, env).",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -74,9 +70,7 @@ TOOLS: list[dict] = [
     {
         "name": "init_repo",
         "description": (
-            "Initialize a repository: writes a .chronos marker in the project root with a "
-            "persistent board binding. All future tasks from this repo are routed to that "
-            "board automatically."
+            "Bind this repository to a board: writes a .chronos marker (persistent routing)."
         ),
         "inputSchema": {
             "type": "object",
@@ -100,11 +94,9 @@ TOOLS: list[dict] = [
     {
         "name": "list_tasks",
         "description": (
-            "List tasks (optional status filter: To Do / Ready / In Progress / Blocked / "
-            "Done). Compact card projection: id, title, status, priority, subtask progress. "
-            "Use get_task for the full card. "
-            "⚠️ Without project — returns tasks from ALL active boards; pass "
-            "project=<board> to see only your context."
+            "List tasks with optional status/project filters (compact projection: id, "
+            "title, status, priority, subtask progress). Use get_task for the full card. "
+            "Without project — tasks from ALL boards."
         ),
         "inputSchema": {
             "type": "object",
@@ -119,10 +111,7 @@ TOOLS: list[dict] = [
     },
     {
         "name": "get_task",
-        "description": (
-            "Task card by ID (or exact title): description, priority, invariants, gates, "
-            "subtasks. Fuller state than get_context."
-        ),
+        "description": "Full task card by ID or exact title (description, gates, subtasks).",
         "inputSchema": {
             "type": "object",
             "required": ["id"],
@@ -132,13 +121,9 @@ TOOLS: list[dict] = [
     {
         "name": "create_task",
         "description": (
-            "Create a task card in Chronos SSOT. One feature/module = one card. "
-            "⚠️ Description requirement: a detailed spec (>= 50 chars) covering: (a) goal, "
-            "(b) file/module paths, (c) DoD, (d) constraints/invariants. "
-            "Supports either structured fields (goal, scope, dod, invariants) or canonical markdown description. "
-            "If project is omitted, the board is auto-detected from talos.yaml / working "
-            "directory / active task. "
-            "⚠️ Right after create_task ALWAYS call create_subtask to decompose the plan."
+            "Create one task card (one feature/module = one card). description is a "
+            "detailed spec (>= 50 chars): goal, file paths, DoD, invariants. "
+            "Right after create_task ALWAYS call create_subtask to decompose."
         ),
         "inputSchema": {
             "type": "object",
@@ -146,10 +131,7 @@ TOOLS: list[dict] = [
             "properties": {
                 "project": {
                     "type": "string",
-                    "description": (
-                        "Board name (optional; auto-detected from talos.yaml / working "
-                        "directory when omitted). If passed explicitly — must exist in list_boards."
-                    ),
+                    "description": "Board name (auto-detected from cwd when omitted).",
                 },
                 "title": {"type": "string", "description": "Short, specific task title"},
                 "column": {
@@ -158,7 +140,7 @@ TOOLS: list[dict] = [
                 },
                 "description": {
                     "type": "string",
-                    "description": "Detailed spec: goal, affected files/paths, DoD, constraints (>= 50 chars)",
+                    "description": "Detailed spec: goal, files, DoD, constraints (>= 50 chars)",
                 },
                 "goal": {
                     "type": "string",
@@ -202,11 +184,9 @@ TOOLS: list[dict] = [
     {
         "name": "move_task",
         "description": (
-            "Move task between columns (To Do / Ready / In Progress / Blocked). "
-            "Direct move to Done is forbidden — use finalize_task. "
-            "With optional project — moves the card to another EXISTING board "
-            "(cross-board distribution; column optional — keeps the kind-role of the "
-            "current column). Nonexistent or dissolved board (aegis-platform) — error."
+            "Move task between columns. column=Done auto-finalizes a fully ready card "
+            "(all subtasks done); otherwise the store rejects the move (finalize_task "
+            "contracts apply). With project — moves to another board (column optional)."
         ),
         "inputSchema": {
             "type": "object",
@@ -224,11 +204,8 @@ TOOLS: list[dict] = [
     {
         "name": "create_subtask",
         "description": (
-            "Add a subtask (a concrete atomic implementation step) to a task. "
-            "Call right after create_task to decompose the plan. "
-            "⚠️ TALOS invariant: a subtask must be specific and self-sufficient (>= 10 chars), "
-            "e.g. '[core] Implement parser: src/parser.py, DoD: unit tests passed'. "
-            "Vague phrasings ('do X', 'fix bug') are forbidden."
+            "Add a subtask right after create_task: a specific atomic step (>= 10 chars) "
+            "with module, files and DoD. Vague steps are rejected."
         ),
         "inputSchema": {
             "type": "object",
@@ -241,7 +218,7 @@ TOOLS: list[dict] = [
                 },
                 "lease_generation": {
                     "type": "number",
-                    "description": "Fencing token из get_context; валидируется при активном lease родительской задачи",
+                    "description": "Fencing token (validated against the parent task lease).",
                 },
             },
         },
@@ -273,9 +250,8 @@ TOOLS: list[dict] = [
     {
         "name": "update_subtask",
         "description": (
-            "Mark a subtask done (done=true). Call AFTER finishing each step — it moves the "
-            "[N/M ✓] progress footer. "
-            "When all subtasks are done — call run_all_gates, then finalize_task."
+            "Mark a subtask done after finishing each step. subtask accepts exact id or "
+            "title (fuzzy fallback). When all are done — run_all_gates, then finalize_task."
         ),
         "inputSchema": {
             "type": "object",
@@ -287,11 +263,11 @@ TOOLS: list[dict] = [
                 "title": {"type": "string"},
                 "lease_generation": {
                     "type": "number",
-                    "description": "Fencing token из get_context (lease_generation); обязателен при активном lease задачи",
+                    "description": "Fencing token; required when the task lease is active.",
                 },
                 "holder": {
                     "type": "string",
-                    "description": "Lease holder ID; при done=true освобождает суб-lease подзадачи",
+                    "description": "Lease holder ID; releases the subtask sub-lease on done=true.",
                 },
                 "status": {
                     "type": "string",
@@ -303,17 +279,10 @@ TOOLS: list[dict] = [
     {
         "name": "get_context",
         "description": (
-            "⚠️ CALL THIS FIRST before any work. "
-            "Returns the active task from Chronos SSOT: title, description, subtask "
-            "checklist, file scope and the current step. Without it the task has not "
-            "started — you don't know what to do. Claim semantics: a bare call is a "
-            "read-only projection (no lease, no promotion, no reaper); pass "
-            "session/agent — atomic lease from the Ready → In Progress queue; "
-            "claim=true forces claim without session. Optional project scopes the "
-            "dispatch to one board: without it the first In Progress card across ALL "
-            "boards preempts the Ready queue of the target board. Optional task_id "
-            "binds the session to that exact card (full UUID; fail-closed, ADR-0007 "
-            "subtask check) — takes precedence over the active-first dispatch."
+            "CALL THIS FIRST. Returns the active task (title, checklist, scope) or "
+            "claims it: bare call = read-only; with session/agent = atomic claim "
+            "Ready → In Progress with lease; claim=true forces claim; task_id binds "
+            "to that exact card."
         ),
         "inputSchema": {
             "type": "object",
@@ -349,10 +318,8 @@ TOOLS: list[dict] = [
     {
         "name": "finalize_task",
         "description": (
-            "The only path to Done. "
-            "Runs ALL gates first (Zero-Trust): if any fails — the task goes to Blocked, "
-            "Done is not written. Only at 100%% green gates: verifies subtasks, sets "
-            "completed_at, writes the audit. "
+            "The only path to Done. Runs all gates first (fail → Blocked); at green "
+            "gates verifies subtasks, sets completed_at, writes the audit. "
             "skip_gates=true only together with force=true (requires reason)."
         ),
         "inputSchema": {
@@ -371,11 +338,11 @@ TOOLS: list[dict] = [
                 },
                 "lease_generation": {
                     "type": "number",
-                    "description": "Fencing token из get_context (lease_generation); обязателен при активном lease задачи",
+                    "description": "Fencing token; required when the task lease is active.",
                 },
                 "idempotency_key": {
                     "type": "string",
-                    "description": "Ключ идемпотентности повторной финализации (PASS-квитанция VerificationStore)",
+                    "description": "Idempotency key for repeated finalize (PASS receipt).",
                 },
             },
         },
@@ -394,11 +361,8 @@ TOOLS: list[dict] = [
     {
         "name": "run_gate",
         "description": (
-            "Run a single TALOS gate by name (from talos.yaml). "
-            "On failure the active task is automatically moved to Blocked with a reason. "
-            "On success, if the task was Blocked — the block is lifted back to In Progress. "
-            "Built-in names: test_tamper_guard, unit_tests, ast_security_guard, "
-            "quality_guard, god_file_guard."
+            "Run one gate by name (talos.yaml or built-ins). Failure → Blocked; "
+            "success lifts an existing block."
         ),
         "inputSchema": {
             "type": "object",
@@ -417,10 +381,8 @@ TOOLS: list[dict] = [
     {
         "name": "run_all_gates",
         "description": (
-            "Runs ALL gates from talos.yaml sequentially. "
-            "On the first fail_fast failure — the task goes to Blocked, remaining gates are "
-            "skipped. At 100%% success — if the task was Blocked, the block is lifted -> In "
-            "Progress. The canonical readiness check before finalize_task."
+            "Run all gates sequentially (fail_fast, Blocked on first failure). "
+            "Canonical readiness check before finalize_task."
         ),
         "inputSchema": {
             "type": "object",
@@ -437,10 +399,8 @@ TOOLS: list[dict] = [
     {
         "name": "suggest_improvements",
         "description": (
-            "Generate deterministic codebase improvement suggestions (Code Advisor). "
-            "Analyzes god-file proximity (SLOC > 200/350), test coverage gaps, hexagonal "
-            "boundary violations of the core, open TODOs and static typing deficits. "
-            "Returns a ranked P0/P1/P2 report with concrete files and fix instructions."
+            "Deterministic codebase improvement report (god-files, test gaps, boundary "
+            "violations, TODOs) as ranked P0/P1/P2 fixes."
         ),
         "inputSchema": {
             "type": "object",
@@ -459,10 +419,8 @@ TOOLS: list[dict] = [
     {
         "name": "enhance_prompt",
         "description": (
-            "Turn a raw user prompt into a strict engineering spec (Prompt Enhancer). "
-            "Detects the task type (feature, bugfix, refactoring, security, optimization), "
-            "injects mandatory TALOS invariants (diff <= 250 lines, SLOC <= 350, pure core "
-            "without I/O, no Any), builds a TDD verification plan and a stepwise DAG."
+            "Expand a raw prompt into a strict engineering spec with TALOS invariants, "
+            "TDD verification plan and stepwise DAG."
         ),
         "inputSchema": {
             "type": "object",
@@ -483,49 +441,48 @@ TOOLS: list[dict] = [
     {
         "name": "format_commit_message",
         "description": (
-            "Generate a structured Conventional Commit message based on a Chronos task card. "
-            "Includes inferred or explicit type, scope, title summary, action tag [closes: <id>], "
-            "subtasks checklist, invariants, gates, and task metadata."
+            "Build a Conventional Commit message from a task card (type, scope, "
+            "[closes: <id>], subtask checklist, invariants)."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "id": {
                     "type": "string",
-                    "description": "Task ID (or exact title). If omitted, uses active In Progress / Ready task.",
+                    "description": "Task ID or exact title (default: active task).",
                 },
                 "type": {
                     "type": "string",
-                    "description": "Commit type: feat, fix, refactor, test, docs, chore, perf, ci, build, style, etc. (auto-inferred if omitted).",
+                    "description": "Commit type (feat/fix/...; auto-inferred).",
                 },
                 "scope": {
                     "type": "string",
-                    "description": "Commit scope, e.g. mcp, core, store, api, tui (auto-inferred if omitted).",
+                    "description": "Commit scope (mcp/core/store/...; auto-inferred).",
                 },
                 "summary": {
                     "type": "string",
-                    "description": "Short commit summary (auto-cleaned from task title if omitted).",
+                    "description": "Short commit summary (auto from title).",
                 },
                 "action": {
                     "type": "string",
                     "enum": ["closes", "fixes", "refs", "none"],
-                    "description": "Task linkage action tag in header: closes -> [closes: <id>], fixes -> [fixes: <id>], refs -> [task: <id>], none -> no tag. Default: closes.",
+                    "description": "Task linkage tag (default closes).",
                 },
                 "include_subtasks": {
                     "type": "boolean",
-                    "description": "Whether to include subtasks checklist in the commit body (default: true).",
+                    "description": "Include subtask checklist (default true).",
                 },
                 "include_invariants": {
                     "type": "boolean",
-                    "description": "Whether to include invariants and gates in the commit body (default: true).",
+                    "description": "Include invariants and gates (default true).",
                 },
                 "breaking_change": {
                     "type": "string",
-                    "description": "Optional description of a breaking change for the BREAKING CHANGE footer/section.",
+                    "description": "BREAKING CHANGE footer text.",
                 },
                 "body": {
                     "type": "string",
-                    "description": "Optional extra body text to append to the commit description.",
+                    "description": "Extra commit body text.",
                 },
             },
         },

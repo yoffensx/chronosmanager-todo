@@ -16,7 +16,6 @@ from chronos_store.chronos_sqlite import (
 
 from chronos_mcp.audit import audit_tool_call
 from chronos_mcp.dispatch import execute_tool
-from chronos_mcp.piggybacking import format_focus_footer
 from chronos_mcp.schemas import TOOLS
 
 _STORE_CACHE: ChronosTaskStore | None = None
@@ -109,26 +108,6 @@ def dispatch_tool(
     return execute_tool(norm_name, call_args, store, ctx.perms, ctx.op_id)
 
 
-_MUTATING_TOOLS = frozenset(
-    {
-        "update_subtask",
-        "create_subtask",
-        "move_task",
-        "renew_lease",
-        "release_lease",
-        "finalize_task",
-        "format_commit_message",
-        "run_gate",
-        "run_all_gates",
-        "init_repo",
-        "set_active_board",
-        "delete_board",
-        "update_task",
-        "create_task",
-    }
-)
-
-
 def create_server() -> Server:
     if Server is None:
         raise RuntimeError("MCP package not installed")
@@ -148,15 +127,7 @@ def create_server() -> Server:
                 asyncio.to_thread(dispatch_tool, name, arguments, None, ctx),
                 timeout=timeout_sec,
             )
-            out_str = (
-                json.dumps(res, ensure_ascii=False, indent=2) if not isinstance(res, str) else res
-            )
-            if norm not in _MUTATING_TOOLS:
-                session_arg = str((arguments or {}).get("session") or "")
-                footer = await asyncio.to_thread(format_focus_footer, _store(), session_arg)
-                text = f"{out_str}\n\n{footer}" if footer else out_str
-            else:
-                text = out_str
+            text = json.dumps(res, ensure_ascii=False, indent=2) if not isinstance(res, str) else res
         except asyncio.TimeoutError:
             text = f"Error: Tool '{name}' timed out"
             # Поток с execute_tool убит по таймауту — квитанцию пишет транспорт

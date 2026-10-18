@@ -14,13 +14,14 @@
 ### Инварианты
 1. **SSOT задач:** Хранилище `todo.db` недоступно агенту через обычный шелл; все операции выполняются через инструменты `chronos__*`.
 2. **Строгий жизненный цикл:** `To Do` → `Ready` → `In Progress` ↔ `Blocked` → `Done`. Прямой перенос в `Done` заблокирован; завершение задачи возможно **исключительно** через `chronos__finalize_task`.
-3. **Phase-Aware Masking:** Инструменты завершения (`finalize_task`, `run_all_gates`) динамически скрываются из каталога `tools/list`, пока есть незакрытые подзадачи (`done=false`).
-4. **Tool Response Piggybacking:** К каждому ответу инструмента прикрепляется актуальный статус активного шага `[TALOS] [N/M ✓]`.
-5. **Auto-inject Session Context:** При холодном старте сессии контекст активной задачи автоматически внедряется в начало ответа.
+3. **Полный каталог `tools/list`:** Маскирование отключено — клиенты MCP кэшируют список инструментов, динамическое скрытие ломаёт схемы; фазу задачи и незакрытые подзадачи проверяет `finalize_task`.
+4. **Чистые ответы тулов (no piggybacking):** Ответ инструмента содержит только запрошенные данные — без приписываемых плашек `[TALOS] [N/M ✓]` и директив; фокус шага формирует клиентский агент.
+6. **Мягкие фолбэки (no dead-ends):** `move_task(column=Done)` сам финализирует карточку, готовую к закрытию (все сабтаски закрыты; активный лиз переиспользуется автоматически) — иначе прежний честный `ValueError` с текстом `finalize_task`; `update_subtask` мягко резолвит подзадачу (точный id → title → регистронезависимо → уникальный substring), неоднозначность отклоняется, а не роняет сессию; дефолтный TTL лизов — 300 сек.
+7. **Постоянные коннекты SQLite:** Каждый поток store держит один долгоживущий WAL-коннект (`check_same_thread=False`), PRAGMA выставляются один раз — connection churn на каждый вызов устранён.
 
 ---
 
-## 🛠️ Матрица 16 инструментов (`chronos__*`)
+## 🛠️ Матрица инструментов (`chronos__*`)
 
 | # | Инструмент | Параметры | Назначение |
 |:-:|:---|:---|:---|
@@ -29,9 +30,9 @@
 | 3 | `chronos__list_boards` | `project?: str` | Список канбан-досок с фильтрацией по проекту. |
 | 4 | `chronos__create_task` | `title`, `project?`, `column?`, `description?`, `priority?`, `depends_on?` | Создание карточки задачи. По умолчанию попадает в `Ready`. С `depends_on` удерживается в `To Do` до fan-in. |
 | 5 | `chronos__update_task` | `id`, `title?`, `description?`, `priority?` | Обновление метаданных задачи. |
-| 6 | `chronos__move_task` | `id`, `column` | Перемещение задачи (`To Do`, `Ready`, `In Progress`, `Blocked`). Перевод в `Done` аппаратно запрещён. |
+| 6 | `chronos__move_task` | `id`, `column` | Перемещение задачи (`To Do`, `Ready`, `In Progress`, `Blocked`). `column=Done` закрывает готовую карточку через контракт `finalize_task` (незаполненные сабтаски → честная ошибка). |
 | 7 | `chronos__create_subtask` | `task_id`, `title` | Декомпозиция активной задачи на шаги чеклиста. |
-| 8 | `chronos__update_subtask` | `id`, `title?`, `done?` | Отметка прогресса выполнения шага (`done=true`). |
+| 8 | `chronos__update_subtask` | `id`, `title?`, `done?` | Отметка прогресса выполнения шага (`done=true`). Подзадача резолвится мягко: точный id → title → регистронезависимо → уникальный подстрочный фрагмент. |
 | 9 | `chronos__search_tasks` | `query`, `project?` | Полнотекстовый поиск по задачам. |
 | 10 | `chronos__format_commit_message` | `id?`, `type?`, `scope?`, `summary?`, `action?`, `include_subtasks?`, `include_invariants?`, `breaking_change?`, `body?` | **Детерминированный генератор Conventional Commit сообщений** по карточке задачи: автоматический инференс типа (`feat`, `fix`, `refactor` и др.), скоупа, очистка заголовка, action-тег `[closes: <id>]` / `[fixes: <id>]` / `[task: <id>]`, чеклист выполненных подзадач, инварианты и метаданные. Read-only. |
 | 11 | `chronos__run_gate` | `gate: str` | Детерминированный запуск указанного гейта из `talos.yaml`. |
@@ -49,6 +50,6 @@
 # Запуск stdio сервера
 python -m chronos_mcp.server
 
-# Тестирование в составе TALOS
-pytest apps/talos/tests/test_chronos_ssot.py
+# Python-тесты (store + MCP)
+uv run pytest packages/chronos-store/tests apps/chronos-mcp/tests
 ```

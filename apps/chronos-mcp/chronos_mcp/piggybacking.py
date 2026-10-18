@@ -1,4 +1,9 @@
-"""Модуль Tool Response Piggybacking & Session Context Auto-inject (ADR-0008)."""
+"""Модуль Tool Response Piggybacking & Session Context Auto-inject (ADR-0008).
+
+DEPRECATED: не подключается к контрактному пути call_tool (server.py) —
+ответы инструментов обязаны оставаться чистыми. Функция сохраняется как
+библиотечная util-фича с собственными red-тестами до планового вывода.
+"""
 
 from __future__ import annotations
 

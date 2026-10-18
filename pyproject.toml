@@ -4,3 +4,9 @@
 # добавляет ПОТРЕБИТЕЛЬ (talos), включая gate-инструменты (см. handlers.py).
 [tool.uv.workspace]
 members = ["apps/chronos-mcp", "packages/chronos-store", "services/chronos-api"]
+
+[tool.pytest.ini_options]
+# Репо-локальный basetemp: глобальный %TEMP%/pytest-basetemp общий для всех
+# репозиториев машины, конкурентные pytest-прогоны другого репо держат файлы
+# открытыми и срывают cleanup (WinError 32) у всех последующих прогонов.
+addopts = "--basetemp=.pytest_tmp"

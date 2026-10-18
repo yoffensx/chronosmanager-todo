@@ -193,7 +193,7 @@ class SqliteLeaseManager:
         con: sqlite3.Connection,
         task_id: str,
         holder: str,
-        ttl_seconds: int = 1800,
+        ttl_seconds: int = 300,
         force: bool = False,
     ) -> TaskLease:
         cls.ensure_tables(con)
@@ -277,7 +277,7 @@ class SqliteLeaseManager:
         task_id: str,
         holder: str,
         generation: int | None = None,
-        ttl_seconds: int = 1800,
+        ttl_seconds: int = 300,
     ) -> TaskLease:
         cls.ensure_tables(con)
         now_dt = datetime.datetime.now(datetime.timezone.utc)
@@ -381,7 +381,7 @@ class SqliteLeaseManager:
         task_id: str,
         subtask_id: str,
         holder: str,
-        ttl_seconds: int = 1800,
+        ttl_seconds: int = 300,
         branch: str | None = None,
         force: bool = False,
     ) -> SubtaskLease:
@@ -464,7 +464,7 @@ class SqliteLeaseManager:
         subtask_id: str,
         holder: str,
         generation: int | None = None,
-        ttl_seconds: int = 1800,
+        ttl_seconds: int = 300,
     ) -> SubtaskLease:
         cls.ensure_tables(con)
         now_dt = datetime.datetime.now(datetime.timezone.utc)
