@@ -372,6 +372,32 @@ class SqliteLeaseManager:
         ).fetchone()
         return str(row["result_json"]) if row else None
 
+    @classmethod
+    def get_idempotency_con(cls, con: sqlite3.Connection, key: str) -> str | None:
+        """Чтение квитанции в чужой транзакции без промежуточного commit."""
+        row = con.execute(
+            "SELECT result_json FROM idempotency_keys WHERE key = ?", (key,)
+        ).fetchone()
+        return str(row["result_json"]) if row else None
+
+    @classmethod
+    def record_idempotency_con(
+        cls, con: sqlite3.Connection, key: str, operation: str, result_json: str
+    ) -> None:
+        """Атомарная запись квитанции в чужой транзакции (INSERT OR IGNORE).
+
+        OR IGNORE (а не REPLACE) сохраняет квитанцию первого победителя:
+        повторный конкурентный вызов с тем же ключом не перезатирает результат.
+        """
+        now_iso = (
+            datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+        )
+        con.execute(
+            "INSERT OR IGNORE INTO idempotency_keys (key, operation, result_json, created_at) "
+            "VALUES (?, ?, ?, ?)",
+            (key, operation, result_json, now_iso),
+        )
+
     # -- Subtask-Level Leases (Non-blocking parallel worker leases) -----------
 
     @classmethod

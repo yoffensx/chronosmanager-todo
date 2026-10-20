@@ -127,7 +127,9 @@ def create_server() -> Server:
                 asyncio.to_thread(dispatch_tool, name, arguments, None, ctx),
                 timeout=timeout_sec,
             )
-            text = json.dumps(res, ensure_ascii=False, indent=2) if not isinstance(res, str) else res
+            text = (
+                json.dumps(res, ensure_ascii=False, indent=2) if not isinstance(res, str) else res
+            )
         except asyncio.TimeoutError:
             text = f"Error: Tool '{name}' timed out"
             # Поток с execute_tool убит по таймауту — квитанцию пишет транспорт

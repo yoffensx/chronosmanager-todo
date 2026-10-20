@@ -374,8 +374,11 @@ def _handle_move_task(
 
 
 def _try_autofinalize(
-    store: ChronosTaskStore, tid: str, args: dict[str, Any],
-    perms: frozenset[str], op_id: str,
+    store: ChronosTaskStore,
+    tid: str,
+    args: dict[str, Any],
+    perms: frozenset[str],
+    op_id: str,
 ) -> dict[str, Any] | None:
     """move_task(column=Done) без ступора: готовая к финализации задача
     закрывается через тот же контракт finalize_task.
@@ -656,6 +659,7 @@ def _handle_finalize_task(
         summary=args.get("summary"),
         force=bool(args.get("force")),
         lease_generation=gen,
+        idempotency_key=idemp or None,
     )
     sync_opencode_todos(store, tid, cwd=cwd, force_all_done=True)
     out["cleaned_worktrees"] = _cleanup_worktrees(cwd, tid)

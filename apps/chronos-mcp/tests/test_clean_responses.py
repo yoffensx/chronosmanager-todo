@@ -11,9 +11,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from chronos_mcp.server import ToolContext, dispatch_tool
-
 from chronos_store.chronos_sqlite import ChronosTaskStore
+
+from chronos_mcp.server import ToolContext, dispatch_tool
 
 _SERVER_SRC = Path(__file__).resolve().parents[1] / "chronos_mcp" / "server.py"
 

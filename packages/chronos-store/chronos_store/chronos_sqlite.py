@@ -605,8 +605,18 @@ class ChronosTaskStore(BaseTaskStore):
         summary: str | None = None,
         force: bool = False,
         lease_generation: int | None = None,
+        idempotency_key: str | None = None,
     ) -> dict[str, Any]:
         with self._write_conn() as con:
+            # B1/B2: идемпотентность атомарна на уровне стора — проверка и
+            # запись квитанции происходят в одной транзакции под
+            # process-сериализацией (SqliteWriteQueue). Конкурентные вызовы с
+            # одним ключом дают ровно один эффект и одну квитанцию.
+            if idempotency_key:
+                cached = SqliteLeaseManager.get_idempotency_con(con, idempotency_key)
+                if cached:
+                    cached_result: dict[str, Any] = json.loads(cached)
+                    return cached_result
             row = con.execute(
                 "SELECT t.board_id, t.title, c.name as cur_status FROM tasks t JOIN columns c ON c.id = t.column_id WHERE t.id = ? AND t.deleted_at IS NULL",
                 (task_id,),
@@ -683,6 +693,20 @@ class ChronosTaskStore(BaseTaskStore):
                             unblocked.append({"id": str(ch["id"]), "title": str(ch["title"])})
 
             self._sweep_done_window(con, bid)
+
+            result: dict[str, Any] = {
+                "id": task_id,
+                "status": "Done",
+                "completed_at": now,
+                "summary": summary,
+                "unblocked_children": unblocked,
+                "unblocked_count": len(unblocked),
+            }
+            if idempotency_key:
+                SqliteLeaseManager.record_idempotency_con(
+                    con, idempotency_key, "finalize_task", json.dumps(result)
+                )
+
             con.commit()
 
             try:
@@ -699,14 +723,7 @@ class ChronosTaskStore(BaseTaskStore):
             except Exception as exc:
                 logger.debug("card_finalized event not published for %s: %s", task_id, exc)
 
-            return {
-                "id": task_id,
-                "status": "Done",
-                "completed_at": now,
-                "summary": summary,
-                "unblocked_children": unblocked,
-                "unblocked_count": len(unblocked),
-            }
+            return result
 
     def _parse_dep_ids(self, raw: Any) -> list[str]:
         return SqliteLifecycle.parse_dep_ids(raw)

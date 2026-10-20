@@ -11,6 +11,7 @@ import inspect
 from pathlib import Path
 
 import pytest
+
 from chronos_store.chronos_sqlite import ChronosTaskStore
 from chronos_store.entities import Subtask, TaskCard
 
@@ -39,6 +40,7 @@ def _ready_with_sub(store: ChronosTaskStore, title: str) -> tuple[TaskCard, Subt
 
 
 # -- Store-слой: fuzzy-резолвинг -------------------------------------------
+
 
 def test_store_update_subtask_resolves_lower_case_title(store: ChronosTaskStore) -> None:
     card, sub = _ready_with_sub(store, "Нижний регистр резолвинг")
@@ -74,6 +76,7 @@ def test_store_resolve_subtask_id_api(store: ChronosTaskStore) -> None:
 
 # -- Store-слой: дефолтный TTL лизов ----------------------------------------
 
+
 def test_lease_default_ttl_is_300(store: ChronosTaskStore) -> None:
     sig = inspect.signature(store.acquire_lease)
     assert sig.parameters["ttl_seconds"].default == 300
@@ -82,6 +85,7 @@ def test_lease_default_ttl_is_300(store: ChronosTaskStore) -> None:
 
 
 # -- MCP-слой: авто-финализация move_task(Done) -----------------------------
+
 
 @requires_mcp
 def test_move_task_done_autofinalizes_ready_card(store: ChronosTaskStore) -> None:

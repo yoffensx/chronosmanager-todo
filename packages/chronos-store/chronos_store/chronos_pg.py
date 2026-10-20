@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import time
 import uuid
 from collections.abc import Iterator
@@ -212,9 +213,20 @@ class ChronosPgTaskStore:
             return True
 
     def finalize_task(
-        self, task_id: str, summary: str | None = None, force: bool = False
+        self,
+        task_id: str,
+        summary: str | None = None,
+        force: bool = False,
+        lease_generation: int | None = None,
+        idempotency_key: str | None = None,
     ) -> dict[str, Any]:
+        del force, lease_generation
         with self._conn() as con:
+            if idempotency_key:
+                cached = PgLeaseManager.get_idempotency(con, idempotency_key)
+                if cached:
+                    cached_result: dict[str, Any] = json.loads(cached)
+                    return cached_result
             row = con.execute(
                 "SELECT board_id FROM chronos.cards WHERE id = %s AND deleted_at IS NULL",
                 (_uuid(task_id),),
@@ -230,7 +242,17 @@ class ChronosPgTaskStore:
                 "UPDATE chronos.cards SET column_id = %s, completed_at = NOW(), updated_at = NOW() WHERE id = %s",
                 (cid, _uuid(task_id)),
             )
-            return {"id": task_id, "status": "Done", "completed_at": now, "summary": summary}
+            result: dict[str, Any] = {
+                "id": task_id,
+                "status": "Done",
+                "completed_at": now,
+                "summary": summary,
+            }
+            if idempotency_key:
+                PgLeaseManager.record_idempotency(
+                    con, idempotency_key, "finalize_task", json.dumps(result)
+                )
+            return result
 
     def update_task(
         self,

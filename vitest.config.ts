@@ -17,7 +17,10 @@ export default defineConfig({
 			},
 			{
 				find: "@chronos/i18n",
-				replacement: path.resolve(import.meta.dirname, "./packages/i18n/src/i18n.ts"),
+				replacement: path.resolve(
+					import.meta.dirname,
+					"./packages/i18n/src/i18n.ts",
+				),
 			},
 			{
 				find: "@chronos/ui",
@@ -33,11 +36,17 @@ export default defineConfig({
 			},
 			{
 				find: "@chronos/storage/src",
-				replacement: path.resolve(import.meta.dirname, "./packages/storage/src"),
+				replacement: path.resolve(
+					import.meta.dirname,
+					"./packages/storage/src",
+				),
 			},
 			{
 				find: "@chronos/storage",
-				replacement: path.resolve(import.meta.dirname, "./packages/storage/src"),
+				replacement: path.resolve(
+					import.meta.dirname,
+					"./packages/storage/src",
+				),
 			},
 			{
 				find: "@chronos/features",
