@@ -111,10 +111,33 @@ def resolve_board_with_source(store: ChronosTaskStore, cwd: str | None = None) -
         if git_root not in search_dirs:
             search_dirs.append(git_root)
 
-    # 1. .chronos marker
+    # 1. .talos/board или .talos/task.md или .chronos маркер
     curr_marker_dir = eff_cwd
     marker_dirs = [curr_marker_dir, *curr_marker_dir.parents]
     for d in marker_dirs:
+        tb = d / ".talos" / "board"
+        if tb.is_file():
+            try:
+                val = tb.read_text(encoding="utf-8").strip()
+                if val:
+                    n = normalize_board_name(val)
+                    return BOARD_ALIASES.get(n, n), "dot_talos_board"
+            except Exception:
+                pass
+
+        tm = d / ".talos" / "task.md"
+        if tm.is_file():
+            try:
+                for line in tm.read_text(encoding="utf-8").splitlines():
+                    clean = line.strip()
+                    if clean.startswith("board:"):
+                        val = clean[6:].strip().strip('"').strip("'")
+                        if val:
+                            n = normalize_board_name(val)
+                            return BOARD_ALIASES.get(n, n), "dot_talos_task_md"
+            except Exception:
+                pass
+
         m = d / ".chronos"
         if m.is_file():
             try:
@@ -128,21 +151,28 @@ def resolve_board_with_source(store: ChronosTaskStore, cwd: str | None = None) -
             except Exception:
                 pass
 
-    # 2. talos.yaml
+    # 2. talos.yaml (проверяем project: и name:)
     for d in search_dirs:
         t = d / "talos.yaml"
         if t.is_file():
             try:
                 for line in t.read_text(encoding="utf-8").splitlines():
-                    if line.strip().startswith("project:"):
-                        val = line.split(":", 1)[1].strip().strip('"').strip("'")
-                        if val:
+                    clean = line.strip()
+                    if clean.startswith(("project:", "name:")):
+                        val = clean.split(":", 1)[1].strip().strip('"').strip("'")
+                        if val and val in CANONICAL_BOARDS:
                             n = normalize_board_name(val)
                             return BOARD_ALIASES.get(n, n), "talos_yaml"
             except Exception:
                 pass
 
-    # 3. Active board in DB
+    # 3. Репозиторная изоляция по имени корня git (если совпадает с канонической доской)
+    if git_root:
+        norm_root = normalize_board_name(git_root.name.lower())
+        if norm_root in CANONICAL_BOARDS:
+            return norm_root, "git_root"
+
+    # 4. Active board in DB
     try:
         act = store.get_active_board()
         if act and act.get("name"):
