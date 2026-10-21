@@ -98,13 +98,12 @@ class ChronosTaskStore(BaseTaskStore):
     def _init_db(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self._thread_conn() as con:
-            if self._schema_is_current(con):
-                return  # fast-path: миграции/бэкфиллы/reaper уже применены ранее
-            self._reject_legacy_v1(con)
-            self._apply_migrations(con)
-            self._ensure_dependency_ids_column(con)
-            self._ensure_spec_json_column(con)
-            SqliteLeaseManager.ensure_tables(con)
+            if not self._schema_is_current(con):
+                self._reject_legacy_v1(con)
+                self._apply_migrations(con)
+                self._ensure_dependency_ids_column(con)
+                self._ensure_spec_json_column(con)
+                SqliteLeaseManager.ensure_tables(con)
             self._normalize_legacy_lifecycle(con)
             self._sweep_all_done_windows(con)
             con.commit()
@@ -174,8 +173,8 @@ class ChronosTaskStore(BaseTaskStore):
 
     @contextmanager
     def _conn(self) -> Iterator[sqlite3.Connection]:
-        """Поток-локальный persistent коннект с семантикой `with con`:
-        успешный выход — COMMIT, исключение — ROLLBACK, коннект не закрывается.
+        """Поток-локальный коннект с семантикой `with con`:
+        успешный выход — COMMIT, исключение — ROLLBACK, на выходе из внешнего контекста — закрытие.
         """
         con = self._thread_conn()
         self._local.depth += 1
@@ -189,6 +188,11 @@ class ChronosTaskStore(BaseTaskStore):
             raise
         finally:
             self._local.depth -= 1
+            if self._local.depth == 0:
+                try:
+                    con.close()
+                finally:
+                    self._local.con = None
 
     @contextmanager
     def _write_conn(self) -> Iterator[sqlite3.Connection]:
