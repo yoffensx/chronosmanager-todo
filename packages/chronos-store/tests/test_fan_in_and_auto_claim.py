@@ -75,14 +75,14 @@ def test_get_context_read_only_without_session_and_claim_with_flag(
     card = _ready_with_subtask(store, "auto-claim цель")
 
     # Read-only: задача остаётся в Ready, лока нет
-    text = get_context_handler(store, {})
+    text = get_context_handler(store, {"project": "talos"})
     assert card.id in text
     ro = store.get_task(card.id)
     assert ro is not None and ro.status == "Ready"
     assert not store.is_locked(card.id, session_id="other-session")
 
     # Явный claim: промоция In Progress + лок за сессией
-    text = get_context_handler(store, {"claim": True})
+    text = get_context_handler(store, {"claim": True, "project": "talos"})
     assert card.id in text
     claimed = store.get_task(card.id)
     assert claimed is not None and claimed.status == "In Progress"
@@ -96,7 +96,7 @@ def test_get_context_skips_card_without_subtasks(store: ChronosTaskStore, locks_
     bare = store.create_task("talos", "без подзадач", column="Ready")
     good = _ready_with_subtask(store, "декомпозированная")
 
-    get_context_handler(store, {"claim": True})
+    get_context_handler(store, {"claim": True, "project": "talos"})
 
     assert store.get_task(bare.id).status == "Ready"  # type: ignore[union-attr]
     assert store.get_task(good.id).status == "In Progress"  # type: ignore[union-attr]
@@ -114,18 +114,24 @@ def test_get_context_db_backed_lock_cross_workspace_race(tmp_path: Path) -> None
     card = _ready_with_subtask(store_ws1, "общая задача")
 
     # Сессия 1 из workspace 1 забирает задачу
-    res1 = get_context_handler(store_ws1, {"session": "session-ws-1", "agent": "agent-1"})
+    res1 = get_context_handler(
+        store_ws1, {"session": "session-ws-1", "agent": "agent-1", "project": "talos"}
+    )
     assert card.id in res1
     task1 = store_ws1.get_task(card.id)
     assert task1 is not None and task1.status == "In Progress"
 
     # Сессия 2 из workspace 2 обращается к той же БД
-    res2 = get_context_handler(store_ws2, {"session": "session-ws-2", "agent": "agent-2"})
+    res2 = get_context_handler(
+        store_ws2, {"session": "session-ws-2", "agent": "agent-2", "project": "talos"}
+    )
     assert "Все доступные задачи залочены другими сессиями" in res2
     assert "session-ws-2" in res2
 
     # Сессия 1 повторно обращается и успешно получает свою захваченную задачу
-    res1_re = get_context_handler(store_ws1, {"session": "session-ws-1", "agent": "agent-1"})
+    res1_re = get_context_handler(
+        store_ws1, {"session": "session-ws-1", "agent": "agent-1", "project": "talos"}
+    )
     assert card.id in res1_re
 
 
@@ -140,7 +146,7 @@ def test_get_context_db_backed_lock_release_and_reclaim(tmp_path: Path) -> None:
     card = _ready_with_subtask(store_ws1, "переходящая задача")
 
     # Сессия 1 забирает задачу
-    res1 = get_context_handler(store_ws1, {"session": "session-ws-1"})
+    res1 = get_context_handler(store_ws1, {"session": "session-ws-1", "project": "talos"})
     assert card.id in res1
 
     # Сессия 1 освобождает лок
@@ -150,5 +156,5 @@ def test_get_context_db_backed_lock_release_and_reclaim(tmp_path: Path) -> None:
     # В статусе In Progress: get_session_task найдет ее если перепривязать или вызвать acquire_lock
     # Либо возвращаем в Ready для auto-claim
     store_ws1.set_task_status(card.id, "Ready")
-    res2 = get_context_handler(store_ws2, {"session": "session-ws-2"})
+    res2 = get_context_handler(store_ws2, {"session": "session-ws-2", "project": "talos"})
     assert card.id in res2

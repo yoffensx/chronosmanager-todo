@@ -131,6 +131,8 @@ def test_idempotency_keys_c21(store: ChronosTaskStore) -> None:
 def test_get_context_injects_lease_generation(store: ChronosTaskStore) -> None:
     task_id = _create_ready_task(store, "Context Injection Task")
 
-    res_yaml = get_context_handler(store, {"session": "session-test-alpha"})
+    res_yaml = get_context_handler(
+        store, {"session": "session-test-alpha", "project": "talos"}
+    )
     assert task_id in res_yaml
     assert "lease_generation: 1" in res_yaml

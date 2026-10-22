@@ -38,7 +38,7 @@ TOOLS: list[dict] = [
     },
     {
         "name": "set_active_board",
-        "description": "Set the board as the current active working board (agent focus).",
+        "description": "Set the current working board (used for routing new tasks).",
         "inputSchema": {
             "type": "object",
             "required": ["project"],
@@ -122,8 +122,7 @@ TOOLS: list[dict] = [
         "name": "create_task",
         "description": (
             "Create one task card (one feature/module = one card). description is a "
-            "detailed spec (>= 50 chars): goal, file paths, DoD, invariants. "
-            "Right after create_task ALWAYS call create_subtask to decompose."
+            "detailed spec (>= 50 chars): goal, file paths, DoD, invariants."
         ),
         "inputSchema": {
             "type": "object",
@@ -204,8 +203,8 @@ TOOLS: list[dict] = [
     {
         "name": "create_subtask",
         "description": (
-            "Add a subtask right after create_task: a specific atomic step (>= 10 chars) "
-            "with module, files and DoD. Vague steps are rejected."
+            "Add a subtask: one atomic step (>= 10 chars) with module, files and DoD. "
+            "Vague steps are rejected."
         ),
         "inputSchema": {
             "type": "object",
@@ -250,8 +249,8 @@ TOOLS: list[dict] = [
     {
         "name": "update_subtask",
         "description": (
-            "Mark a subtask done after finishing each step. subtask accepts exact id or "
-            "title (fuzzy fallback). When all are done — run_all_gates, then finalize_task."
+            "Mark a subtask done. subtask accepts exact id or title (fuzzy fallback). "
+            "With all subtasks done the card becomes finalizable."
         ),
         "inputSchema": {
             "type": "object",
@@ -279,10 +278,9 @@ TOOLS: list[dict] = [
     {
         "name": "get_context",
         "description": (
-            "CALL THIS FIRST. Returns the active task (title, checklist, scope) or "
-            "claims it: bare call = read-only; with session/agent = atomic claim "
-            "Ready → In Progress with lease; claim=true forces claim; task_id binds "
-            "to that exact card."
+            "Returns the active task (title, checklist, scope) or claims it: bare call = "
+            "read-only; with session/agent = atomic claim Ready → In Progress with lease; "
+            "claim=true forces claim; task_id binds to that exact card."
         ),
         "inputSchema": {
             "type": "object",
@@ -290,6 +288,10 @@ TOOLS: list[dict] = [
                 "session": {"type": "string"},
                 "agent": {"type": "string"},
                 "project": {"type": "string"},
+                "cwd": {
+                    "type": "string",
+                    "description": "Working directory for board auto-detection (default: TALOS_CWD or process cwd).",
+                },
                 "task_id": {"type": "string"},
                 "subtask_id": {
                     "type": "string",
@@ -318,8 +320,8 @@ TOOLS: list[dict] = [
     {
         "name": "finalize_task",
         "description": (
-            "The only path to Done. Runs all gates first (fail → Blocked); at green "
-            "gates verifies subtasks, sets completed_at, writes the audit. "
+            "Finalize a task: runs all gates first (fail → Blocked); at green gates "
+            "verifies subtasks, sets completed_at, writes the audit. "
             "skip_gates=true only together with force=true (requires reason)."
         ),
         "inputSchema": {
@@ -381,8 +383,7 @@ TOOLS: list[dict] = [
     {
         "name": "run_all_gates",
         "description": (
-            "Run all gates sequentially (fail_fast, Blocked on first failure). "
-            "Canonical readiness check before finalize_task."
+            "Run all gates sequentially (fail_fast, Blocked on first failure)."
         ),
         "inputSchema": {
             "type": "object",

@@ -305,6 +305,25 @@ def _read_only_context(store: ChronosTaskStore, project: str | None, cwd: str) -
         )
 
 
+# Источники маршрутизации, которым можно доверять при выборе борды по cwd.
+# Глобальные догадки (active_task, fallback_default) сюда не входят: они
+# подставили бы чужую карточку из другой доски.
+_TRUSTED_ROUTING_SOURCES = frozenset(
+    {
+        "dot_talos_board",
+        "dot_talos_task_md",
+        "dot_chronos",
+        "talos_yaml",
+        "git_root",
+        "git_remote",
+        "env_var",
+        "path_scan",
+        "path_match",
+        "active_board",
+    }
+)
+
+
 def get_context_handler(store: ChronosTaskStore, args: dict[str, Any]) -> str:
     """Оконная проекция активной задачи с поддержкой Zero-Trust Task Leases (ADR-0013).
 
@@ -317,14 +336,14 @@ def get_context_handler(store: ChronosTaskStore, args: dict[str, Any]) -> str:
     agent = str(args.get("agent")) if args.get("agent") else None
     requested_task_id = str(args["task_id"]) if args.get("task_id") else None
     requested_subtask_id = str(args["subtask_id"]) if args.get("subtask_id") else None
-    cwd_param = args.get("cwd") or os.environ.get("TALOS_CWD")
+    cwd_param = args.get("cwd") or os.environ.get("TALOS_CWD") or os.getcwd()
     project = str(args["project"]) if args.get("project") else None
     if not project and cwd_param:
         try:
             from chronos_mcp.dispatch import resolve_board_with_source
 
             b, src = resolve_board_with_source(store, str(cwd_param))
-            if src in ("talos_yaml", "path_match", "active_board"):
+            if src in _TRUSTED_ROUTING_SOURCES:
                 project = b
         except Exception:
             project = None

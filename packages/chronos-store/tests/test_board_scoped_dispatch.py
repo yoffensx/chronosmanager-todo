@@ -1,8 +1,10 @@
 """Board-scoped dispatch get_context (Ф7, факт 2026-10-11): project-аргумент.
 
-Без project — прежнее глобальное поведение: первая In Progress карточка
-ЛЮБОЙ борды перебивает Ready-очередь целевой борды (живой кейс: In Progress
-на argus-bot перебила Ready-карточку aegis-harness, lease ушёл не туда).
+Store-уровень без project сохраняет глобальное поведение: первая In Progress
+карточка ЛЮБОЙ борды перебивает Ready-очередь целевой борды (живой кейс:
+In Progress на argus-bot перебила Ready-карточку aegis-harness, lease ушёл
+не туда). get_context без project определяет борду по cwd (маркеры, talos.yaml,
+git root, active board) и ограничивает проекцию этой бордой.
 С project — active-проекция и кандидаты ограничены одной бордой; поведение
 паритета сигнатур с портом talos_core.ports.get_ready_candidates(project).
 """
@@ -158,3 +160,22 @@ def test_task_id_unknown_returns_error(store: ChronosTaskStore, locks_path: Path
 
     assert out.startswith("Error")
     assert "not found" in out
+
+
+def test_get_context_routes_by_cwd_instead_of_global_active(
+    store: ChronosTaskStore, locks_path: Path, tmp_path: Path
+) -> None:
+    """Bare get_context не подставляет In Progress чужой доски."""
+
+    from chronos_mcp.handlers import get_context_handler
+
+    repo = tmp_path / "talos"
+    repo.mkdir()
+    (repo / ".git").mkdir()
+    store.create_task("talos", "задача своей доски", column="In Progress")
+    store.create_task("argus-bot", "чужая глобально-активная", column="In Progress")
+
+    out = get_context_handler(store, {"cwd": str(repo)})
+
+    assert "задача своей доски" in out
+    assert "чужая глобально-активная" not in out
