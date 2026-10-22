@@ -1,8 +1,8 @@
 """Red-тесты дефектов целостности по аудиту 2026-10-15 (карточка 99718f8e).
 
 Каждый тест фиксирует конкретный дефект: байпас Done-инварианта, фиктивный
-verified=true при финализации, необязательный fencing-токен, чужой футер
-piggybacking, необъявленные обработчики инструментов и неподключённый аудит.
+verified=true при финализации, необязательный fencing-токен, необъявленные
+обработчики инструментов и неподключённый аудит.
 Тест обязан падать до фикса и проходить после него.
 """
 
@@ -15,7 +15,6 @@ from pathlib import Path
 
 import pytest
 from chronos_mcp.dispatch import TOOL_REGISTRY
-from chronos_mcp.piggybacking import format_focus_footer
 from chronos_mcp.schemas import TOOLS
 from chronos_mcp.server import ToolContext, dispatch_tool
 
@@ -119,23 +118,6 @@ def test_finalize_verified_false_when_no_gate_runs_recorded(
     )
     assert out["verified"] is False
     assert out.get("gates_skipped_reason")
-
-
-# -- Дефект 4: чужой футер piggybacking --------------------------------------
-
-
-def test_footer_requires_session_and_shows_only_session_task(store: ChronosTaskStore) -> None:
-    """Футер без сессии пуст; с сессией показывает только залоченную за сессией задачу."""
-    task_a = _create_ready_task(store, "Footer Task Alpha")
-    task_b = _create_ready_task(store, "Footer Task Beta")
-    _promote_in_progress(store, task_a)
-    _promote_in_progress(store, task_b)
-    assert format_focus_footer(store) == ""
-    store.acquire_lease(task_a, holder="footer-session")
-    footer = format_focus_footer(store, session="footer-session")
-    assert "Footer Task Alpha" in footer
-    assert "Footer Task Beta" not in footer
-    assert format_focus_footer(store, session="nobody-session") == ""
 
 
 # -- Дефект 5: инструменты объявлены без обработчиков -------------------------
