@@ -54,6 +54,7 @@ TOOL_PERMISSIONS: dict[str, str] = {
     "get_context": "tasks:read",
     "audit_tasks": "tasks:read",
     "get_summary": "tasks:read",
+    "list_events": "tasks:read",
     "format_commit_message": "tasks:read",
     "suggest_improvements": "tasks:read",
     "enhance_prompt": "tasks:read",
@@ -552,10 +553,24 @@ def _handle_audit_tasks(
     store: ChronosTaskStore, args: dict[str, Any], perms: frozenset[str], op_id: str
 ) -> Any:
     project = str(args["project"]) if args.get("project") else None
-    result = dict(store.audit_tasks(project))
+    stale_raw = args.get("stale_days")
+    stale_days = float(stale_raw) if stale_raw is not None else 3.0
+    result = dict(store.audit_tasks(project, stale_days=stale_days))
     # Сводка колонок в том же ответе: Blocked/stale видны без второго вызова.
     result["summary"] = store.get_kanban_summary(project)
     return result
+
+
+@register_tool("list_events")
+def _handle_list_events(
+    store: ChronosTaskStore, args: dict[str, Any], perms: frozenset[str], op_id: str
+) -> Any:
+    since_raw = args.get("since_id")
+    since_id = int(since_raw) if since_raw is not None else 0
+    limit_raw = args.get("limit")
+    limit = int(limit_raw) if limit_raw is not None else 50
+    event_type = str(args["event_type"]) if args.get("event_type") else None
+    return store.list_events(since_id=since_id, limit=limit, event_type=event_type)
 
 
 @register_tool("get_summary")

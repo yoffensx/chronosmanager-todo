@@ -324,7 +324,15 @@ class ChronosTaskStore(BaseTaskStore):
                     summary[canon] += 1
             return summary
 
-    def audit_tasks(self, project: str | None = None) -> dict[str, Any]:
+    def audit_tasks(self, project: str | None = None, stale_days: float = 3.0) -> dict[str, Any]:
+        """Аудит доски: waiting по зависимостям + stale In Progress + Blocked.
+
+        Только чтение (в отличие от reaper: ничего не сбрасывает и не удаёт).
+        stale-критерий карточки In Progress: просроченный лиз (expires_at <
+        now) ИЛИ без лиза — updated_at/created_at старше stale_days суток.
+        """
+        if stale_days <= 0:
+            raise ValueError("stale_days: положительное число суток")
         with self._conn() as con:
             # Единый источник зависимостей — таблица task_dependencies; JSON-колонка
             # dependency_ids остаётся фолбэком для схем без таблицы.
@@ -349,19 +357,132 @@ class ChronosTaskStore(BaseTaskStore):
                         waiting.append(
                             {"id": tid, "title": titles.get(tid, tid), "open_dependencies": unfin}
                         )
-                return {"waiting": waiting}
-            rows = con.execute(
-                "SELECT t.id, t.title, t.dependency_ids FROM tasks t WHERE t.deleted_at IS NULL AND t.dependency_ids IS NOT NULL"
+            else:
+                rows = con.execute(
+                    "SELECT t.id, t.title, t.dependency_ids FROM tasks t WHERE t.deleted_at IS NULL AND t.dependency_ids IS NOT NULL"
+                ).fetchall()
+                waiting = []
+                for r in rows:
+                    deps = self._parse_dep_ids(r["dependency_ids"])
+                    unfin = self._unfinished_deps_count(con, deps)
+                    if unfin > 0:
+                        waiting.append(
+                            {"id": str(r["id"]), "title": str(r["title"]), "open_dependencies": unfin}
+                        )
+            result: dict[str, Any] = {"waiting": waiting}
+
+            board_filter, board_param = "", []
+            if project:
+                norm = normalize_board_name(project)
+                if norm in BOARD_ALIASES:
+                    norm = BOARD_ALIASES[norm]
+                board_filter = " AND b.name = ?"
+                board_param = [norm]
+
+            now_iso = (
+                datetime.datetime.now(datetime.timezone.utc)
+                .strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3]
+                + "Z"
+            )
+            stale_cutoff = (
+                (
+                    datetime.datetime.now(datetime.timezone.utc)
+                    - datetime.timedelta(days=stale_days)
+                )
+                .strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3]
+                + "Z"
+            )
+            in_prog = con.execute(
+                "SELECT t.id, t.title, tl.expires_at, t.updated_at, t.created_at "
+                "FROM tasks t JOIN columns c ON c.id = t.column_id "
+                "JOIN boards b ON b.id = t.board_id "
+                "LEFT JOIN task_leases tl ON tl.task_id = t.id "
+                "WHERE (c.kind = 'in_progress' OR c.name = 'In Progress') "
+                "AND t.deleted_at IS NULL AND t.archived_at IS NULL"
+                + board_filter,
+                board_param,
             ).fetchall()
-            waiting = []
-            for r in rows:
-                deps = self._parse_dep_ids(r["dependency_ids"])
-                unfin = self._unfinished_deps_count(con, deps)
-                if unfin > 0:
-                    waiting.append(
-                        {"id": str(r["id"]), "title": str(r["title"]), "open_dependencies": unfin}
+            stale = []
+            for r in in_prog:
+                exp = str(r["expires_at"]) if r["expires_at"] else None
+                updated = str(r["updated_at"] or r["created_at"] or "")
+                lease_expired = exp is not None and exp < now_iso
+                idle_stale = exp is None and (not updated or updated < stale_cutoff)
+                if lease_expired or idle_stale:
+                    stale.append(
+                        {
+                            "id": str(r["id"]),
+                            "title": str(r["title"]),
+                            "lease_expired": lease_expired,
+                            "last_update": updated or None,
+                        }
                     )
-            return {"waiting": waiting}
+            result["stale_in_progress"] = stale
+
+            blocked_rows = con.execute(
+                "SELECT t.id, t.title FROM tasks t "
+                "JOIN columns c ON c.id = t.column_id "
+                "JOIN boards b ON b.id = t.board_id "
+                "WHERE (c.kind = 'blocked' OR c.name = 'Blocked') "
+                "AND t.deleted_at IS NULL AND t.archived_at IS NULL"
+                + board_filter,
+                board_param,
+            ).fetchall()
+            result["blocked"] = [
+                {"id": str(r["id"]), "title": str(r["title"])} for r in blocked_rows
+            ]
+            return result
+
+    def list_events(
+        self, since_id: int = 0, limit: int = 50, event_type: str | None = None
+    ) -> dict[str, Any]:
+        """События outbox chronos_events новее since_id (свежие первыми).
+
+        Читающий доступ к persistent-журналу событий (card_finalized,
+        subtask_completed, task_reaped, lease_acquired, …) для клиентов,
+        которые не держат подписку. Таблицы нет (старая база) — пустой
+        ответ, не ошибка.
+        """
+        if limit <= 0:
+            raise ValueError("limit: положительное число")
+        if since_id < 0:
+            raise ValueError("since_id: неотрицательное число")
+        with self._conn() as con:
+            has_table = con.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='chronos_events'"
+            ).fetchone()
+            if not has_table:
+                return {"events": [], "last_id": int(since_id)}
+            query = (
+                "SELECT id, event_type, task_id, subtask_id, payload_json, "
+                "created_at, processed_at FROM chronos_events WHERE id > ?"
+            )
+            params: list[Any] = [int(since_id)]
+            if event_type:
+                query += " AND event_type = ?"
+                params.append(event_type)
+            query += " ORDER BY id DESC LIMIT ?"
+            params.append(int(limit))
+            rows = con.execute(query, params).fetchall()
+            events = []
+            for r in rows:
+                try:
+                    payload = json.loads(r["payload_json"])
+                except ValueError:
+                    payload = {}
+                events.append(
+                    {
+                        "id": int(r["id"]),
+                        "event_type": str(r["event_type"]),
+                        "task_id": str(r["task_id"]),
+                        "subtask_id": str(r["subtask_id"]) if r["subtask_id"] else None,
+                        "payload": payload,
+                        "created_at": str(r["created_at"]),
+                        "processed_at": str(r["processed_at"]) if r["processed_at"] else None,
+                    }
+                )
+            last_id = max((e["id"] for e in events), default=int(since_id))
+            return {"events": events, "last_id": last_id}
 
     def get_active_board(self) -> dict[str, Any] | None:
         with self._conn() as con:

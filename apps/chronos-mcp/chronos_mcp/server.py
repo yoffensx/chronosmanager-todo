@@ -74,15 +74,28 @@ def get_phase_tools(store: Any) -> list[dict]:
 def _as_tool(spec: dict[str, Any]) -> Any:
     """Конвертирует dict-спецификацию из schemas.TOOLS в mcp.types.Tool.
 
+    Zero-Trust аннотации (T1) из tool_registry_metadata: readOnlyHint для
+    read-тулв (risk=low), destructiveHint для lifecycle/гейтов (risk=high).
+
     Инвариант: list_tools обязан отдавать типизированные Tool — сырые dict
     роняют tools/list на mcp>=1.10 ('dict' object has no attribute 'name').
     """
     if Tool is None:  # pragma: no cover
         return spec
+    from mcp.types import ToolAnnotations
+
+    from chronos_mcp.schemas import tool_registry_metadata
+
+    risk = str(tool_registry_metadata(spec).get("risk", "medium"))
+    annotations = ToolAnnotations(
+        readOnlyHint=risk == "low",
+        destructiveHint=risk == "high",
+    )
     return Tool(
         name=spec["name"],
         description=spec.get("description") or spec["name"],
         inputSchema=spec.get("inputSchema") or {"type": "object", "properties": {}},
+        annotations=annotations,
     )
 
 
@@ -213,8 +226,19 @@ server = create_server() if Server is not None else None
 async def main():
     _configure_logging()
     server = create_server()
-    async with stdio_server() as (read_stream, write_stream):
-        await server.run(read_stream, write_stream, server.create_initialization_options())
+    from chronos_mcp.reaper import reap_interval_sec, run_reaper_loop
+
+    reaper_task = None
+    if reap_interval_sec() > 0:
+        reaper_task = asyncio.create_task(run_reaper_loop(get_store))
+    try:
+        async with stdio_server() as (read_stream, write_stream):
+            await server.run(
+                read_stream, write_stream, server.create_initialization_options()
+            )
+    finally:
+        if reaper_task is not None:
+            reaper_task.cancel()
 
 
 if __name__ == "__main__":

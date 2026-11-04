@@ -20,6 +20,12 @@
 6. **Постоянные коннекты SQLite:** Каждый поток store держит один долгоживущий WAL-коннект (`check_same_thread=False`), PRAGMA выставляются один раз — connection churn на каждый вызов устранён.
 7. **Верификация гейтов деградирует честно:** без установленного `talos_gates` финализация не блокируется молча — ответ несёт `verified=false` с причиной (`talos_gates_unavailable` / `no_gate_runs_recorded`); устаревший снапшот — жёсткий `ValueError`.
 
+### 🏷️ Аннотации tools/list (Zero-Trust T1)
+
+Каждый инструмент в `tools/list` несёт MCP-аннотации из реестра рисков:
+`readOnlyHint=true` для read-тулв (`risk=low`), `destructiveHint=true` для
+lifecycle/гейтов (`risk=high`: finalize_task, run_gate, run_all_gates).
+
 ### 🔔 Прогресс долгих операций (MCP-уведомления)
 
 `run_gate` / `run_all_gates` исполняются в worker-потоке и публикуют события
@@ -31,9 +37,16 @@
 
 Таймаут инструмента — `CHRONOS_TOOL_TIMEOUT` (сек, дефолт 120).
 
+### ♻️ Фоновый reaper лизов
+
+`reap_stale_tasks` дёргается не только при старте и на claim-пути `get_context`, но и
+фоново: каждые `CHRONOS_REAP_INTERVAL_SEC` секунд (дефолт 300; `0` — выкл) stale-карточки
+In Progress возвращаются в Ready, событие `task_reaped` уходит в outbox, итог — в лог
+(`logger="chronos.reaper"`, виден при `CHRONOS_LOG_LEVEL=INFO`).
+
 ---
 
-## 🛠️ Матрица инструментов (`chronos__*`, 26 опубликовано)
+## 🛠️ Матрица инструментов (`chronos__*`, 27 опубликовано)
 
 | # | Инструмент | Параметры | Назначение |
 |:-:|:---|:---|:---|
@@ -56,13 +69,14 @@
 | 17 | `chronos__renew_lease` | `task_id`, `session?` | Heartbeat лиза (TTL/3, ADR-0013). |
 | 18 | `chronos__release_lease` | `task_id`, `session?` | Освобождение лиза (задача возвращается в `Ready`). |
 | 19 | `chronos__get_summary` | `project?` | Канбан-сводка: счётчики карточек по каноническим колонкам (To Do/Ready/In Progress/Blocked/Done). |
-| 20 | `chronos__audit_tasks` | `project?`, `stale_days?` | Зависшие карточки по зависимостям + `summary` колонок в том же ответе. |
-| 21 | `chronos__format_commit_message` | `id?`, `type?`, `scope?`, … | Детерминированный Conventional Commit по карточке. Read-only. |
-| 22 | `chronos__suggest_improvements` | `path?` | Заглушка `not_available` — бэкенд (CodeAdvisor) поставляется `talos-core`. |
-| 23 | `chronos__enhance_prompt` | `prompt: str` | Заглушка `not_available` — бэкенд (PromptEnhancer) в `talos-core`. |
-| 24 | `chronos__run_gate` | `gate: str`, `task_id?`, `cwd?`, `session?` | Один гейт (`talos.yaml` или built-ins); провал → `Blocked`, успех снимает блок. События прогресса — см. выше. |
-| 25 | `chronos__run_all_gates` | `task_id?`, `cwd?`, `session?` | Полный пайплайн гейтов (tiered/parallel). События прогресса на каждый гейт. |
-| 26 | `chronos__finalize_task` | `task_id`, `force?`, `force_reason?` | **Единственный путь в Done**: 100% подзадач, верификация гейтов (git-снапшот), worktree GC, fan-in `unblocked_children`. |
+| 20 | `chronos__audit_tasks` | `project?`, `stale_days?` | Зависшие карточки: `waiting` по зависимостям, `stale_in_progress` (просроченный лиз или простой > stale_days), `blocked` — списками + `summary` колонок. Read-only: не сбрасывает (это делает reaper). |
+| 21 | `chronos__list_events` | `since_id?`, `limit?`, `event_type?` | Lifecycle-события из persistent outbox (`card_finalized`, `subtask_completed`, `task_reaped`, …) свежие первыми; poll-паттерн: `last_id` → `since_id`. |
+| 22 | `chronos__format_commit_message` | `id?`, `type?`, `scope?`, … | Детерминированный Conventional Commit по карточке. Read-only. |
+| 23 | `chronos__suggest_improvements` | `path?` | Заглушка `not_available` — бэкенд (CodeAdvisor) поставляется `talos-core`. |
+| 24 | `chronos__enhance_prompt` | `prompt: str` | Заглушка `not_available` — бэкенд (PromptEnhancer) в `talos-core`. |
+| 25 | `chronos__run_gate` | `gate: str`, `task_id?`, `cwd?`, `session?` | Один гейт (`talos.yaml` или built-ins); провал → `Blocked`, успех снимает блок. События прогресса — см. выше. |
+| 26 | `chronos__run_all_gates` | `task_id?`, `cwd?`, `session?` | Полный пайплайн гейтов (tiered/parallel). События прогресса на каждый гейт. |
+| 27 | `chronos__finalize_task` | `task_id`, `force?`, `force_reason?` | **Единственный путь в Done**: 100% подзадач, верификация гейтов (git-снапшот), worktree GC, fan-in `unblocked_children`. |
 
 Скрытый (зарегистрирован, не опубликован): `delete_board`.
 
@@ -86,5 +100,6 @@ uv run pytest packages/chronos-store/tests apps/chronos-mcp/tests
 | `CHRONOS_LOG_LEVEL` | `WARNING` | Уровень stderr-логирования (`INFO` — видны события). |
 | `CHRONOS_TOOL_TIMEOUT` | `120` | Таймаут одного инструмента, сек. |
 | `CHRONOS_MCP_AUDIT_LOG` | `~/.chronos/audit.jsonl` | JSONL-квитанции вызовов (ротация 4 МБ). |
+| `CHRONOS_REAP_INTERVAL_SEC` | `300` | Интервал фонового reaper лизов (`0` — выкл). |
 | `TALOS_AGENT` / `TALOS_PERMS` | `local-agent` / `tasks:read,tasks:write,gates:run` | Principal и пермиссии сессии. |
 | `TALOS_CWD` | `.` | Рабочий корень гейтов. |

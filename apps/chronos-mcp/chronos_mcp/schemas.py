@@ -366,16 +366,32 @@ TOOLS: list[dict] = [
         },
     },
     {
+        "name": "list_events",
+        "description": (
+            "Lifecycle events from the persistent outbox (card_finalized, "
+            "subtask_completed, task_reaped, lease_acquired, ...) newer than "
+            "since_id, newest first. Poll-friendly: pass last_id back as since_id."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "since_id": {"type": "integer", "description": "Return events with id > since_id (default 0)"},
+                "limit": {"type": "integer", "description": "Max events (default 50)"},
+                "event_type": {"type": "string", "description": "Filter by event type"},
+            },
+        },
+    },
+    {
         "name": "audit_tasks",
         "description": (
-            "Stuck tasks: stale In Progress (older than stale_days) + Blocked (ADR-0006). "
-            "Response includes kanban summary."
+            "Stuck tasks: stale In Progress (expired lease or idle > stale_days) "
+            "list + Blocked list. Response includes kanban summary."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "project": {"type": "string"},
-                "stale_days": {"type": "number"},
+                "stale_days": {"type": "number", "description": "Idle window in days (default 3)"},
             },
         },
     },
