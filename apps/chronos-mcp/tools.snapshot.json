@@ -1,5 +1,5 @@
 {
-  "count": 25,
+  "count": 26,
   "tools": [
     "list_projects",
     "list_boards",
@@ -18,6 +18,7 @@
     "get_context",
     "search_tasks",
     "finalize_task",
+    "get_summary",
     "audit_tasks",
     "run_gate",
     "run_all_gates",
@@ -27,5 +28,5 @@
     "renew_lease",
     "release_lease"
   ],
-  "sha256": "e8cdff8409cdfd5f38cfc978cf45ba6ab7d6e2b16d1ab659a543ff8e191b7303"
+  "sha256": "4cca781a38eac5a24ab1347809e3b3d805e359a3efaee641e0f3fd54cc3c40c5"
 }

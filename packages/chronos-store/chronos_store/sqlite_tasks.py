@@ -82,6 +82,40 @@ class SqliteTaskQueries:
         )
 
     @staticmethod
+    def _subtasks_for_tasks(con: sqlite3.Connection, task_ids: list[str]) -> dict[str, list[Subtask]]:
+        """Подзадачи пачки карточек одним запросом: {task_id: [Subtask...]}.
+
+        Заменяет N+1 (list_subtasks на каждую карточку) в list_tasks; порядок
+        подзадач внутри группы — position, как у list_subtasks. Пустой список
+        id → пустой словарь без запроса.
+        """
+        if not task_ids:
+            return {}
+        has_meta = _has_subtask_meta(con)
+        columns = "id, title, done, status, required_role, branch, task_id" if has_meta else "id, title, done, task_id"
+        placeholders = ",".join("?" for _ in task_ids)
+        rows = con.execute(
+            f"SELECT {columns} FROM subtasks WHERE task_id IN ({placeholders}) ORDER BY position",
+            task_ids,
+        ).fetchall()
+        grouped: dict[str, list[Subtask]] = {}
+        for r in rows:
+            task_id = str(r["task_id"])
+            grouped.setdefault(task_id, []).append(
+                Subtask(
+                    id=str(r["id"]),
+                    title=str(r["title"]),
+                    done=bool(r["done"]),
+                    status=str(r["status"])
+                    if has_meta and r["status"]
+                    else ("done" if r["done"] else "todo"),
+                    required_role=str(r["required_role"]) if has_meta and r["required_role"] else None,
+                    branch=str(r["branch"]) if has_meta and r["branch"] else None,
+                )
+            )
+        return grouped
+
+    @staticmethod
     def list_subtasks(con: sqlite3.Connection, task_id: str) -> list[Subtask]:
         has_meta = _has_subtask_meta(con)
         sub_query = (

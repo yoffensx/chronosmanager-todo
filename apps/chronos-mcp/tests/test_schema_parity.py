@@ -16,11 +16,11 @@ SCHEMAS_PATH = MCP_DIR / "schemas.py"
 DISPATCH_PATH = MCP_DIR / "dispatch.py"
 
 # Обработчик зарегистрирован и достижим через call_tool, но сознательно не
-# опубликован в TOOLS (SSOT каталога — 25 инструментов). Расхождение с
+# опубликован в TOOLS (SSOT каталога — 26 инструментов). Расхождение с
 # server.py — решение владельца: публиковать или удалять.
 HIDDEN_TOOLS = frozenset({"delete_board"})
 
-EXPECTED_PUBLISHED_TOOLS = 25
+EXPECTED_PUBLISHED_TOOLS = 26
 
 
 def _load_tool_catalog() -> dict[str, dict]:

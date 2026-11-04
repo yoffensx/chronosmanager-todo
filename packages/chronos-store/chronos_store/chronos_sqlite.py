@@ -540,7 +540,18 @@ class ChronosTaskStore(BaseTaskStore):
         with self._conn() as con:
             return SqliteTaskQueries.get_task(con, task_id)
 
-    def list_tasks(self, status: str | None = None, project: str | None = None) -> list[TaskCard]:
+    def list_tasks(
+        self,
+        status: str | None = None,
+        project: str | None = None,
+        limit: int | None = None,
+        offset: int = 0,
+    ) -> list[TaskCard]:
+        """Карточки доски/проекта; подзадачи одним пакетным запросом (без N+1).
+
+        limit — максимум карточек (None — без лимита, прежнее поведение);
+        offset — смещение по t.position. Пагинация детерминирована ORDER BY.
+        """
         with self._conn() as con:
             query = "SELECT t.id, t.title, t.description, t.priority, c.name AS status, b.name AS board FROM tasks t JOIN columns c ON c.id = t.column_id JOIN boards b ON b.id = t.board_id WHERE t.deleted_at IS NULL AND t.archived_at IS NULL"
             params: list[Any] = []
@@ -555,10 +566,15 @@ class ChronosTaskStore(BaseTaskStore):
                 query += " AND (c.kind = ? OR c.name = ?)"
                 params.extend([kind, status])
             query += " ORDER BY t.position"
+            if limit is not None:
+                query += " LIMIT ? OFFSET ?"
+                params.extend([int(limit), int(max(0, offset))])
             rows = con.execute(query, params).fetchall()
+            subs_by_task = SqliteTaskQueries._subtasks_for_tasks(
+                con, [str(r["id"]) for r in rows]
+            )
             res = []
             for r in rows:
-                subs = SqliteTaskQueries.list_subtasks(con, str(r["id"]))
                 res.append(
                     TaskCard(
                         id=str(r["id"]),
@@ -567,7 +583,7 @@ class ChronosTaskStore(BaseTaskStore):
                         description=str(r["description"] or ""),
                         priority=str(r["priority"]),
                         board=str(r["board"]),
-                        subtasks=subs,
+                        subtasks=subs_by_task.get(str(r["id"]), []),
                     )
                 )
             return res

@@ -96,7 +96,8 @@ TOOLS: list[dict] = [
         "description": (
             "List tasks with optional status/project filters (compact projection: id, "
             "title, status, priority, subtask progress). Use get_task for the full card. "
-            "Without project — tasks from ALL boards."
+            "Without project — tasks from ALL boards. Paginated: limit defaults "
+            "to 100 (limit=0 — no limit), offset for slices."
         ),
         "inputSchema": {
             "type": "object",
@@ -106,6 +107,8 @@ TOOLS: list[dict] = [
                     "type": "string",
                     "description": "Board filter (from list_boards). Omitted — all boards.",
                 },
+                "limit": {"type": "integer", "description": "Max cards (default 100; 0 — all)"},
+                "offset": {"type": "integer", "description": "Skip first N cards (default 0)"},
             },
         },
     },
@@ -350,8 +353,24 @@ TOOLS: list[dict] = [
         },
     },
     {
+        "name": "get_summary",
+        "description": (
+            "Kanban summary: card counts per canonical column "
+            "(To Do/Ready/In Progress/Blocked/Done) for a project or all boards."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project": {"type": "string", "description": "Project/board name (default: all)"},
+            },
+        },
+    },
+    {
         "name": "audit_tasks",
-        "description": "Stuck tasks: stale In Progress (older than stale_days) + Blocked (ADR-0006).",
+        "description": (
+            "Stuck tasks: stale In Progress (older than stale_days) + Blocked (ADR-0006). "
+            "Response includes kanban summary."
+        ),
         "inputSchema": {
             "type": "object",
             "properties": {

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import time
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
@@ -14,6 +15,52 @@ if TYPE_CHECKING:
 
 
 logger = logging.getLogger("chronos.handlers")
+
+
+def _make_gate_runner(gates: Any, cwd: str, total: int) -> Any:
+    """GateRunner с прогресс-колбэком; старый talos-gates без kwarg — без прогресса.
+
+    chronos-mcp намеренно не зависит от talos_gates (extra отсутствует):
+    в окружении без пакета вызов handler'а падает раньше (ImportError),
+    а со старой версией пакета — TypeError на progress-kwarg; во втором
+    случае деградируем в прежнее поведение (гейты работают, событий нет).
+    """
+    from talos_gates.runner import GateRunner
+
+    try:
+        return GateRunner(gates, cwd=cwd, progress=_gate_progress_cb(total))
+    except TypeError:
+        return GateRunner(gates, cwd=cwd)
+
+
+def _gate_progress_cb(total: int) -> Any:
+    """Колбэк прогресса GateRunner → очередь MCP-уведомлений (fail-open).
+
+    Формат событий: «гейты [i/N]: имя — вердикт за Xs». Потокобезопасен
+    (queue.put), вызывается в том числе из воркеров run_parallel.
+    """
+    from chronos_mcp.progress import emit_progress
+
+    state = {"done": 0}
+
+    def on_progress(event: str, gate_name: str, result: Any) -> None:
+        if event == "started":
+            emit_progress(f"гейты [{state['done'] + 1}/{total}]: {gate_name} — запуск…")
+            return
+        if result is None:
+            return
+        state["done"] += 1
+        if result.status == "skipped":
+            verdict = "skipped"
+        elif result.passed:
+            verdict = "OK (кэш)" if result.cache_hit else "OK"
+        else:
+            verdict = f"FAIL (exit {result.exit_code})"
+        emit_progress(
+            f"гейты [{state['done']}/{total}]: {gate_name} — {verdict} за {result.duration_sec:.1f}s"
+        )
+
+    return on_progress
 
 
 def resolve_gate_config(cwd: str) -> TalosPipelineConfig | None:
@@ -118,7 +165,6 @@ def _sync_task_status(
 
 def run_gate_handler(store: ChronosTaskStore, args: dict[str, Any]) -> dict[str, Any]:
     """Запускает один гейт по имени."""
-    from talos_gates.runner import GateRunner
     from talos_gates.verifier import get_snapshot_hash
 
     gate_name = str(args.get("gate") or "")
@@ -132,7 +178,7 @@ def run_gate_handler(store: ChronosTaskStore, args: dict[str, Any]) -> dict[str,
     cfg = resolve_gate_config(cwd)
     gates = _resolve_single_gate(gate_name, cfg)
 
-    runner = GateRunner(gates, cwd=cwd)
+    runner = _make_gate_runner(gates, cwd, 1)
     result = runner.run_gate(gate_name)
 
     skipped_advisory = result.status == "skipped" and not result.passed
@@ -205,7 +251,6 @@ def _build_gate_summary(results: list[Any], current_snapshot: str) -> list[dict[
 
 def run_all_gates_handler(store: ChronosTaskStore, args: dict[str, Any]) -> dict[str, Any]:
     """Прогоняет все гейты из talos.yaml."""
-    from talos_gates.runner import GateRunner
     from talos_gates.verifier import get_snapshot_hash
 
     task_id = str(args["task_id"]) if args.get("task_id") else None
@@ -219,8 +264,17 @@ def run_all_gates_handler(store: ChronosTaskStore, args: dict[str, Any]) -> dict
     cfg = resolve_gate_config(cwd)
     gates = _resolve_all_gates(cfg)
 
-    runner = GateRunner(gates, cwd=cwd)
+    from chronos_mcp.progress import emit_progress
+
+    emit_progress(f"гейты: запуск {len(gates)} по конфигу ({cwd})")
+    started_at = time.monotonic()
+    runner = _make_gate_runner(gates, cwd, len(gates))
     results = runner.run_all()
+    failed_names = [r.gate_name for r in results if not r.passed and r.status != "skipped"]
+    emit_progress(
+        f"гейты: готово за {time.monotonic() - started_at:.1f}s — "
+        f"passed={len(results) - len(failed_names)} failed={len(failed_names)}"
+    )
 
     failed = [r for r in results if not r.passed and r.status != "skipped"]
     all_passed = len(failed) == 0

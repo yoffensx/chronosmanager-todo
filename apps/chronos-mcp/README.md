@@ -1,8 +1,8 @@
 # 🗄️ Chronos MCP Server (`apps/chronos-mcp`)
 
 > **Пакет:** `chronos-mcp` (Python $\ge 3.10$)  
-> **Роль:** Единый FastMCP сервер доступа к задачам Chronos SQLite (`todo.db`), исполнению гейтов качества и управлению контекстом.  
-> **Спецификации:** [ADR-0004](../../docs/adr/ADR-0004-chronos-ssot.md) · [ADR-0006](../../docs/adr/ADR-0006-kanban-column-kinds-blocked-lifecycle.md) · [ADR-0008](../../docs/adr/ADR-0008-ban-client-hooks-mcp-piggybacking.md)
+> **Роль:** Единый MCP-сервер (low-level SDK, stdio) доступа к задачам Chronos SQLite (`todo.db`), исполнению гейтов качества и управлению контекстом.  
+> **Спецификации:** [ADR-0004](../../docs/adr/ADR-0004-chronos-ssot.md) · [ADR-0006](../../docs/adr/ADR-0006-kanban-column-kinds-blocked-lifecycle.md) · [ADR-0008](../../docs/adr/ADR-0008-ban-client-hooks-mcp-piggybacking.md) · [ADR-0013](../../docs/adr/0013-task-leases-fencing-idempotency.md) · [ADR-0015](../../docs/adr/0015-headless-core-decoupling.md)
 
 ---
 
@@ -16,31 +16,55 @@
 2. **Строгий жизненный цикл:** `To Do` → `Ready` → `In Progress` ↔ `Blocked` → `Done`. Прямой перенос в `Done` заблокирован; завершение задачи возможно **исключительно** через `chronos__finalize_task`.
 3. **Полный каталог `tools/list`:** Маскирование отключено — клиенты MCP кэшируют список инструментов, динамическое скрытие ломаёт схемы; фазу задачи и незакрытые подзадачи проверяет `finalize_task`.
 4. **Чистые ответы тулов (no piggybacking):** Ответ инструмента содержит только запрошенные данные — без приписываемых плашек `[TALOS] [N/M ✓]` и директив; фокус шага формирует клиентский агент.
-6. **Мягкие фолбэки (no dead-ends):** `move_task(column=Done)` сам финализирует карточку, готовую к закрытию (все сабтаски закрыты; активный лиз переиспользуется автоматически) — иначе прежний честный `ValueError` с текстом `finalize_task`; `update_subtask` мягко резолвит подзадачу (точный id → title → регистронезависимо → уникальный substring), неоднозначность отклоняется, а не роняет сессию; дефолтный TTL лизов — 300 сек.
-7. **Постоянные коннекты SQLite:** Каждый поток store держит один долгоживущий WAL-коннект (`check_same_thread=False`), PRAGMA выставляются один раз — connection churn на каждый вызов устранён.
+5. **Мягкие фолбэки (no dead-ends):** `move_task(column=Done)` сам финализирует карточку, готовую к закрытию (все сабтаски закрыты; активный лиз переиспользуется автоматически) — иначе прежний честный `ValueError` с текстом `finalize_task`; `update_subtask` мягко резолвит подзадачу (точный id → title → регистронезависимо → уникальный substring), неоднозначность отклоняется, а не роняет сессию; дефолтный TTL лизов — 300 сек.
+6. **Постоянные коннекты SQLite:** Каждый поток store держит один долгоживущий WAL-коннект (`check_same_thread=False`), PRAGMA выставляются один раз — connection churn на каждый вызов устранён.
+7. **Верификация гейтов деградирует честно:** без установленного `talos_gates` финализация не блокируется молча — ответ несёт `verified=false` с причиной (`talos_gates_unavailable` / `no_gate_runs_recorded`); устаревший снапшот — жёсткий `ValueError`.
+
+### 🔔 Прогресс долгих операций (MCP-уведомления)
+
+`run_gate` / `run_all_gates` исполняются в worker-потоке и публикуют события
+каждого гейта («гейты [3/7]: god_file_guard — OK за 2.1s») через:
+
+- **`notifications/progress`** — если клиент передал `progressToken` в `_meta` запроса;
+- **`notifications/message`** (`level=info`, `logger="chronos"`) — дублирующий лог-канал;
+- без токена/подписчика — no-op (ответ инструмента не меняется).
+
+Таймаут инструмента — `CHRONOS_TOOL_TIMEOUT` (сек, дефолт 120).
 
 ---
 
-## 🛠️ Матрица инструментов (`chronos__*`)
+## 🛠️ Матрица инструментов (`chronos__*`, 26 опубликовано)
 
 | # | Инструмент | Параметры | Назначение |
 |:-:|:---|:---|:---|
-| 1 | `chronos__get_context` | `session?: str`, `agent?: str` | **⚠️ Вызывать первым делом.** Оконная проекция задачи (~1000–1500 токенов): ТЗ, инварианты, чеклист шагов. Атомарно арендует задачу из `Ready` в `In Progress` (Auto-Claim: с `session` — именованный лок, без `session` — анонимная сессия через тот же LockManager; карточки без подзадач не захватываются — ADR-0007). |
-| 2 | `chronos__list_projects` | *(нет)* | Список всех проектов в Chronos. |
-| 3 | `chronos__list_boards` | `project?: str` | Список канбан-досок с фильтрацией по проекту. |
-| 4 | `chronos__create_task` | `title`, `project?`, `column?`, `description?`, `priority?`, `depends_on?` | Создание карточки задачи. По умолчанию попадает в `Ready`. С `depends_on` удерживается в `To Do` до fan-in. |
-| 5 | `chronos__update_task` | `id`, `title?`, `description?`, `priority?` | Обновление метаданных задачи. |
-| 6 | `chronos__move_task` | `id`, `column` | Перемещение задачи (`To Do`, `Ready`, `In Progress`, `Blocked`). `column=Done` закрывает готовую карточку через контракт `finalize_task` (незаполненные сабтаски → честная ошибка). |
-| 7 | `chronos__create_subtask` | `task_id`, `title` | Декомпозиция активной задачи на шаги чеклиста. |
-| 8 | `chronos__update_subtask` | `id`, `title?`, `done?` | Отметка прогресса выполнения шага (`done=true`). Подзадача резолвится мягко: точный id → title → регистронезависимо → уникальный подстрочный фрагмент. |
-| 9 | `chronos__search_tasks` | `query`, `project?` | Полнотекстовый поиск по задачам. |
-| 10 | `chronos__format_commit_message` | `id?`, `type?`, `scope?`, `summary?`, `action?`, `include_subtasks?`, `include_invariants?`, `breaking_change?`, `body?` | **Детерминированный генератор Conventional Commit сообщений** по карточке задачи: автоматический инференс типа (`feat`, `fix`, `refactor` и др.), скоупа, очистка заголовка, action-тег `[closes: <id>]` / `[fixes: <id>]` / `[task: <id>]`, чеклист выполненных подзадач, инварианты и метаданные. Read-only. |
-| 11 | `chronos__run_gate` | `gate: str` | Детерминированный запуск указанного гейта из `talos.yaml`. |
-| 12 | `chronos__run_all_gates` | *(нет)* | Полный запуск пайплайна (14 гейтов). Маскируется до закрытия всех сабтасков. |
-| 13 | `chronos__finalize_task` | `task_id`, `force?`, `force_reason?` | **Единственный путь в Done.** Проверяет: 100% сабтасков `done`, 100% гейтов зеленые, хеш верификации неизменен. Ответ содержит `unblocked_children` (список id/title) и `unblocked_count` — fan-in alert о дочерних задачах, промоутнутых в `Ready`. |
-| 14 | `chronos__audit_tasks` | `project?` | Авто-аудит доски: поиск зависших карточек, сиротских подзадач, циклов. |
-| 15 | `chronos__suggest_improvements`| `path?` | AST-анализ (`CodeAdvisor`) кодовой базы с выдачей рекомендаций (P0/P1/P2). |
-| 16 | `chronos__enhance_prompt` | `prompt: str` | Интеллектуальное структурирование ТЗ (`PromptEnhancer`): генерация гейт-контрактов. |
+| 1 | `chronos__get_context` | `session?: str`, `agent?: str` | **⚠️ Вызывать первым делом.** Оконная проекция задачи (~1000–1500 токенов): ТЗ, инварианты, чеклист шагов. Атомарно арендует задачу из `Ready` в `In Progress` (Auto-Claim, ADR-0007/0013: лиз + fencing). |
+| 2 | `chronos__list_projects` | *(нет)* | Список всех проектов. |
+| 3 | `chronos__list_boards` | `project?: str` | Канбан-доски с фильтрацией по проекту. |
+| 4 | `chronos__get_active_board` | `cwd?: str` | Активная доска workspace (резолвинг по cwd). |
+| 5 | `chronos__set_active_board` | `board: str` | Смена активной доски. |
+| 6 | `chronos__explain_board_routing` | `cwd?: str` | Цепочка резолвинга доски по cwd (диагностика). |
+| 7 | `chronos__init_repo` | `board: str`, `cwd?`, `allow_override?` | Маркер `.chronos` в репо + allowlist канонических досок. |
+| 8 | `chronos__list_tasks` | `status?`, `project?`, `limit?`, `offset?` | Компактная проекция карточек; пагинация (`limit` — по умолчанию 100, `0` — без лимита). |
+| 9 | `chronos__get_task` | `id` | Полная карточка: описание, гейты, подзадачи. |
+| 10 | `chronos__search_tasks` | `query`, `project?`, `limit?` | LIKE-поиск (дефолт limit 10). |
+| 11 | `chronos__create_task` | `title`, `project?`, `column?`, `description?`, `priority?`, `depends_on?` | Создание карточки (description ≥ 50 символов; structured spec). |
+| 12 | `chronos__update_task` | `id`, `title?`, `description?`, `priority?` | Обновление метаданных. |
+| 13 | `chronos__decompose_task` | `id` | Автогенерация 2–7 подзадач из описания (детерминированные регэкспы). |
+| 14 | `chronos__move_task` | `id`, `column`, `board?` | Перемещение; `column=Done` закрывает готовую карточку через контракт `finalize_task`. |
+| 15 | `chronos__create_subtask` | `task_id`/`id`, `title`/`subtask` | Шаг чеклиста (title ≥ 10 символов, fencing). |
+| 16 | `chronos__update_subtask` | `id`, `subtask`/`title?`, `done?` | Прогресс шага; мягкий резолвинг подзадачи. |
+| 17 | `chronos__renew_lease` | `task_id`, `session?` | Heartbeat лиза (TTL/3, ADR-0013). |
+| 18 | `chronos__release_lease` | `task_id`, `session?` | Освобождение лиза (задача возвращается в `Ready`). |
+| 19 | `chronos__get_summary` | `project?` | Канбан-сводка: счётчики карточек по каноническим колонкам (To Do/Ready/In Progress/Blocked/Done). |
+| 20 | `chronos__audit_tasks` | `project?`, `stale_days?` | Зависшие карточки по зависимостям + `summary` колонок в том же ответе. |
+| 21 | `chronos__format_commit_message` | `id?`, `type?`, `scope?`, … | Детерминированный Conventional Commit по карточке. Read-only. |
+| 22 | `chronos__suggest_improvements` | `path?` | Заглушка `not_available` — бэкенд (CodeAdvisor) поставляется `talos-core`. |
+| 23 | `chronos__enhance_prompt` | `prompt: str` | Заглушка `not_available` — бэкенд (PromptEnhancer) в `talos-core`. |
+| 24 | `chronos__run_gate` | `gate: str`, `task_id?`, `cwd?`, `session?` | Один гейт (`talos.yaml` или built-ins); провал → `Blocked`, успех снимает блок. События прогресса — см. выше. |
+| 25 | `chronos__run_all_gates` | `task_id?`, `cwd?`, `session?` | Полный пайплайн гейтов (tiered/parallel). События прогресса на каждый гейт. |
+| 26 | `chronos__finalize_task` | `task_id`, `force?`, `force_reason?` | **Единственный путь в Done**: 100% подзадач, верификация гейтов (git-снапшот), worktree GC, fan-in `unblocked_children`. |
+
+Скрытый (зарегистрирован, не опубликован): `delete_board`.
 
 ---
 
@@ -53,3 +77,14 @@ python -m chronos_mcp.server
 # Python-тесты (store + MCP)
 uv run pytest packages/chronos-store/tests apps/chronos-mcp/tests
 ```
+
+### Переменные окружения
+
+| Переменная | Дефолт | Назначение |
+|:---|:---|:---|
+| `CHRONOS_DB_PATH` | `%APPDATA%/com.kanbantodo.app/todo.db` | SSOT SQLite-база. |
+| `CHRONOS_LOG_LEVEL` | `WARNING` | Уровень stderr-логирования (`INFO` — видны события). |
+| `CHRONOS_TOOL_TIMEOUT` | `120` | Таймаут одного инструмента, сек. |
+| `CHRONOS_MCP_AUDIT_LOG` | `~/.chronos/audit.jsonl` | JSONL-квитанции вызовов (ротация 4 МБ). |
+| `TALOS_AGENT` / `TALOS_PERMS` | `local-agent` / `tasks:read,tasks:write,gates:run` | Principal и пермиссии сессии. |
+| `TALOS_CWD` | `.` | Рабочий корень гейтов. |

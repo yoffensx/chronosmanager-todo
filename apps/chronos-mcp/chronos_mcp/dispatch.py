@@ -53,6 +53,7 @@ TOOL_PERMISSIONS: dict[str, str] = {
     "search_tasks": "tasks:read",
     "get_context": "tasks:read",
     "audit_tasks": "tasks:read",
+    "get_summary": "tasks:read",
     "format_commit_message": "tasks:read",
     "suggest_improvements": "tasks:read",
     "enhance_prompt": "tasks:read",
@@ -204,6 +205,21 @@ def _handle_list_tasks(
 ) -> Any:
     status = str(args["status"]) if args.get("status") else None
     project = str(args["project"]) if args.get("project") else None
+    # Пагинация: limit по умолчанию 100; limit=0 — без лимита (прежнее поведение).
+    limit_raw = args.get("limit")
+    limit = int(limit_raw) if limit_raw is not None else 100
+    if limit < 0:
+        raise ValueError("limit: неотрицательное число (0 — без лимита)")
+    offset_raw = args.get("offset")
+    offset = int(offset_raw) if offset_raw is not None else 0
+    if offset < 0:
+        raise ValueError("offset: неотрицательное число")
+    cards = store.list_tasks(
+        status=status,
+        project=project,
+        limit=None if limit == 0 else limit,
+        offset=offset,
+    )
     return [
         {
             "id": c.id,
@@ -214,7 +230,7 @@ def _handle_list_tasks(
             "subtasks_done": sum(1 for s in c.subtasks if s.done),
             "subtasks_total": len(c.subtasks),
         }
-        for c in store.list_tasks(status=status, project=project)
+        for c in cards
     ]
 
 
@@ -536,7 +552,18 @@ def _handle_audit_tasks(
     store: ChronosTaskStore, args: dict[str, Any], perms: frozenset[str], op_id: str
 ) -> Any:
     project = str(args["project"]) if args.get("project") else None
-    return store.audit_tasks(project)
+    result = dict(store.audit_tasks(project))
+    # Сводка колонок в том же ответе: Blocked/stale видны без второго вызова.
+    result["summary"] = store.get_kanban_summary(project)
+    return result
+
+
+@register_tool("get_summary")
+def _handle_get_summary(
+    store: ChronosTaskStore, args: dict[str, Any], perms: frozenset[str], op_id: str
+) -> Any:
+    project = str(args["project"]) if args.get("project") else None
+    return {"project": project, "summary": store.get_kanban_summary(project)}
 
 
 @register_tool("suggest_improvements")

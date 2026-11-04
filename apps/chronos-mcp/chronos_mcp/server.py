@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import queue
 import uuid as _uuid
 from dataclasses import dataclass, field
 from typing import Any
@@ -119,8 +120,29 @@ def create_server() -> Server:
 
     @server.call_tool()
     async def call_tool(name: str, arguments: dict):
+        import contextlib
+
+        from chronos_mcp.progress import (
+            bind_progress_events,
+            drain_progress,
+            unbind_progress_events,
+        )
+
         norm = _normalize_tool_name(name)
         ctx = ToolContext.from_env(arguments if isinstance(arguments, dict) else {})
+        # Прогресс: токен/сессию захватываем до ухода dispatch в worker-поток.
+        token: Any = None
+        session: Any = None
+        with contextlib.suppress(Exception):  # вне request-контекста — без прогресса
+            request_ctx = server.request_context
+            token = getattr(getattr(request_ctx, "meta", None), "progressToken", None)
+            session = getattr(request_ctx, "session", None)
+        events: queue.Queue[str] | None = None
+        drain_task = None
+        if token is not None and session is not None:
+            events = queue.Queue()
+            bind_progress_events(events)
+            drain_task = asyncio.create_task(drain_progress(session, token, events))
         try:
             timeout_sec = float(os.environ.get("CHRONOS_TOOL_TIMEOUT", "120.0"))
             res = await asyncio.wait_for(
@@ -145,6 +167,14 @@ def create_server() -> Server:
             text = f"Error: {exc}"
         except Exception as exc:
             text = f"Error: {exc}"
+        finally:
+            unbind_progress_events()
+            if events is not None and drain_task is not None:
+                events.put(None)  # sentinel: дренаж дочитывает и завершается
+                with contextlib.suppress(Exception):
+                    await asyncio.wait_for(asyncio.shield(drain_task), timeout=2.0)
+                if not drain_task.done():
+                    drain_task.cancel()
         if TextContent is None:  # pragma: no cover
             return [{"type": "text", "text": text}]
         return [TextContent(type="text", text=text)]
@@ -152,7 +182,36 @@ def create_server() -> Server:
     return server
 
 
+def get_store() -> ChronosTaskStore:
+    """Публичный доступ к стору (compat: services/chronos-api)."""
+    return _store()
+
+
+def _configure_logging() -> None:
+    """stderr-логирование по CHRONOS_LOG_LEVEL (дефолт WARNING; INFO — прогресс).
+
+    Логгеры chronos.* объявлены в модулях, но раньше не настраивались —
+    INFO/DEBUG терялись. Уровень из env, формат с именем логгера.
+    """
+    import logging
+    import sys
+
+    level_name = os.environ.get("CHRONOS_LOG_LEVEL", "WARNING").strip().upper()
+    level = getattr(logging, level_name, None) if level_name else None
+    logging.basicConfig(
+        stream=sys.stderr,
+        level=level if isinstance(level, int) else logging.WARNING,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    )
+
+
+# Compat-алиас для services/chronos-api (StreamableHTTPSessionManager):
+# модульный экземпляр сервера; None при отсутствии MCP SDK.
+server = create_server() if Server is not None else None
+
+
 async def main():
+    _configure_logging()
     server = create_server()
     async with stdio_server() as (read_stream, write_stream):
         await server.run(read_stream, write_stream, server.create_initialization_options())
