@@ -82,7 +82,9 @@ class SqliteTaskQueries:
         )
 
     @staticmethod
-    def _subtasks_for_tasks(con: sqlite3.Connection, task_ids: list[str]) -> dict[str, list[Subtask]]:
+    def _subtasks_for_tasks(
+        con: sqlite3.Connection, task_ids: list[str]
+    ) -> dict[str, list[Subtask]]:
         """Подзадачи пачки карточек одним запросом: {task_id: [Subtask...]}.
 
         Заменяет N+1 (list_subtasks на каждую карточку) в list_tasks; порядок
@@ -92,7 +94,11 @@ class SqliteTaskQueries:
         if not task_ids:
             return {}
         has_meta = _has_subtask_meta(con)
-        columns = "id, title, done, status, required_role, branch, task_id" if has_meta else "id, title, done, task_id"
+        columns = (
+            "id, title, done, status, required_role, branch, task_id"
+            if has_meta
+            else "id, title, done, task_id"
+        )
         placeholders = ",".join("?" for _ in task_ids)
         rows = con.execute(
             f"SELECT {columns} FROM subtasks WHERE task_id IN ({placeholders}) ORDER BY position",
@@ -109,7 +115,9 @@ class SqliteTaskQueries:
                     status=str(r["status"])
                     if has_meta and r["status"]
                     else ("done" if r["done"] else "todo"),
-                    required_role=str(r["required_role"]) if has_meta and r["required_role"] else None,
+                    required_role=str(r["required_role"])
+                    if has_meta and r["required_role"]
+                    else None,
                     branch=str(r["branch"]) if has_meta and r["branch"] else None,
                 )
             )

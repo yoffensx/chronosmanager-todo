@@ -570,9 +570,7 @@ class ChronosTaskStore(BaseTaskStore):
                 query += " LIMIT ? OFFSET ?"
                 params.extend([int(limit), int(max(0, offset))])
             rows = con.execute(query, params).fetchall()
-            subs_by_task = SqliteTaskQueries._subtasks_for_tasks(
-                con, [str(r["id"]) for r in rows]
-            )
+            subs_by_task = SqliteTaskQueries._subtasks_for_tasks(con, [str(r["id"]) for r in rows])
             res = []
             for r in rows:
                 res.append(

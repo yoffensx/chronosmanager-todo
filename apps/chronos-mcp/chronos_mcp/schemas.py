@@ -401,9 +401,7 @@ TOOLS: list[dict] = [
     },
     {
         "name": "run_all_gates",
-        "description": (
-            "Run all gates sequentially (fail_fast, Blocked on first failure)."
-        ),
+        "description": ("Run all gates sequentially (fail_fast, Blocked on first failure)."),
         "inputSchema": {
             "type": "object",
             "properties": {
