@@ -12,6 +12,7 @@ import sqlite3
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
 import pytest
 from chronos_mcp.dispatch import TOOL_REGISTRY
@@ -81,43 +82,60 @@ def test_finalize_with_active_lease_requires_generation(store: ChronosTaskStore)
 # -- Дефект 3: verified=true без реального прогона гейтов --------------------
 
 
-def test_finalize_verified_false_when_talos_gates_unavailable(
+def test_finalize_rejected_when_talos_gates_unavailable(
     store: ChronosTaskStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """При недоступности talos_gates finalize обязан вернуть verified=false, а не true."""
+    """При недоступности talos_gates finalize обязан отклоняться, а не писать Done.
+
+    Контракт 55be5d17 (было: verified=false + Done без прогонов — вакуум):
+    недоступный контур гейтов — честный отказ, Done недостижим.
+    """
     task_id = _create_ready_task(store, "Verified Unavailable Guard")
     _promote_in_progress(store, task_id)
     _close_all_subtasks(store, task_id)
     store.acquire_lease(task_id, holder="worker-b", ttl_seconds=600)
     monkeypatch.setitem(sys.modules, "talos_gates.verifier", None)
     ctx = ToolContext()
-    out = dispatch_tool(
-        "finalize_task",
-        {"id": task_id, "lease_generation": 1, "cwd": str(tmp_path)},
-        store,
-        ctx,
-    )
-    assert out["verified"] is False
-    assert out.get("gates_skipped_reason")
+    with pytest.raises(ValueError, match="контур гейтов недоступен"):
+        dispatch_tool(
+            "finalize_task",
+            {"id": task_id, "lease_generation": 1, "cwd": str(tmp_path)},
+            store,
+            ctx,
+        )
+    assert store.get_task(task_id).status != "Done"
 
 
-def test_finalize_verified_false_when_no_gate_runs_recorded(
-    store: ChronosTaskStore, tmp_path: Path
+def test_finalize_rejects_when_no_gate_runs_and_gates_red(
+    store: ChronosTaskStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Без записанных прогонов гейтов verified обязан быть false, а не true."""
+    """Без записанных прогонов finalize запускает гейты; красные → отказ + Blocked.
+
+    Контракт 55be5d17: «runs all gates first (fail → Blocked)» — прежний
+    вариант (verified=false + Done при 0 прогонов) был вакуумной финализацией.
+    """
     task_id = _create_ready_task(store, "Verified No Runs Guard")
     _promote_in_progress(store, task_id)
     _close_all_subtasks(store, task_id)
     store.acquire_lease(task_id, holder="worker-c", ttl_seconds=600)
+
+    def fake_run_all(store: ChronosTaskStore, args: dict[str, Any]) -> dict[str, Any]:
+        store.block_task(str(args.get("task_id")), reason="Gate failed: unit_tests (exit 1)")
+        return {
+            "all_passed": False,
+            "gates": [{"gate": "unit_tests", "passed": False, "skipped": False}],
+        }
+
+    monkeypatch.setattr("chronos_mcp.dispatch.run_all_gates_handler", fake_run_all)
     ctx = ToolContext()
-    out = dispatch_tool(
-        "finalize_task",
-        {"id": task_id, "lease_generation": 1, "cwd": str(tmp_path)},
-        store,
-        ctx,
-    )
-    assert out["verified"] is False
-    assert out.get("gates_skipped_reason")
+    with pytest.raises(ValueError, match="гейты не зелёные"):
+        dispatch_tool(
+            "finalize_task",
+            {"id": task_id, "lease_generation": 1, "cwd": str(tmp_path)},
+            store,
+            ctx,
+        )
+    assert store.get_task(task_id).status == "Blocked"
 
 
 # -- Дефект 5: инструменты объявлены без обработчиков -------------------------

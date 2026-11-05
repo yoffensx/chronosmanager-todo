@@ -88,9 +88,21 @@ def test_lease_default_ttl_is_300(store: ChronosTaskStore) -> None:
 
 
 @requires_mcp
-def test_move_task_done_autofinalizes_ready_card(store: ChronosTaskStore) -> None:
+def test_move_task_done_autofinalizes_ready_card(
+    store: ChronosTaskStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
     card, sub = _ready_with_sub(store, "Авто-финализация готовая карточка")
     store.update_subtask(card.id, sub.id, True)
+    # Контракт 55be5d17: авто-финализация идёт через тот же fail-closed
+    # finalize — гейты мокаются зелёными (реальный talos_gates не требуется).
+    monkeypatch.setattr(
+        "chronos_mcp.dispatch.run_all_gates_handler",
+        lambda store, args: {
+            "all_passed": True,
+            "snapshot_hash": "head:clean",
+            "gates": [{"gate": "unit_tests", "passed": True, "skipped": False}],
+        },
+    )
     out = dispatch_tool(
         "move_task",
         {"id": card.id, "column": "Done"},
@@ -102,11 +114,21 @@ def test_move_task_done_autofinalizes_ready_card(store: ChronosTaskStore) -> Non
 
 
 @requires_mcp
-def test_move_task_done_lease_is_auto_reused(store: ChronosTaskStore) -> None:
+def test_move_task_done_lease_is_auto_reused(
+    store: ChronosTaskStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Активный лиз без lease_generation не блокирует авто-финализацию готовой карточки."""
     card, sub = _ready_with_sub(store, "Авто-финализация с активным лизом")
     store.update_subtask(card.id, sub.id, True)
     lease = store.acquire_lease(card.id, holder="worker-auto")
+    monkeypatch.setattr(
+        "chronos_mcp.dispatch.run_all_gates_handler",
+        lambda store, args: {
+            "all_passed": True,
+            "snapshot_hash": "head:clean",
+            "gates": [{"gate": "unit_tests", "passed": True, "skipped": False}],
+        },
+    )
     out = dispatch_tool(
         "move_task",
         {"id": card.id, "column": "Done"},

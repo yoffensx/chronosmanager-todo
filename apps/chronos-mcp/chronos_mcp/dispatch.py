@@ -681,6 +681,12 @@ def _handle_finalize_task(
     if gen is not None:
         store.validate_lease_generation(tid, gen)
     force = bool(args.get("force"))
+    skip_gates = bool(args.get("skip_gates"))
+    if skip_gates and not force:
+        raise ValueError(
+            "skip_gates=true допустим только вместе с force=true: финализация "
+            "без гейтов — осознанный обход контракта, а не умолчание."
+        )
     if not force:
         subs = store.get_subtasks(tid)
         unclosed = [s.title for s in subs if not s.done]
@@ -699,15 +705,47 @@ def _handle_finalize_task(
     snapshot_hash = ""
     verified = False
     gates_reason = ""
-    if not force:
+    if force or skip_gates:
+        gates_reason = (
+            "forced: finalize выполнен с force=True без верификации гейтов"
+            if force
+            else "skipped: finalize выполнен со skip_gates=true и force=True"
+        )
+    else:
         try:
             snapshot_hash, verified, gates_reason = _verify_finalize_gates(store, tid, cwd, session)
-        except ValueError:
-            raise
         except Exception as exc:
-            gates_reason = f"gate_verification_error: {exc}"
-    else:
-        gates_reason = "forced: finalize выполнен с force=True без верификации гейтов"
+            # Отсутствие прогонов/стора или устаревший снапшот — не отказ, а
+            # повод для свежего прогона (контракт: «runs all gates first»).
+            verified, gates_reason = False, f"gate_verification_recheck: {exc}"
+        if not verified:
+            # Контракт схемы finalize_task: «runs all gates first (fail →
+            # Blocked)». Прежний fail-open (verified=False с причиной и Done
+            # без гейтов) давал вакуумную финализацию — карточка 55be5d17:
+            # две карточки 2026-11-05 закрылись в Done при 0 прогонов.
+            try:
+                gate_out = run_all_gates_handler(
+                    store, {"cwd": cwd, "session": session, "task_id": tid}
+                )
+            except Exception as exc:
+                raise ValueError(
+                    f"finalize отклонён: контур гейтов недоступен ({exc}). "
+                    "Почините окружение (talos_gates / talos.yaml) или "
+                    "используйте force=True со skip_gates=True осознанно."
+                ) from exc
+            if not gate_out.get("all_passed"):
+                failed = ", ".join(
+                    str(g.get("gate"))
+                    for g in gate_out.get("gates", [])
+                    if not g.get("passed") and not g.get("skipped")
+                )
+                raise ValueError(
+                    f"finalize отклонён: гейты не зелёные ({failed or 'см. журнал гейтов'}). "
+                    "Карточка переведена в Blocked; после исправления повторите finalize."
+                )
+            snapshot_hash = str(gate_out.get("snapshot_hash") or "")
+            verified = True
+            gates_reason = ""
     out = store.finalize_task(
         tid,
         summary=args.get("summary"),
