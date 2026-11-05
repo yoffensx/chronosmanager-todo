@@ -593,16 +593,43 @@ def _handle_get_summary(
     return {"project": project, "summary": store.get_kanban_summary(project)}
 
 
+def _talos_backend_unavailable(tool: str, backend: str) -> dict[str, Any]:
+    """Честная деградация: бэкенд talos-core не установлен в окружении MCP."""
+    return {
+        "status": "not_available",
+        "tool": tool,
+        "reason": f"бэкенд {backend} поставляется пакетом talos-core и "
+        "недоступен в окружении chronos-mcp",
+        "remedy": "установите talos-core в окружение MCP или вызывайте анализ через talos",
+    }
+
+
 @register_tool("suggest_improvements")
 def _handle_suggest_improvements(
     store: ChronosTaskStore, args: dict[str, Any], perms: frozenset[str], op_id: str
 ) -> Any:
+    try:
+        from talos_core.advisor import analyze_codebase_health, format_markdown_report
+    except ImportError:
+        return _talos_backend_unavailable("suggest_improvements", "код-анализа (Code Advisor)")
+
+    path = str(args["path"]) if args.get("path") else None
+    category = str(args["category"]) if args.get("category") else None
+    root = Path(path).resolve() if path else Path.cwd()
+    if not root.is_dir():
+        return {
+            "status": "error",
+            "tool": "suggest_improvements",
+            "reason": f"каталог анализа не найден: {root}",
+        }
+    report = analyze_codebase_health(root, category_filter=category)
     return {
-        "status": "not_available",
+        "status": "ok",
         "tool": "suggest_improvements",
-        "reason": "бэкенд код-анализа (Code Advisor) поставляется пакетом talos-core и "
-        "недоступен в окружении chronos-mcp",
-        "remedy": "установите talos-core в окружение MCP или вызывайте анализ через talos",
+        "path": str(root),
+        "category": category,
+        "markdown": format_markdown_report(report),
+        "report": report,
     }
 
 
@@ -610,12 +637,21 @@ def _handle_suggest_improvements(
 def _handle_enhance_prompt(
     store: ChronosTaskStore, args: dict[str, Any], perms: frozenset[str], op_id: str
 ) -> Any:
+    try:
+        from dataclasses import asdict
+
+        from talos_core.prompt_enhancer import enhance_prompt, format_markdown_spec
+    except ImportError:
+        return _talos_backend_unavailable("enhance_prompt", "промпт-инжинира (Prompt Enhancer)")
+
+    prompt = str(args["prompt"])
+    intent = str(args["intent"]) if args.get("intent") else None
+    spec = enhance_prompt(prompt, override_intent=intent)
     return {
-        "status": "not_available",
+        "status": "ok",
         "tool": "enhance_prompt",
-        "reason": "бэкенд промпт-инжинира (Prompt Enhancer) поставляется пакетом talos-core и "
-        "недоступен в окружении chronos-mcp",
-        "remedy": "установите talos-core в окружение MCP или вызывайте улучшение промпта через talos",
+        "markdown": format_markdown_spec(spec),
+        "spec": asdict(spec),
     }
 
 

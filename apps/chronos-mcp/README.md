@@ -72,8 +72,8 @@ In Progress возвращаются в Ready, событие `task_reaped` ух
 | 20 | `chronos__audit_tasks` | `project?`, `stale_days?` | Зависшие карточки: `waiting` по зависимостям, `stale_in_progress` (просроченный лиз или простой > stale_days), `blocked` — списками + `summary` колонок. Read-only: не сбрасывает (это делает reaper). |
 | 21 | `chronos__list_events` | `since_id?`, `limit?`, `event_type?` | Lifecycle-события из persistent outbox (`card_finalized`, `subtask_completed`, `task_reaped`, …) свежие первыми; poll-паттерн: `last_id` → `since_id`. |
 | 22 | `chronos__format_commit_message` | `id?`, `type?`, `scope?`, … | Детерминированный Conventional Commit по карточке. Read-only. |
-| 23 | `chronos__suggest_improvements` | `path?` | Заглушка `not_available` — бэкенд (CodeAdvisor) поставляется `talos-core`. |
-| 24 | `chronos__enhance_prompt` | `prompt: str` | Заглушка `not_available` — бэкенд (PromptEnhancer) в `talos-core`. |
+| 23 | `chronos__suggest_improvements` | `path?`, `category?` | Code Advisor (`talos_core.advisor`): детерминированный отчёт улучшений P0/P1/P2 (markdown + report-JSON). Без `talos-core` в окружении — честный `not_available` с ремеди. |
+| 24 | `chronos__enhance_prompt` | `prompt: str`, `intent?` | Prompt Enhancer (`talos_core.prompt_enhancer`): ТЗ с инвариантами TALOS, TDD-планом и DAG (markdown + spec-JSON). Без `talos-core` — честный `not_available`. |
 | 25 | `chronos__run_gate` | `gate: str`, `task_id?`, `cwd?`, `session?` | Один гейт (`talos.yaml` или built-ins); провал → `Blocked`, успех снимает блок. События прогресса — см. выше. |
 | 26 | `chronos__run_all_gates` | `task_id?`, `cwd?`, `session?` | Полный пайплайн гейтов (tiered/parallel). События прогресса на каждый гейт. |
 | 27 | `chronos__finalize_task` | `task_id`, `force?`, `force_reason?` | **Единственный путь в Done**: 100% подзадач, верификация гейтов (git-снапшот), worktree GC, fan-in `unblocked_children`. |
