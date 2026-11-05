@@ -51,13 +51,30 @@ def _get_git_remote_repo_name(git_root: Path) -> str | None:
     return None
 
 
-def _detect_board_from_path(cwd: Path) -> str | None:
+def _detect_exact_board_from_path(cwd: Path) -> str | None:
+    """Точное совпадение части пути с канонической доской (без loose-маппинга).
+
+    Локальный сигнал repo-изоляции: cwd, названный как каноническая доска,
+    сильнее глобальной активной доски (карточка 29f17d68 — восстановлен
+    контракт теста test_mcp_explain_board_routing).
+    """
     try:
-        parts = [p.lower() for p in cwd.resolve().parts]
-        for part in reversed(parts):
+        for part in reversed([p.lower() for p in cwd.resolve().parts]):
             norm = normalize_board_name(part)
             if norm in CANONICAL_BOARDS:
                 return norm
+    except Exception:
+        pass
+    return None
+
+
+def _detect_board_from_path(cwd: Path) -> str | None:
+    try:
+        detected = _detect_exact_board_from_path(cwd)
+        if detected:
+            return detected
+        parts = [p.lower() for p in cwd.resolve().parts]
+        for part in reversed(parts):
             dir_mapping = {
                 "chronosmanager": "chronosmanager-todo",
                 "athena": "athena-brain",
@@ -171,6 +188,13 @@ def resolve_board_with_source(store: ChronosTaskStore, cwd: str | None = None) -
         norm_root = normalize_board_name(git_root.name.lower())
         if norm_root in CANONICAL_BOARDS:
             return norm_root, "git_root"
+
+    # 3.5 Точное имя канонической доски в пути cwd — локальный сигнал сильнее
+    # глобальной активной доски (карточка 29f17d68); loose-маппинг остаётся
+    # ниже, в fallback-ветке path_scan.
+    exact = _detect_exact_board_from_path(eff_cwd)
+    if exact:
+        return exact, "path_scan"
 
     # 4. Active board in DB
     try:

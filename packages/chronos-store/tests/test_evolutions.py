@@ -133,7 +133,13 @@ def test_worker_concurrency_throttle_queue(
     t_ready = store.create_task("talos", "Task Ready", column="Ready")
     store.create_subtask(t_ready.id, "[core] Step Ready: src/ready.py, DoD: tests green")
 
-    # Сессия 3 пытается сделать auto-claim из Ready без явного task_id
-    res = get_context_handler(store, {"session": "worker-3", "agent": "worker-c"})
+    # Сессия 3 пытается сделать auto-claim из Ready без явного task_id.
+    # Явный project="talos": с введения board-scoping get_context (честный
+    # отказ отдавать карточки чужих досок) проект без аргумента резолвится
+    # по cwd — задачи этого теста на доске "talos" иначе невидимы троттлингу
+    # (карточка 29f17d68).
+    res = get_context_handler(
+        store, {"session": "worker-3", "agent": "worker-c", "project": "talos"}
+    )
     assert "Достигнут лимит параллелизма" in res
     assert "2/2 задач в работе" in res
