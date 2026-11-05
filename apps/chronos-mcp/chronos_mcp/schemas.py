@@ -114,11 +114,17 @@ TOOLS: list[dict] = [
     },
     {
         "name": "get_task",
-        "description": "Full task card by ID or exact title (description, gates, subtasks).",
+        "description": "Full task card by ID or exact title (description, gates, subtasks). Description is truncated to max_chars with a marker when provided.",
         "inputSchema": {
             "type": "object",
             "required": ["id"],
-            "properties": {"id": {"type": "string"}},
+            "properties": {
+                "id": {"type": "string"},
+                "max_chars": {
+                    "type": "integer",
+                    "description": "Truncate description to N characters (default: no truncation)",
+                },
+            },
         },
     },
     {
@@ -375,7 +381,10 @@ TOOLS: list[dict] = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "since_id": {"type": "integer", "description": "Return events with id > since_id (default 0)"},
+                "since_id": {
+                    "type": "integer",
+                    "description": "Return events with id > since_id (default 0)",
+                },
                 "limit": {"type": "integer", "description": "Max events (default 50)"},
                 "event_type": {"type": "string", "description": "Filter by event type"},
             },

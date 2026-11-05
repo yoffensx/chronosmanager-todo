@@ -70,3 +70,29 @@ def test_get_summary_via_dispatch(store: ChronosTaskStore) -> None:
     )
     assert "summary" in audit
     assert audit["summary"]["Ready"] == 1
+
+
+def test_get_task_max_chars_truncates(store: ChronosTaskStore) -> None:
+    """get_task: max_chars обрезает description с маркером; без параметра — целиком."""
+    long_desc = "## 🎯 Цель и контекст\n" + ("A" * 5000)
+    card = store.create_task(
+        project="talos",
+        title="[truncation] Task with huge description",
+        description=long_desc,
+        priority="medium",
+        column="Ready",
+    )
+    perms = frozenset({"tasks:read"})
+
+    full = execute_tool("get_task", {"id": card.id}, store, perms, "op-test")
+    assert full["description"] == long_desc
+
+    cut = execute_tool(
+        "get_task", {"id": card.id, "max_chars": 200}, store, perms, "op-test"
+    )
+    assert len(cut["description"]) < 300
+    assert cut["description"].startswith("## 🎯 Цель и контекст")
+    assert "[обрезано: всего 5021 символов" in cut["description"]
+
+    with pytest.raises(ValueError, match="max_chars"):
+        execute_tool("get_task", {"id": card.id, "max_chars": 0}, store, perms, "op-test")

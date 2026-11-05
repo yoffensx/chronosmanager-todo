@@ -242,12 +242,24 @@ def _handle_get_task(
     card = store.get_task(str(args["id"]))
     if card is None:
         raise ValueError("Задача не найдена")
+    description = card.description or ""
+    max_chars_raw = args.get("max_chars")
+    if max_chars_raw is not None:
+        max_chars = int(max_chars_raw)
+        if max_chars <= 0:
+            raise ValueError("max_chars: положительное число")
+        if len(description) > max_chars:
+            description = (
+                description[:max_chars].rstrip()
+                + f"\n\n…[обрезано: всего {len(card.description or '')} символов, "
+                f"передайте max_chars больше или читайте файл карточки]"
+            )
     return {
         "id": card.id,
         "title": card.title,
         "status": card.status,
         "board": card.board,
-        "description": card.description,
+        "description": description,
         "priority": card.priority,
         "phase": card.phase,
         "invariants": card.invariants,
