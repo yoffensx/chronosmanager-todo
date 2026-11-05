@@ -233,9 +233,7 @@ async def main():
         reaper_task = asyncio.create_task(run_reaper_loop(get_store))
     try:
         async with stdio_server() as (read_stream, write_stream):
-            await server.run(
-                read_stream, write_stream, server.create_initialization_options()
-            )
+            await server.run(read_stream, write_stream, server.create_initialization_options())
     finally:
         if reaper_task is not None:
             reaper_task.cancel()

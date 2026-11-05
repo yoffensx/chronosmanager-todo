@@ -87,9 +87,7 @@ def test_get_task_max_chars_truncates(store: ChronosTaskStore) -> None:
     full = execute_tool("get_task", {"id": card.id}, store, perms, "op-test")
     assert full["description"] == long_desc
 
-    cut = execute_tool(
-        "get_task", {"id": card.id, "max_chars": 200}, store, perms, "op-test"
-    )
+    cut = execute_tool("get_task", {"id": card.id, "max_chars": 200}, store, perms, "op-test")
     assert len(cut["description"]) < 300
     assert cut["description"].startswith("## 🎯 Цель и контекст")
     assert "[обрезано: всего 5021 символов" in cut["description"]

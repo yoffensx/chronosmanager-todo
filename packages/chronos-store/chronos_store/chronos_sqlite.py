@@ -367,7 +367,11 @@ class ChronosTaskStore(BaseTaskStore):
                     unfin = self._unfinished_deps_count(con, deps)
                     if unfin > 0:
                         waiting.append(
-                            {"id": str(r["id"]), "title": str(r["title"]), "open_dependencies": unfin}
+                            {
+                                "id": str(r["id"]),
+                                "title": str(r["title"]),
+                                "open_dependencies": unfin,
+                            }
                         )
             result: dict[str, Any] = {"waiting": waiting}
 
@@ -380,26 +384,19 @@ class ChronosTaskStore(BaseTaskStore):
                 board_param = [norm]
 
             now_iso = (
-                datetime.datetime.now(datetime.timezone.utc)
-                .strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3]
+                datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3]
                 + "Z"
             )
             stale_cutoff = (
-                (
-                    datetime.datetime.now(datetime.timezone.utc)
-                    - datetime.timedelta(days=stale_days)
-                )
-                .strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3]
-                + "Z"
-            )
+                datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=stale_days)
+            ).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
             in_prog = con.execute(
                 "SELECT t.id, t.title, tl.expires_at, t.updated_at, t.created_at "
                 "FROM tasks t JOIN columns c ON c.id = t.column_id "
                 "JOIN boards b ON b.id = t.board_id "
                 "LEFT JOIN task_leases tl ON tl.task_id = t.id "
                 "WHERE (c.kind = 'in_progress' OR c.name = 'In Progress') "
-                "AND t.deleted_at IS NULL AND t.archived_at IS NULL"
-                + board_filter,
+                "AND t.deleted_at IS NULL AND t.archived_at IS NULL" + board_filter,
                 board_param,
             ).fetchall()
             stale = []
@@ -424,8 +421,7 @@ class ChronosTaskStore(BaseTaskStore):
                 "JOIN columns c ON c.id = t.column_id "
                 "JOIN boards b ON b.id = t.board_id "
                 "WHERE (c.kind = 'blocked' OR c.name = 'Blocked') "
-                "AND t.deleted_at IS NULL AND t.archived_at IS NULL"
-                + board_filter,
+                "AND t.deleted_at IS NULL AND t.archived_at IS NULL" + board_filter,
                 board_param,
             ).fetchall()
             result["blocked"] = [
