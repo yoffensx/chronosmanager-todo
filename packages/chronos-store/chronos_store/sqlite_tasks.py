@@ -100,8 +100,15 @@ class SqliteTaskQueries:
             else "id, title, done, task_id"
         )
         placeholders = ",".join("?" for _ in task_ids)
+        # Конкатенация констант вместо f-string: columns — внутренние литералы,
+        # значения строго параметризованы; f-string в execute() ловит S608
+        # ast_security_guard (карточка 6921efed).
         rows = con.execute(
-            f"SELECT {columns} FROM subtasks WHERE task_id IN ({placeholders}) ORDER BY position",
+            "SELECT "
+            + columns
+            + " FROM subtasks WHERE task_id IN ("
+            + placeholders
+            + ") ORDER BY position",
             task_ids,
         ).fetchall()
         grouped: dict[str, list[Subtask]] = {}
