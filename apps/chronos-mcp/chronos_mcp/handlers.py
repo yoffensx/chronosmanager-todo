@@ -191,7 +191,12 @@ def run_gate_handler(store: ChronosTaskStore, args: dict[str, Any]) -> dict[str,
             store, task_id, result.passed, f"Gate failed: {gate_name} (exit {result.exit_code})"
         )
 
-    snapshot_hash = result.snapshot or get_snapshot_hash(cwd)
+    # Канон записи — ревизионный хэш get_snapshot_hash (v1, тот же алгоритм,
+    # что сверяет all_gates_current_pass при финализации). result.snapshot
+    # у python-гейтов — контентный v2-дайджест: сравнение v2-записи с v1-хэшем
+    # верификатора делало ВСЕ записи устаревшими и блокировало finalize
+    # (карточка talos 28471943).
+    snapshot_hash = get_snapshot_hash(cwd) or result.snapshot
     _save_gate_verification(store, task_id, gate_name, snapshot_hash, result, cwd, session_id)
 
     lifecycle = (
