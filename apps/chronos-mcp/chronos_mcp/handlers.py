@@ -232,13 +232,12 @@ def _save_all_gate_verifications(
 ) -> None:
     """Сохраняет записи верификации для всех выполненных гейтов."""
     for r in results:
-        if not (r.status == "skipped" and r.passed):
-            # Канон — ревизионный current_snapshot (v1): r.snapshot у python-гейтов
-            # — контентный v2-дайджест, который верификатор финализации сверять
-            # не умеет (все записи вечно stale, карточка talos 28471943).
-            _save_gate_verification(
-                store, task_id, r.gate_name, current_snapshot, r, cwd, session_id
-            )
+        # Skipped-advisory тоже записывается (их семантика — passed-плейсхолдер,
+        # «гейт не требовался»): иначе старая запись гейта остаётся единственной
+        # и верификатор финализации объявляет его устаревшим.
+        _save_gate_verification(
+            store, task_id, r.gate_name, current_snapshot, r, cwd, session_id
+        )
 
 
 def _build_gate_summary(results: list[Any], current_snapshot: str) -> list[dict[str, Any]]:
