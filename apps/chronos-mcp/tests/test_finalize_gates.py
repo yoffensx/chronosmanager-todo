@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -170,3 +171,29 @@ def test_finalize_gate_infra_failure_rejected(
 
     with pytest.raises(ValueError, match="контур гейтов недоступен"):
         _handle_finalize_task(store, {"id": tid}, frozenset(), "op-6")
+
+
+def test_finalize_unverifiable_store_skips_gate_autorun(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Стор, не открывающийся как VerificationStore, не запускает авто-прогон.
+
+    Мок/битый путь стора не даёт ни верифицировать, ни записать прогон —
+    имитация «runs all gates first» здесь исполняла бы полный гейт-контур
+    хост-репозитория из тестового процесса (рекурсия unit_tests внутри
+    pytest-xdist, карточка talos 28471943). Решение остаётся за
+    store.finalize_task — честная причина уходит в gates_skipped_reason.
+    """
+    store = MagicMock()
+    store.path = "Z:/no/such/drive/store.db"
+    store.finalize_task.side_effect = ValueError("гейты не прошли")
+
+    def boom(store: ChronosTaskStore, args: dict[str, Any]) -> dict[str, Any]:
+        raise AssertionError("авто-прогон недопустим для неоткрывающегося стора")
+
+    monkeypatch.setattr("chronos_mcp.dispatch.run_all_gates_handler", boom)
+
+    with pytest.raises(ValueError, match="гейты не прошли"):
+        _handle_finalize_task(store, {"id": "task-001"}, frozenset(), "op-7")
+
+    store.finalize_task.assert_called_once()

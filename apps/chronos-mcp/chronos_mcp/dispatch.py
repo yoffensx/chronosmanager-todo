@@ -750,11 +750,25 @@ def _handle_finalize_task(
     else:
         try:
             snapshot_hash, verified, gates_reason = _verify_finalize_gates(store, tid, cwd, session)
+        except ValueError:
+            # Устаревший снапшот (код менялся после прогонов) — жёсткий отказ
+            # наверх: перезапуск гейтов stale-ситуацию не лечит.
+            raise
         except Exception as exc:
-            # Отсутствие прогонов/стора или устаревший снапшот — не отказ, а
-            # повод для свежего прогона (контракт: «runs all gates first»).
+            # Отсутствие прогонов/стора — не отказ, а повод для свежего
+            # прогона (контракт: «runs all gates first») — но только когда
+            # стор вообще пригоден для записи верификации (см. ниже).
             verified, gates_reason = False, f"gate_verification_recheck: {exc}"
-        if not verified:
+        # Стор «пригоден» = его SSOT-файл существует на диске (у реального
+        # ChronosTaskStore db создаётся в конструкторе). Авто-прогон выполняется
+        # только для такого стора: иначе (мок в тестах хост-репозитория, битый
+        # путь) имитация «runs all gates first» исполняла бы полный гейт-контур
+        # хост-репозитория из тестового процесса — рекурсия unit_tests внутри
+        # pytest-xdist, карточка talos 28471943. Решение остаётся за
+        # store.finalize_task, честная причина — в gates_skipped_reason.
+        store_path = getattr(store, "path", None)
+        store_recordable = bool(store_path) and Path(str(store_path)).is_file()
+        if not verified and store_recordable:
             # Контракт схемы finalize_task: «runs all gates first (fail →
             # Blocked)». Прежний fail-open (verified=False с причиной и Done
             # без гейтов) давал вакуумную финализацию — карточка 55be5d17:
