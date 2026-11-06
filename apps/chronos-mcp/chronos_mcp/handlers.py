@@ -233,8 +233,11 @@ def _save_all_gate_verifications(
     """Сохраняет записи верификации для всех выполненных гейтов."""
     for r in results:
         if not (r.status == "skipped" and r.passed):
+            # Канон — ревизионный current_snapshot (v1): r.snapshot у python-гейтов
+            # — контентный v2-дайджест, который верификатор финализации сверять
+            # не умеет (все записи вечно stale, карточка talos 28471943).
             _save_gate_verification(
-                store, task_id, r.gate_name, r.snapshot or current_snapshot, r, cwd, session_id
+                store, task_id, r.gate_name, current_snapshot, r, cwd, session_id
             )
 
 
