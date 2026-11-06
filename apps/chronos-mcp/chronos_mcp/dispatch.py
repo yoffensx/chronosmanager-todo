@@ -675,8 +675,17 @@ def _verify_finalize_gates(
     vstore = VerificationStore(str(store.path)) if getattr(store, "path", None) else None
     if vstore is None:
         return snapshot_hash, False, "verification_store_unavailable: стор без пути к SSOT"
+    summary_rows = vstore.get_task_summary(task_id=tid)
+    # Контур верификации = гейты ПОСЛЕДНЕГО прогона (кластер записей в пределах
+    # 300 с от новейшей). Записи более старых прогонов (профиль контура менялся:
+    # experimental-гейты вне core) не блокируют финализацию — иначе карточка
+    # со старыми записями вне-контурных гейтов никогда не завершается
+    # (карточка talos 28471943). Свежесть контура проверяется полностью.
+    newest_run = max((float(r.get("last_run") or 0) for r in summary_rows), default=0.0)
     gate_names = [
-        str(r.get("gate_name")) for r in vstore.get_task_summary(task_id=tid) if r.get("gate_name")
+        str(r.get("gate_name"))
+        for r in summary_rows
+        if r.get("gate_name") and newest_run - float(r.get("last_run") or 0) <= 300
     ]
     if not gate_names:
         return (
