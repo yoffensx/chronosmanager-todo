@@ -80,10 +80,10 @@ def _resolve_single_gate(gate_name: str, cfg: TalosPipelineConfig | None) -> dic
         return {gate_name: cfg.gates[gate_name]}
 
     builtin_gates = {
-        "quality_guard": "python -m talos_gates.quality_guard",
+        "quality_guard": "python -m talos_gates.quality.quality_guard",
         "god_file_guard": "python -m talos_gates.god_file_guard",
-        "test_tamper_guard": "python -m talos_gates.test_tamper --strict",
-        "ast_security_guard": "python -m talos_gates.ast_guard --strict",
+        "test_tamper_guard": "python -m talos_gates.tamper.test_tamper --strict",
+        "ast_security_guard": "python -m talos_gates.tripwire.ast_guard --strict",
     }
     if gate_name not in builtin_gates:
         raise ValueError(
@@ -104,13 +104,13 @@ def _resolve_all_gates(cfg: TalosPipelineConfig | None) -> dict[str, Any]:
 
     return {
         "test_tamper_guard": GateDefinition(
-            command="python -m talos_gates.test_tamper --strict", fail_fast=True
+            command="python -m talos_gates.tamper.test_tamper --strict", fail_fast=True
         ),
         "ast_security_guard": GateDefinition(
-            command="python -m talos_gates.ast_guard --strict", fail_fast=True
+            command="python -m talos_gates.tripwire.ast_guard --strict", fail_fast=True
         ),
         "quality_guard": GateDefinition(
-            command="python -m talos_gates.quality_guard", fail_fast=True
+            command="python -m talos_gates.quality.quality_guard", fail_fast=True
         ),
         "god_file_guard": GateDefinition(
             command="python -m talos_gates.god_file_guard", fail_fast=False
