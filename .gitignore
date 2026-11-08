@@ -75,3 +75,5 @@ __pycache__/
 .pytest_temp/
 .pytest_cache/
 
+.pytest_tmp*/
+.talos/audit-progress.log
