@@ -35,7 +35,17 @@ lifecycle/гейтов (`risk=high`: finalize_task, run_gate, run_all_gates).
 - **`notifications/message`** (`level=info`, `logger="chronos"`) — дублирующий лог-канал;
 - без токена/подписчика — no-op (ответ инструмента не меняется).
 
-Таймаут инструмента — `CHRONOS_TOOL_TIMEOUT` (сек, дефолт 120).
+Таймаут инструмента — `CHRONOS_TOOL_TIMEOUT` (сек, дефолт 120). Длинные
+инструменты (`finalize_task`, `run_gate`, `run_all_gates`) получают отдельный
+лимит `CHRONOS_LONG_TOOL_TIMEOUT` (дефолт 600): cold `unit_tests` и хвост
+worktree-GC живут дольше 120 с, а worker-поток после таймаута не убивается.
+По истечении лимита ответ честно сообщает, что операция может ещё идти —
+состояние проверяется через `get_task` перед повтором.
+
+Worktree-GC финализации ограничен бюджетом `CHRONOS_WORKTREE_GC_BUDGET`
+(сек, дефолт 10): git-команды запускаются с убийством всего дерева процессов
+(`taskkill /T /F` на Windows, `killpg` на POSIX) и принудительным закрытием
+pipe — выживший внук `git.exe` больше не может заблокировать ответ.
 
 ### ♻️ Фоновый reaper лизов
 
@@ -99,6 +109,8 @@ uv run pytest packages/chronos-store/tests apps/chronos-mcp/tests
 | `CHRONOS_DB_PATH` | `%APPDATA%/com.kanbantodo.app/todo.db` | SSOT SQLite-база. |
 | `CHRONOS_LOG_LEVEL` | `WARNING` | Уровень stderr-логирования (`INFO` — видны события). |
 | `CHRONOS_TOOL_TIMEOUT` | `120` | Таймаут одного инструмента, сек. |
+| `CHRONOS_LONG_TOOL_TIMEOUT` | `600` | Таймаут `finalize_task`/`run_gate`/`run_all_gates`, сек. |
+| `CHRONOS_WORKTREE_GC_BUDGET` | `10` | Бюджет git-worktree GC в хвосте `finalize_task`, сек. |
 | `CHRONOS_MCP_AUDIT_LOG` | `~/.chronos/audit.jsonl` | JSONL-квитанции вызовов (ротация 4 МБ). |
 | `CHRONOS_REAP_INTERVAL_SEC` | `300` | Интервал фонового reaper лизов (`0` — выкл). |
 | `TALOS_AGENT` / `TALOS_PERMS` | `local-agent` / `tasks:read,tasks:write,gates:run` | Principal и пермиссии сессии. |
