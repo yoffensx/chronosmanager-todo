@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -708,13 +709,29 @@ def _verify_finalize_gates(
 
 
 def _cleanup_worktrees(cwd: str, tid: str) -> list[str]:
-    try:
-        from chronos_store.worktree_gc import WorktreeGC
+    """Best-effort GC worktrees с дедлайном: хвост не блокирует finalize.
 
-        return WorktreeGC.cleanup_task_worktrees(cwd, tid)
+    Бюджет задаёт WorktreeGC (env CHRONOS_WORKTREE_GC_BUDGET, дефолт 10 с);
+    здесь фиксируется фактическая длительность, чтобы медленный GC был виден
+    в логах, но не превращался в серверный таймаут finalize_task.
+    """
+    started = time.monotonic()
+    try:
+        from chronos_store.worktree_gc import WorktreeGC, worktree_gc_budget_sec
+
+        budget = worktree_gc_budget_sec()
+        cleaned = WorktreeGC.cleanup_task_worktrees(cwd, tid, budget_sec=budget)
     except Exception as exc:
         logger.warning("worktree cleanup failed for task %s: %s", tid, exc)
         return []
+    elapsed = time.monotonic() - started
+    if elapsed > 1.0:
+        logger.info(
+            "worktree cleanup for task %s took %.2fs (budget %.1fs)", tid, elapsed, budget
+        )
+    else:
+        logger.debug("worktree cleanup for task %s took %.2fs", tid, elapsed)
+    return cleaned
 
 
 @register_tool("finalize_task")

@@ -38,6 +38,14 @@ _TOOL_ALIASES = {f"chronos_{n}" for n in _TOOL_NAMES}
 OUT_LIMIT = 20000
 _SESSION_CTX_SENT: bool = False
 
+# Длинные инструменты (гейты/финализация) не должны обрываться общим
+# 120-секундным лимитом: cold unit_tests и хвост worktree-GC живут дольше,
+# а worker-поток после таймаута не убивается. См. _tool_timeout_sec.
+_LONG_RUNNING_TOOLS = frozenset({"finalize_task", "run_gate", "run_all_gates"})
+DEFAULT_TOOL_TIMEOUT_SEC = 120.0
+DEFAULT_LONG_TOOL_TIMEOUT_SEC = 600.0
+
+
 
 @dataclass
 class ToolContext:
@@ -109,6 +117,25 @@ def _store() -> ChronosTaskStore:
     return _STORE_CACHE
 
 
+def _tool_timeout_sec(name: str) -> float:
+    """Таймаут MCP-вызова с отдельным лимитом для длинных инструментов.
+
+    Короткие инструменты — CHRONOS_TOOL_TIMEOUT (дефолт 120 с); гейты и
+    финализация — CHRONOS_LONG_TOOL_TIMEOUT (дефолт 600 с). Невалидное или
+    неположительное значение env трактуется как дефолт (fail-safe).
+    """
+    long_running = name in _LONG_RUNNING_TOOLS
+    env_name = "CHRONOS_LONG_TOOL_TIMEOUT" if long_running else "CHRONOS_TOOL_TIMEOUT"
+    default = DEFAULT_LONG_TOOL_TIMEOUT_SEC if long_running else DEFAULT_TOOL_TIMEOUT_SEC
+    raw = os.environ.get(env_name)
+    try:
+        value = float(raw) if raw else default
+    except ValueError:
+        return default
+    return value if value > 0 else default
+
+
+
 def dispatch_tool(
     name: str,
     args: dict[str, Any],
@@ -156,8 +183,8 @@ def create_server() -> Server:
             events = queue.Queue()
             bind_progress_events(events)
             drain_task = asyncio.create_task(drain_progress(session, token, events))
+        timeout_sec = _tool_timeout_sec(norm)
         try:
-            timeout_sec = float(os.environ.get("CHRONOS_TOOL_TIMEOUT", "120.0"))
             res = await asyncio.wait_for(
                 asyncio.to_thread(dispatch_tool, name, arguments, None, ctx),
                 timeout=timeout_sec,
@@ -166,7 +193,11 @@ def create_server() -> Server:
                 json.dumps(res, ensure_ascii=False, indent=2) if not isinstance(res, str) else res
             )
         except asyncio.TimeoutError:
-            text = f"Error: Tool '{name}' timed out"
+            text = (
+                f"Error: Tool '{name}' timed out after {timeout_sec:.0f}s; "
+                "the operation may still be running in the background — "
+                "check the task state (get_task) before retrying."
+            )
             # Поток с execute_tool убит по таймауту — квитанцию пишет транспорт
             await asyncio.to_thread(
                 audit_tool_call,
