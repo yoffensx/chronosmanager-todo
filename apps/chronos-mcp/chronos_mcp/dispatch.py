@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 import json
 import logging
 import os
@@ -262,6 +263,7 @@ def _handle_get_task(
         "board": card.board,
         "description": description,
         "priority": card.priority,
+        "type": (card.spec or {}).get("type"),
         "phase": card.phase,
         "invariants": card.invariants,
         "gates": card.gates,
@@ -277,8 +279,25 @@ def _parse_list_field(val: Any) -> list[str]:
     return [s.strip("- ") for s in str(val).splitlines() if s.strip()]
 
 
+#: Допустимые типы изменения: те же имена, что BUDGET_PROFILES в talos
+#: (паритет контракта `spec.type` с квотой diff_budget).
+TASK_TYPES = frozenset(
+    {"feat", "fix", "chore", "perf", "test", "doc", "refactor", "migration"}
+)
+
+
+def _parse_task_type(args: dict[str, Any]) -> str:
+    """Тип изменения карточки: валидированный `type` (пустая строка — не задан)."""
+    raw = str(args.get("type") or "").strip().lower()
+    if not raw:
+        return ""
+    if raw not in TASK_TYPES:
+        raise ValueError(f"Недопустимый type '{raw}': ожидается одно из {sorted(TASK_TYPES)}")
+    return raw
+
+
 def _parse_task_spec(args: dict[str, Any], desc: str) -> tuple[dict[str, Any], str]:
-    if not any(args.get(k) for k in ("goal", "dod", "scope", "invariants")):
+    if not any(args.get(k) for k in ("goal", "dod", "scope", "invariants", "type")):
         return {}, desc
     goal = str(args.get("goal") or "").strip()
     scope_list = _parse_list_field(args.get("scope"))
@@ -290,6 +309,11 @@ def _parse_task_spec(args: dict[str, Any], desc: str) -> tuple[dict[str, Any], s
         "dod": dod_list,
         "invariants": inv_list,
     }
+    task_type = _parse_task_type(args)
+    if task_type:
+        # spec_json — единственное персистентное место типа: поле meta у
+        # TaskCard не сохраняется, и без spec.type pull всегда давал feat.
+        spec["type"] = task_type
     if not desc:
         scope = "\n".join(f"- {s}" for s in scope_list)
         dod = "\n".join(f"- {d}" for d in dod_list)
@@ -336,6 +360,7 @@ def _handle_create_task(
         "board": card.board,
         "board_source": board_src,
         "priority": card.priority,
+        "type": (card.spec or {}).get("type"),
         "spec": card.spec,
     }
 
@@ -348,18 +373,31 @@ def _handle_update_task(
     if desc is not None and len(str(desc).strip()) < 50:
         raise ValueError("Описание задачи слишком короткое (< 50 символов).")
     norm_desc = normalize_task_description(str(desc)) if desc is not None else None
-    ok = store.update_task(
-        str(args["id"]),
-        title=args.get("title"),
-        description=norm_desc,
-        priority=args.get("priority"),
-    )
+    task_type = _parse_task_type(args)
+    spec: dict[str, Any] | None = None
+    if task_type:
+        card_before = store.get_task(str(args["id"]))
+        if card_before is None:
+            raise ValueError("Задача не найдена")
+        spec = dict(card_before.spec or {})
+        spec["type"] = task_type
+    kwargs: dict[str, Any] = {
+        "title": args.get("title"),
+        "description": norm_desc,
+        "priority": args.get("priority"),
+    }
+    if spec is not None:
+        if "spec" not in inspect.signature(store.update_task).parameters:
+            raise ValueError("Хранилище не поддерживает spec: обновление type недоступно")
+        kwargs["spec"] = spec
+    ok = store.update_task(str(args["id"]), **kwargs)
     if not ok:
         raise ValueError("Задача не найдена")
     card = store.get_task(str(args["id"]))
     return {
         "id": args["id"],
         "title": card.title if card else args.get("title"),
+        "type": (card.spec or {}).get("type") if card else task_type or None,
         "success": True,
     }
 

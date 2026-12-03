@@ -166,6 +166,23 @@ TOOLS: list[dict] = [
                     "type": "string",
                     "description": "Ограничения, лимиты diff и инварианты",
                 },
+                "type": {
+                    "type": "string",
+                    "enum": [
+                        "feat",
+                        "fix",
+                        "chore",
+                        "perf",
+                        "test",
+                        "doc",
+                        "refactor",
+                        "migration",
+                    ],
+                    "description": (
+                        "Тип изменения для квоты TALOS diff_budget (по умолчанию feat). "
+                        "Сохраняется в spec.type и переносится в task.md при pull."
+                    ),
+                },
                 "priority": {"type": "string", "enum": ["low", "medium", "high", "critical"]},
                 "depends_on": {"type": "array", "items": {"type": "string"}},
                 "cwd": {
@@ -186,6 +203,23 @@ TOOLS: list[dict] = [
                 "title": {"type": "string"},
                 "description": {"type": "string"},
                 "priority": {"type": "string"},
+                "type": {
+                    "type": "string",
+                    "enum": [
+                        "feat",
+                        "fix",
+                        "chore",
+                        "perf",
+                        "test",
+                        "doc",
+                        "refactor",
+                        "migration",
+                    ],
+                    "description": (
+                        "Тип изменения для квоты TALOS diff_budget; сохраняется в spec.type "
+                        "с остальными полями spec карточки."
+                    ),
+                },
             },
         },
     },
