@@ -46,6 +46,19 @@ class ChronosPgTaskStoreTest(unittest.TestCase):
         self.assertEqual(got.title, "pg smoke")  # type: ignore[union-attr]
         self.assertEqual(got.status, "Ready")  # type: ignore[union-attr]
 
+    def test_type_spec_roundtrip(self) -> None:
+        """type живёт в spec и переживает create → get → update (ADR-0037)."""
+        card = self.store.create_task(
+            "aegis-platform", "typed card", column="Ready", spec={"type": "refactor"}
+        )
+        got = self.store.get_task(card.id)
+        self.assertIsNotNone(got)
+        self.assertEqual(got.spec.get("type"), "refactor")  # type: ignore[union-attr]
+
+        self.assertTrue(self.store.update_task(card.id, spec={"type": "migration"}))
+        updated = self.store.get_task(card.id)
+        self.assertEqual(updated.spec.get("type"), "migration")  # type: ignore[union-attr]
+
     def test_lifecycle_and_active(self) -> None:
         card = self.store.create_task("aegis-platform", "lifecycle", column="Ready")
         self.assertTrue(self.store.set_task_status(card.id, "In Progress"))

@@ -114,6 +114,18 @@ class ChronosPgTaskStore:
             return _uuid(row2["id"])
         raise ValueError(f"Колонка '{status_or_kind}' не найдена")
 
+    def _has_spec_column(self, con) -> bool:  # noqa: ANN001 - psycopg connection
+        """Есть ли `chronos.cards.spec` (миграция ops-meta 16_chronos.sql).
+
+        Старые PG-базы без колонки продолжают работать: чтение опускает spec,
+        а запись spec падает с понятной ошибкой, а не тихо теряет тип.
+        """
+        row = con.execute(
+            "SELECT 1 FROM information_schema.columns"
+            " WHERE table_schema = 'chronos' AND table_name = 'cards' AND column_name = 'spec'"
+        ).fetchone()
+        return row is not None
+
     # -- Task Operations ----------------------------------------------------
     def create_task(
         self,
@@ -124,9 +136,17 @@ class ChronosPgTaskStore:
         column: str = "To Do",
         invariants: list[str] | None = None,
         gates: list[str] | None = None,
+        spec: dict[str, Any] | None = None,
     ) -> TaskCard:
         tid = uuid.uuid4()
+        payload = dict(spec or {})
         with self._conn() as con:
+            has_spec = self._has_spec_column(con)
+            if payload and not has_spec:
+                raise ValueError(
+                    "PostgreSQL-схема chronos.cards не содержит spec: "
+                    "примените миграцию ops-meta/config/db/schemas/16_chronos.sql"
+                )
             bid = self._resolve_board_id(con, project)
             cid = self._column_id(con, bid, column)
             pos_row = con.execute(
@@ -134,10 +154,18 @@ class ChronosPgTaskStore:
                 (cid,),
             ).fetchone()
             pos = int(pos_row["p"]) + 1 if pos_row else 0
-            con.execute(
-                "INSERT INTO chronos.cards (id, column_id, board_id, title, description, priority, position) VALUES (%s, %s, %s, %s, %s, %s, %s)",
-                (tid, cid, bid, title, description, priority, pos),
-            )
+            if has_spec:
+                con.execute(
+                    "INSERT INTO chronos.cards"
+                    " (id, column_id, board_id, title, description, priority, position, spec)"
+                    " VALUES (%s, %s, %s, %s, %s, %s, %s, %s::jsonb)",
+                    (tid, cid, bid, title, description, priority, pos, json.dumps(payload)),
+                )
+            else:
+                con.execute(
+                    "INSERT INTO chronos.cards (id, column_id, board_id, title, description, priority, position) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                    (tid, cid, bid, title, description, priority, pos),
+                )
             return TaskCard(
                 id=str(tid),
                 title=title,
@@ -145,12 +173,17 @@ class ChronosPgTaskStore:
                 description=description,
                 priority=priority,
                 board=project,
+                spec=payload,
             )
 
     def get_task(self, task_id: str) -> TaskCard | None:
         with self._conn() as con:
+            has_spec = self._has_spec_column(con)
+            spec_col = ", t.spec" if has_spec else ""
             row = con.execute(
-                "SELECT t.id, t.title, t.description, t.priority, c.name AS status, b.name AS board FROM chronos.cards t JOIN chronos.columns c ON c.id = t.column_id JOIN chronos.boards b ON b.id = t.board_id WHERE t.id = %s AND t.deleted_at IS NULL",
+                "SELECT t.id, t.title, t.description, t.priority, c.name AS status, b.name AS board"
+                + spec_col
+                + " FROM chronos.cards t JOIN chronos.columns c ON c.id = t.column_id JOIN chronos.boards b ON b.id = t.board_id WHERE t.id = %s AND t.deleted_at IS NULL",
                 (_uuid(task_id),),
             ).fetchone()
             if not row:
@@ -162,6 +195,9 @@ class ChronosPgTaskStore:
                     (_uuid(task_id),),
                 ).fetchall()
             ]
+            spec: dict[str, Any] = {}
+            if has_spec and row["spec"]:
+                spec = dict(row["spec"])
             return TaskCard(
                 id=str(row["id"]),
                 title=str(row["title"]),
@@ -170,11 +206,18 @@ class ChronosPgTaskStore:
                 priority=str(row["priority"]),
                 board=str(row["board"]),
                 subtasks=subs,
+                spec=spec,
             )
 
     def list_tasks(self, status: str | None = None, project: str | None = None) -> list[TaskCard]:
         with self._conn() as con:
-            query = "SELECT t.id, t.title, t.description, t.priority, c.name AS status, b.name AS board FROM chronos.cards t JOIN chronos.columns c ON c.id = t.column_id JOIN chronos.boards b ON b.id = t.board_id WHERE t.deleted_at IS NULL"
+            has_spec = self._has_spec_column(con)
+            spec_col = ", t.spec" if has_spec else ""
+            query = (
+                "SELECT t.id, t.title, t.description, t.priority, c.name AS status, b.name AS board"
+                + spec_col
+                + " FROM chronos.cards t JOIN chronos.columns c ON c.id = t.column_id JOIN chronos.boards b ON b.id = t.board_id WHERE t.deleted_at IS NULL"
+            )
             params: list[Any] = []
             if project:
                 query += " AND b.name = %s"
@@ -193,6 +236,7 @@ class ChronosPgTaskStore:
                     description=str(r["description"] or ""),
                     priority=str(r["priority"]),
                     board=str(r["board"]),
+                    spec=dict(r["spec"]) if has_spec and r["spec"] else {},
                 )
                 for r in rows
             ]
@@ -260,6 +304,7 @@ class ChronosPgTaskStore:
         title: str | None = None,
         description: str | None = None,
         priority: str | None = None,
+        spec: dict[str, Any] | None = None,
     ) -> bool:
         with self._conn() as con:
             sets: list[str] = []
@@ -273,6 +318,14 @@ class ChronosPgTaskStore:
             if priority:
                 sets.append("priority = %s")
                 vals.append(priority)
+            if spec is not None:
+                if not self._has_spec_column(con):
+                    raise ValueError(
+                        "PostgreSQL-схема chronos.cards не содержит spec: "
+                        "примените миграцию ops-meta/config/db/schemas/16_chronos.sql"
+                    )
+                sets.append("spec = %s::jsonb")
+                vals.append(json.dumps(spec))
             if not sets:
                 return True
             sets.append("updated_at = NOW()")
@@ -337,9 +390,13 @@ class ChronosPgTaskStore:
 
     def search_tasks(self, query: str, limit: int = 10) -> list[TaskCard]:
         with self._conn() as con:
+            has_spec = self._has_spec_column(con)
+            spec_col = ", t.spec" if has_spec else ""
             like = f"%{query}%"
             rows = con.execute(
-                "SELECT t.id, t.title, t.description, t.priority, c.name AS status, b.name AS board FROM chronos.cards t JOIN chronos.columns c ON c.id = t.column_id JOIN chronos.boards b ON b.id = t.board_id WHERE (t.title ILIKE %s OR t.description ILIKE %s) AND t.deleted_at IS NULL LIMIT %s",
+                "SELECT t.id, t.title, t.description, t.priority, c.name AS status, b.name AS board"
+                + spec_col
+                + " FROM chronos.cards t JOIN chronos.columns c ON c.id = t.column_id JOIN chronos.boards b ON b.id = t.board_id WHERE (t.title ILIKE %s OR t.description ILIKE %s) AND t.deleted_at IS NULL LIMIT %s",
                 (like, like, limit),
             ).fetchall()
             return [
@@ -350,6 +407,7 @@ class ChronosPgTaskStore:
                     description=str(r["description"] or ""),
                     priority=str(r["priority"]),
                     board=str(r["board"]),
+                    spec=dict(r["spec"]) if has_spec and r["spec"] else {},
                 )
                 for r in rows
             ]
