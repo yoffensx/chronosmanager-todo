@@ -96,3 +96,42 @@ jobs:
 
       - name: Import smoke (app + MCP tools)
         run: uv run --package chronos-api python -c "from chronos_api.app import app; from chronos_mcp.schemas import TOOLS; assert len(TOOLS) == 27; print('ok:', len(app.routes), 'routes')"
+
+  pg:
+    # PostgreSQL-стор: spec/type parity проверяется на реальной БД (ADR-0037).
+    name: PostgreSQL store (spec parity)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: chronos_test
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d chronos_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      TEST_PG_DSN: postgresql://postgres:postgres@127.0.0.1:5433/chronos_test
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        run: pip install uv
+
+      - name: Apply chronos schema fixture
+        run: psql "$TEST_PG_DSN" -v ON_ERROR_STOP=1 -f services/chronos-api/tests/fixtures/chronos_pg_schema.sql
+
+      - name: Sync workspace (chronos-api + deps)
+        run: uv sync --frozen --package chronos-api
+
+      - name: PostgreSQL store tests (spec/type roundtrip)
+        run: uv run --package chronos-api --with pytest pytest services/chronos-api/tests/test_pg_store.py -q

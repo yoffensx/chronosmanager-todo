@@ -60,6 +60,61 @@ class ChronosPgTaskStore:
             ).fetchall()
             return [str(r["name"]) for r in rows]
 
+    def get_kanban_summary(self, project: str | None = None) -> dict[str, int]:
+        summary = {name: 0 for name in KIND_TO_NAME.values()}
+        with self._conn() as con:
+            query = (
+                "SELECT c.kind, c.name FROM chronos.cards t"
+                " JOIN chronos.columns c ON c.id = t.column_id"
+                " JOIN chronos.boards b ON b.id = t.board_id"
+                " WHERE t.deleted_at IS NULL AND t.archived_at IS NULL"
+            )
+            params: list[Any] = []
+            if project:
+                query += " AND b.name = %s"
+                params.append(normalize_board_name(project))
+            for row in con.execute(query, params).fetchall():
+                kind = str(row["kind"]) if row["kind"] else NAME_TO_KIND.get(str(row["name"]))
+                canon = KIND_TO_NAME.get(kind or "", str(row["name"]))
+                if canon in summary:
+                    summary[canon] += 1
+            return summary
+
+    def _audit_rows(
+        self, con: Any, condition: str, params: list[Any], project: str | None
+    ) -> list[dict[str, str]]:
+        query = (
+            "SELECT t.id, t.title, b.name AS board FROM chronos.cards t"
+            " JOIN chronos.columns c ON c.id = t.column_id"
+            " JOIN chronos.boards b ON b.id = t.board_id"
+            " WHERE t.deleted_at IS NULL AND t.archived_at IS NULL AND " + condition
+        )
+        values = list(params)
+        if project:
+            query += " AND b.name = %s"
+            values.append(normalize_board_name(project))
+        return [
+            {"id": str(r["id"]), "title": str(r["title"]), "board": str(r["board"])}
+            for r in con.execute(query, values).fetchall()
+        ]
+
+    def audit_tasks(self, project: str | None = None, stale_days: float = 3.0) -> dict[str, Any]:
+        """Паритет с SQLite: Blocked + stale In Progress (waiting — без DAG в PG)."""
+        if stale_days <= 0:
+            raise ValueError("stale_days: положительное число")
+        with self._conn() as con:
+            blocked = self._audit_rows(
+                con, "(c.kind = 'blocked' OR c.name = 'Blocked')", [], project
+            )
+            stale = self._audit_rows(
+                con,
+                "(c.kind = 'in_progress' OR c.name = 'In Progress')"
+                " AND t.updated_at < now() - (%s * interval '1 day')",
+                [stale_days],
+                project,
+            )
+        return {"waiting": [], "stale": stale, "blocked": blocked}
+
     def get_active_board(self) -> dict[str, Any] | None:
         with self._conn() as con:
             row = con.execute(
@@ -264,7 +319,7 @@ class ChronosPgTaskStore:
         lease_generation: int | None = None,
         idempotency_key: str | None = None,
     ) -> dict[str, Any]:
-        del force, lease_generation
+        del lease_generation
         with self._conn() as con:
             if idempotency_key:
                 cached = PgLeaseManager.get_idempotency(con, idempotency_key)
@@ -279,6 +334,17 @@ class ChronosPgTaskStore:
                 raise ValueError(f"Задача '{task_id}' не найдена")
             cid = self._column_id(con, row["board_id"], "Done")
             now = datetime.now(timezone.utc).isoformat()
+            if not force:
+                open_subs = con.execute(
+                    "SELECT COUNT(*) AS n FROM chronos.subtasks"
+                    " WHERE card_id = %s AND done = FALSE",
+                    (_uuid(task_id),),
+                ).fetchone()
+                if open_subs and int(open_subs["n"]) > 0:
+                    raise ValueError(
+                        "Незакрытые подзадачи: finalize запрещён до их выполнения "
+                        "(force=True — принудительно)"
+                    )
             con.execute(
                 "UPDATE chronos.subtasks SET done = TRUE WHERE card_id = %s", (_uuid(task_id),)
             )
@@ -297,6 +363,19 @@ class ChronosPgTaskStore:
                     con, idempotency_key, "finalize_task", json.dumps(result)
                 )
             return result
+
+    def block_task(self, task_id: str, reason: str | None = None) -> bool:
+        """Переводит карточку в Blocked (паритет с SQLite-стором).
+
+        Причина не хранится: в PG-схеме нет отдельной колонки, аудит читает
+        колонку/статус. `reason` принимается для совместимости контракта.
+        """
+        del reason
+        return self.set_task_status(task_id, "Blocked")
+
+    def unblock_task(self, task_id: str) -> bool:
+        """Возвращает карточку из Blocked в In Progress (паритет с SQLite)."""
+        return self.set_task_status(task_id, "In Progress")
 
     def update_task(
         self,
