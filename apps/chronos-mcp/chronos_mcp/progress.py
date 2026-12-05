@@ -19,10 +19,10 @@ import queue
 
 _SENTINEL = None  # штатный конец потока событий
 
-_events: queue.Queue[str] | None = None
+_events: queue.Queue[str | None] | None = None
 
 
-def bind_progress_events(events: queue.Queue[str]) -> None:
+def bind_progress_events(events: queue.Queue[str | None]) -> None:
     """Привязать очередь событий к текущему вызову (из call_tool)."""
     global _events
     _events = events
@@ -34,7 +34,7 @@ def unbind_progress_events() -> None:
     _events = None
 
 
-def current_progress_events() -> queue.Queue[str] | None:
+def current_progress_events() -> queue.Queue[str | None] | None:
     """Очередь текущего вызова; None — вызов вне MCP-обвязки."""
     return _events
 
@@ -47,7 +47,7 @@ def emit_progress(line: str) -> None:
             events.put(line)
 
 
-async def drain_progress(session: object, token: object, events: queue.Queue[str]) -> None:
+async def drain_progress(session: object, token: object, events: queue.Queue[str | None]) -> None:
     """Дренаж очереди в progress- и logging-уведомления до sentinel.
 
     Invariants:

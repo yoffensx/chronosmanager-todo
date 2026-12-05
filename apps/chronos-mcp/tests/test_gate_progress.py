@@ -138,41 +138,29 @@ def test_gate_progress_cb_formats_verdicts() -> None:
     ]
 
 
-def _call_tool_request() -> Any:
-    """CallToolRequest для инструмента без обязательных аргументов."""
+def _call_params() -> Any:
+    """CallToolRequestParams для инструмента без обязательных аргументов."""
     from mcp import types
 
-    return types.CallToolRequest(
-        method="tools/call",
-        params=types.CallToolRequestParams(name="list_projects", arguments={}),
-    )
+    return types.CallToolRequestParams(name="list_projects", arguments={})
 
 
 def test_call_tool_without_token_does_not_bind(monkeypatch: pytest.MonkeyPatch) -> None:
     """Без progressToken очередь не привязывается; ответ — прежний JSON."""
-    from mcp import types
-
     from chronos_mcp import server as server_mod
 
     monkeypatch.setattr(server_mod, "_store", lambda: SimpleNamespace())
     monkeypatch.setattr(server_mod, "dispatch_tool", lambda *a, **kw: {"ok": True})
-    srv = server_mod.create_server()
-    handler = srv.request_handlers[types.CallToolRequest]
+    ctx = SimpleNamespace(meta=None, session=None)
 
-    async def scenario() -> Any:
-        return await handler(_call_tool_request())
-
-    result = anyio.run(scenario)
+    result = anyio.run(server_mod.call_tool, ctx, _call_params())
 
     assert progress_mod.current_progress_events() is None
-    assert '"ok": true' in result.root.content[0].text
+    assert '"ok": true' in result.content[0].text
 
 
 def test_call_tool_with_token_sends_progress(monkeypatch: pytest.MonkeyPatch) -> None:
     """С progressToken события dispatch уходят уведомлениями и дренаж завершается."""
-    from mcp import types
-    from mcp.server.lowlevel.server import request_ctx
-
     from chronos_mcp import server as server_mod
 
     monkeypatch.setattr(server_mod, "_store", lambda: SimpleNamespace())
@@ -184,20 +172,10 @@ def test_call_tool_with_token_sends_progress(monkeypatch: pytest.MonkeyPatch) ->
         return {"ok": True}
 
     monkeypatch.setattr(server_mod, "dispatch_tool", fake_dispatch)
-    srv = server_mod.create_server()
-    handler = srv.request_handlers[types.CallToolRequest]
     session = _SessionStub()
+    ctx = SimpleNamespace(meta=SimpleNamespace(progress_token="tok-9"), session=session)
 
-    async def scenario() -> Any:
-        ctx_token = request_ctx.set(
-            SimpleNamespace(meta=SimpleNamespace(progressToken="tok-9"), session=session)
-        )
-        try:
-            return await handler(_call_tool_request())
-        finally:
-            request_ctx.reset(ctx_token)
-
-    anyio.run(scenario)
+    anyio.run(server_mod.call_tool, ctx, _call_params())
 
     assert [c["message"] for c in session.progress_calls] == ["гейты [1/1]: stub — OK за 0.0s"]
     assert [c["data"] for c in session.log_calls] == ["гейты [1/1]: stub — OK за 0.0s"]

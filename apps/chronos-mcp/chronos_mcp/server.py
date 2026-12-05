@@ -25,11 +25,20 @@ _STORE_DB_PATH: str | None = None
 try:
     from mcp.server import Server
     from mcp.server.stdio import stdio_server
-    from mcp.types import TextContent, Tool
+    from mcp.types import (
+        CallToolResult,
+        ListToolsResult,
+        TextContent,
+        Tool,
+        ToolAnnotations,
+    )
 except ImportError:  # pragma: no cover
     Server = None  # type: ignore[assignment, misc]
+    CallToolResult = None  # type: ignore[assignment, misc]
+    ListToolsResult = None  # type: ignore[assignment, misc]
     TextContent = None  # type: ignore[assignment, misc]
     Tool = None  # type: ignore[assignment, misc]
+    ToolAnnotations = None  # type: ignore[assignment, misc]
 
 _DEFAULT_DB = default_chronos_db_path()
 DB_PATH = os.environ.get("CHRONOS_DB_PATH") or (str(_DEFAULT_DB) if _DEFAULT_DB else "")
@@ -90,19 +99,17 @@ def _as_tool(spec: dict[str, Any]) -> Any:
     """
     if Tool is None:  # pragma: no cover
         return spec
-    from mcp.types import ToolAnnotations
-
     from chronos_mcp.schemas import tool_registry_metadata
 
     risk = str(tool_registry_metadata(spec).get("risk", "medium"))
     annotations = ToolAnnotations(
-        readOnlyHint=risk == "low",
-        destructiveHint=risk == "high",
+        read_only_hint=risk == "low",
+        destructive_hint=risk == "high",
     )
     return Tool(
         name=spec["name"],
         description=spec.get("description") or spec["name"],
-        inputSchema=spec.get("inputSchema") or {"type": "object", "properties": {}},
+        input_schema=spec.get("inputSchema") or {"type": "object", "properties": {}},
         annotations=annotations,
     )
 
@@ -149,81 +156,83 @@ def dispatch_tool(
     return execute_tool(norm_name, call_args, store, ctx.perms, ctx.op_id)
 
 
+async def list_tools(ctx: Any, params: Any) -> Any:
+    """tools/list: каталог TOOLS с типизированными Tool и аннотациями."""
+    if ListToolsResult is None:  # pragma: no cover
+        raise RuntimeError("MCP package not installed")
+    return ListToolsResult(tools=[_as_tool(t) for t in get_phase_tools(_store())])
+
+
+async def call_tool(ctx: Any, params: Any) -> Any:
+    """tools/call: dispatch в worker-поток с таймаутом, аудитом и прогрессом."""
+    import contextlib
+
+    from chronos_mcp.progress import (
+        bind_progress_events,
+        drain_progress,
+        unbind_progress_events,
+    )
+
+    if CallToolResult is None:  # pragma: no cover
+        raise RuntimeError("MCP package not installed")
+    name = str(getattr(params, "name", ""))
+    raw_args = getattr(params, "arguments", None)
+    arguments = raw_args if isinstance(raw_args, dict) else {}
+    norm = _normalize_tool_name(name)
+    meta = getattr(ctx, "meta", None)
+    token = getattr(meta, "progress_token", None)
+    session = getattr(ctx, "session", None)
+    call_ctx = ToolContext.from_env(arguments)
+    events: queue.Queue[str | None] | None = None
+    drain_task = None
+    if token is not None and session is not None:
+        events = queue.Queue()
+        bind_progress_events(events)
+        drain_task = asyncio.create_task(drain_progress(session, token, events))
+    timeout_sec = _tool_timeout_sec(norm)
+    try:
+        res = await asyncio.wait_for(
+            asyncio.to_thread(dispatch_tool, name, arguments, None, call_ctx),
+            timeout=timeout_sec,
+        )
+        text = (
+            json.dumps(res, ensure_ascii=False, indent=2)
+            if not isinstance(res, str)
+            else res
+        )
+    except asyncio.TimeoutError:
+        text = (
+            f"Error: Tool '{name}' timed out after {timeout_sec:.0f}s; "
+            "the operation may still be running in the background — "
+            "check the task state (get_task) before retrying."
+        )
+        await asyncio.to_thread(
+            audit_tool_call,
+            norm,
+            accepted=False,
+            rejection_class="timeout",
+            session=call_ctx.principal,
+            arguments=arguments,
+        )
+    except PermissionError as exc:
+        text = f"Error: {exc}"
+    except Exception as exc:
+        text = f"Error: {exc}"
+    finally:
+        unbind_progress_events()
+        if events is not None and drain_task is not None:
+            events.put(None)
+            with contextlib.suppress(Exception):
+                await asyncio.wait_for(asyncio.shield(drain_task), timeout=2.0)
+            if not drain_task.done():
+                drain_task.cancel()
+    return CallToolResult(content=[TextContent(type="text", text=text)])
+
+
 def create_server() -> Server:
     if Server is None:
         raise RuntimeError("MCP package not installed")
-    server = Server("chronos")
-
-    @server.list_tools()
-    async def list_tools():
-        return [_as_tool(t) for t in get_phase_tools(_store())]
-
-    @server.call_tool()
-    async def call_tool(name: str, arguments: dict):
-        import contextlib
-
-        from chronos_mcp.progress import (
-            bind_progress_events,
-            drain_progress,
-            unbind_progress_events,
-        )
-
-        norm = _normalize_tool_name(name)
-        ctx = ToolContext.from_env(arguments if isinstance(arguments, dict) else {})
-        # Прогресс: токен/сессию захватываем до ухода dispatch в worker-поток.
-        token: Any = None
-        session: Any = None
-        with contextlib.suppress(Exception):  # вне request-контекста — без прогресса
-            request_ctx = server.request_context
-            token = getattr(getattr(request_ctx, "meta", None), "progressToken", None)
-            session = getattr(request_ctx, "session", None)
-        events: queue.Queue[str] | None = None
-        drain_task = None
-        if token is not None and session is not None:
-            events = queue.Queue()
-            bind_progress_events(events)
-            drain_task = asyncio.create_task(drain_progress(session, token, events))
-        timeout_sec = _tool_timeout_sec(norm)
-        try:
-            res = await asyncio.wait_for(
-                asyncio.to_thread(dispatch_tool, name, arguments, None, ctx),
-                timeout=timeout_sec,
-            )
-            text = (
-                json.dumps(res, ensure_ascii=False, indent=2) if not isinstance(res, str) else res
-            )
-        except asyncio.TimeoutError:
-            text = (
-                f"Error: Tool '{name}' timed out after {timeout_sec:.0f}s; "
-                "the operation may still be running in the background — "
-                "check the task state (get_task) before retrying."
-            )
-            # Поток с execute_tool убит по таймауту — квитанцию пишет транспорт
-            await asyncio.to_thread(
-                audit_tool_call,
-                norm,
-                accepted=False,
-                rejection_class="timeout",
-                session=ctx.principal,
-                arguments=arguments if isinstance(arguments, dict) else {},
-            )
-        except PermissionError as exc:
-            text = f"Error: {exc}"
-        except Exception as exc:
-            text = f"Error: {exc}"
-        finally:
-            unbind_progress_events()
-            if events is not None and drain_task is not None:
-                events.put(None)  # sentinel: дренаж дочитывает и завершается
-                with contextlib.suppress(Exception):
-                    await asyncio.wait_for(asyncio.shield(drain_task), timeout=2.0)
-                if not drain_task.done():
-                    drain_task.cancel()
-        if TextContent is None:  # pragma: no cover
-            return [{"type": "text", "text": text}]
-        return [TextContent(type="text", text=text)]
-
-    return server
+    return Server("chronos", on_list_tools=list_tools, on_call_tool=call_tool)
 
 
 def get_store() -> ChronosTaskStore:

@@ -13,7 +13,7 @@ dependencies = [
     "chronos-store[pg]",
     "fastapi>=0.115",
     "uvicorn>=0.30",
-    "mcp>=1.0.0,<2.0.0",
+    "mcp>=2.0.0,<3.0.0",
     "psycopg[binary]>=3.2",
     "nats-py>=2.9",
 ]

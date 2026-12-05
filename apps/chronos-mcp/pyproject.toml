@@ -14,7 +14,7 @@ authors = [
 # Домен (хранилище/гейты/конфиг) живёт в talos-supervisor; в монорепо оба пакета
 # ставятся editable в одно окружение (см. Makefile / CI), поэтому здесь не дублируем.
 dependencies = [
-    "mcp>=1.0.0,<2.0.0",  # server.py использует decorators list_tools/call_tool + Tool(inputSchema=...) — API 1.x
+    "mcp>=2.0.0,<3.0.0",  # 2.x constructor callbacks (on_list_tools/on_call_tool), snake_case Tool/ToolAnnotations
 ]
 
 # Extra [talos] отсутствует намеренно: talos-core/talos-gates не публикуются на

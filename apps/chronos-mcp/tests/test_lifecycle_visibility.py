@@ -36,13 +36,13 @@ def test_tools_list_annotations() -> None:
 
     read_tool = _as_tool({"name": "list_tasks", "description": "d", "inputSchema": {}})
     assert read_tool.annotations is not None
-    assert read_tool.annotations.readOnlyHint is True
-    assert read_tool.annotations.destructiveHint is False
+    assert read_tool.annotations.read_only_hint is True
+    assert read_tool.annotations.destructive_hint is False
 
     finalize_tool = _as_tool({"name": "finalize_task", "description": "d", "inputSchema": {}})
     assert finalize_tool.annotations is not None
-    assert finalize_tool.annotations.destructiveHint is True
-    assert finalize_tool.annotations.readOnlyHint is False
+    assert finalize_tool.annotations.destructive_hint is True
+    assert finalize_tool.annotations.read_only_hint is False
 
 
 def test_reap_interval_env(monkeypatch: pytest.MonkeyPatch) -> None:
