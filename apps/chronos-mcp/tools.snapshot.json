@@ -1,10 +1,12 @@
 {
-  "count": 27,
+  "count": 29,
   "tools": [
     "list_projects",
     "list_boards",
     "get_active_board",
     "set_active_board",
+    "set_board_group",
+    "merge_board",
     "explain_board_routing",
     "init_repo",
     "list_tasks",
@@ -29,5 +31,5 @@
     "renew_lease",
     "release_lease"
   ],
-  "sha256": "017ab4395c0681bf6c7ca0f6f42d29e4dfe66b36a3767164b4342b58a22ce052"
+  "sha256": "aaef0557a4f39504eb3ae7af25e3aba06d316c3bc020da5eb2bf556735b915c5"
 }

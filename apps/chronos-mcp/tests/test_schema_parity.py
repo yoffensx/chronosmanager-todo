@@ -20,7 +20,7 @@ DISPATCH_PATH = MCP_DIR / "dispatch.py"
 # server.py — решение владельца: публиковать или удалять.
 HIDDEN_TOOLS = frozenset({"delete_board"})
 
-EXPECTED_PUBLISHED_TOOLS = 27
+EXPECTED_PUBLISHED_TOOLS = 29
 
 
 def _load_tool_catalog() -> dict[str, dict]:

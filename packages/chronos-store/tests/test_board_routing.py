@@ -534,3 +534,68 @@ def test_delete_board_prefers_live_board_over_archived_duplicate(
     store.create_task("argus-bot", "живая карточка", column="Ready")
     with pytest.raises(ValueError, match="живых задач"):
         store.delete_board("argus-bot")
+
+
+# ── Группировка и слияние досок ─────────────────────────────────────────────
+
+
+def test_set_board_group_assigns_and_clears(store: ChronosTaskStore) -> None:
+    """group_name выставляется и снимается; неизвестная доска — ValueError."""
+    store.create_task("talos", "задача", column="Ready")
+    out = store.set_board_group("talos", "coding")
+    assert out["group"] == "coding"
+    con = sqlite3.connect(str(store.path))
+    try:
+        assert (
+            con.execute("SELECT group_name FROM boards WHERE name='talos'").fetchone()[0]
+            == "coding"
+        )
+    finally:
+        con.close()
+    assert store.set_board_group("talos", None)["group"] is None
+    with pytest.raises(ValueError, match="не найдена"):
+        store.set_board_group("нет-такой-доски", "x")
+
+
+def test_merge_board_moves_tasks_and_deletes_source(store: ChronosTaskStore) -> None:
+    """Слияние: задачи источника переезжают с ремапом колонок по kind, доска удаляется."""
+    card = store.create_task("surface-recon-system", "в работе", column="In Progress")
+    done = store.create_task("surface-recon-system", "закрытая", column="Ready")
+    store.create_task("sybil-recon", "якорь", column="Ready")
+
+    out = store.merge_board("surface-recon-system", "sybil-recon")
+    assert out == {"merged": "surface-recon-system", "into": "sybil-recon", "tasks_moved": 2}
+
+    moved = store.get_task(card.id)
+    assert moved is not None and moved.board == "sybil-recon"
+    assert moved.status == "In Progress"
+    assert all(b["name"] != "surface-recon-system" for b in store.list_boards())
+    assert store.get_task(done.id) is not None
+
+
+def test_merge_board_allows_archived_source(store: ChronosTaskStore) -> None:
+    """Источник может быть архивным (консолидация легаси), задача при этом переносится."""
+    card = store.create_task("hermes-nous-assistance", "старая", column="Ready")
+    store.create_task("athena-brain", "цель", column="Ready")
+    _archive_board(store, "hermes-nous-assistance")
+
+    out = store.merge_board("hermes-nous-assistance", "athena-brain")
+    assert out["tasks_moved"] == 1
+    assert store.get_task(card.id).board == "athena-brain"
+    assert all(b["name"] != "hermes-nous-assistance" for b in store.list_boards())
+
+
+def test_merge_board_rejects_archived_target_and_self(store: ChronosTaskStore) -> None:
+    """Цель обязана быть живой; слияние доски в себя запрещено."""
+    store.create_task("talos", "источник", column="Ready")
+    store.create_task("ops-meta", "цель", column="Ready")
+    _archive_board(store, "ops-meta")
+    with pytest.raises(ValueError, match="архиве"):
+        store.merge_board("talos", "ops-meta")
+
+    store.create_task("netfp", "вторая", column="Ready")
+    with pytest.raises(ValueError, match="саму в себя"):
+        store.merge_board("netfp", "netfp")
+
+    with pytest.raises(ValueError, match="не найдена"):
+        store.merge_board("нет-такой-доски", "talos")

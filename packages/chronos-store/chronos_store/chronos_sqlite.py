@@ -492,6 +492,14 @@ class ChronosTaskStore(BaseTaskStore):
         with self._write_conn() as con:
             return SqliteBoardOperations.delete_board(con, project)
 
+    def set_board_group(self, project: str, group: str | None = None) -> dict[str, Any]:
+        with self._write_conn() as con:
+            return SqliteBoardOperations.set_board_group(con, project, group)
+
+    def merge_board(self, source: str, target: str) -> dict[str, Any]:
+        with self._write_conn() as con:
+            return SqliteBoardOperations.merge_board(con, source, target)
+
     def _resolve_board_id(self, con: sqlite3.Connection, project: str | None) -> str:
         return SqliteBoardOperations.resolve_board_id(con, project)
 

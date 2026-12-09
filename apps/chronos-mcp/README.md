@@ -56,7 +56,7 @@ In Progress возвращаются в Ready, событие `task_reaped` ух
 
 ---
 
-## 🛠️ Матрица инструментов (`chronos__*`, 27 опубликовано)
+## 🛠️ Матрица инструментов (`chronos__*`, 29 опубликовано)
 
 | # | Инструмент | Параметры | Назначение |
 |:-:|:---|:---|:---|
@@ -87,6 +87,8 @@ In Progress возвращаются в Ready, событие `task_reaped` ух
 | 25 | `chronos__run_gate` | `gate: str`, `task_id?`, `cwd?`, `session?` | Один гейт (`talos.yaml` или built-ins); провал → `Blocked`, успех снимает блок. События прогресса — см. выше. |
 | 26 | `chronos__run_all_gates` | `task_id?`, `cwd?`, `session?` | Полный пайплайн гейтов (tiered/parallel). События прогресса на каждый гейт. |
 | 27 | `chronos__finalize_task` | `task_id`, `force?`, `force_reason?` | **Единственный путь в Done**: 100% подзадач, верификация гейтов (git-снапшот), worktree GC, fan-in `unblocked_children`. |
+| 28 | `chronos__set_board_group` | `project`/`board`, `group?` | Группировка доски в сайдбаре (`group_name`); пустая группа снимает группу. |
+| 29 | `chronos__merge_board` | `source`, `target` | Слияние доски: все задачи `source`→`target` с ремапом колонок по kind, затем `source` удаляется (источник может быть архивным, цель — только живой). |
 
 Скрытый (зарегистрирован, не опубликован): `delete_board`.
 

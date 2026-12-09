@@ -68,6 +68,8 @@ TOOL_PERMISSIONS: dict[str, str] = {
     "update_subtask": "tasks:write",
     "set_active_board": "tasks:write",
     "delete_board": "tasks:write",
+    "set_board_group": "tasks:write",
+    "merge_board": "tasks:write",
     "init_repo": "tasks:write",
     "finalize_task": "tasks:write",
     "renew_lease": "tasks:write",
@@ -184,6 +186,31 @@ def _handle_delete_board(
     if not target:
         raise ValueError("Missing required argument: project")
     res = store.delete_board(target)
+    invalidate_routing_cache()
+    return res
+
+
+@register_tool("set_board_group")
+def _handle_set_board_group(
+    store: ChronosTaskStore, args: dict[str, Any], perms: frozenset[str], op_id: str
+) -> Any:
+    target = str(args.get("project") or args.get("board") or "").strip()
+    if not target:
+        raise ValueError("Missing required argument: project")
+    res = store.set_board_group(target, args.get("group"))
+    invalidate_routing_cache()
+    return res
+
+
+@register_tool("merge_board")
+def _handle_merge_board(
+    store: ChronosTaskStore, args: dict[str, Any], perms: frozenset[str], op_id: str
+) -> Any:
+    source = str(args.get("source") or "").strip()
+    target = str(args.get("target") or "").strip()
+    if not source or not target:
+        raise ValueError("Missing required arguments: source and target")
+    res = store.merge_board(source, target)
     invalidate_routing_cache()
     return res
 

@@ -55,6 +55,46 @@ TOOLS: list[dict] = [
         },
     },
     {
+        "name": "set_board_group",
+        "description": "Assign a board to a sidebar group (or clear it with an empty group).",
+        "inputSchema": {
+            "type": "object",
+            "required": ["project"],
+            "properties": {
+                "project": {
+                    "type": "string",
+                    "description": "Board name (from list_boards)",
+                },
+                "board": {
+                    "type": "string",
+                    "description": "Alternative name for project (legacy alias)",
+                },
+                "group": {
+                    "type": "string",
+                    "description": "Group name; empty or omitted clears the group",
+                },
+            },
+        },
+    },
+    {
+        "name": "merge_board",
+        "description": "Merge a board into another: all tasks move to the target board (columns remapped by role), then the source board is deleted.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["source", "target"],
+            "properties": {
+                "source": {
+                    "type": "string",
+                    "description": "Board to merge from (archived boards allowed)",
+                },
+                "target": {
+                    "type": "string",
+                    "description": "Live board to merge into",
+                },
+            },
+        },
+    },
+    {
         "name": "explain_board_routing",
         "description": "Explain which board this cwd resolves to and why (full decision chain: marker, talos.yaml, git remote, DB, env).",
         "inputSchema": {
