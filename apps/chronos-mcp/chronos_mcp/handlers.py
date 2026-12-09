@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import os
 import time
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 from uuid import uuid4
 
 if TYPE_CHECKING:
@@ -385,167 +385,190 @@ _TRUSTED_ROUTING_SOURCES = frozenset(
 )
 
 
-def get_context_handler(store: ChronosTaskStore, args: dict[str, Any]) -> str:
-    """Оконная проекция активной задачи с поддержкой Zero-Trust Task Leases (ADR-0013).
+class _ContextArgs(NamedTuple):
+    """Разобранные аргументы chronos__get_context (без побочных эффектов)."""
 
-    Claim-семантика: мутации SSOT (лок, промоция In Progress, лиз, reaper)
-    выполняются только при явном claim — наличии session/agent/task_id/subtask_id
-    или claim=true. Чистый вызов без аргументов — read-only проекция без
-    захвата лиза: чтение контекста не должно менять состояние задач.
-    """
-    session_arg = str(args.get("session")) if args.get("session") else None
-    agent = str(args.get("agent")) if args.get("agent") else None
-    requested_task_id = str(args["task_id"]) if args.get("task_id") else None
-    requested_subtask_id = str(args["subtask_id"]) if args.get("subtask_id") else None
-    cwd_param = args.get("cwd") or os.environ.get("TALOS_CWD") or os.getcwd()
+    session: str | None
+    agent: str | None
+    task_id: str | None
+    subtask_id: str | None
+    cwd: str
+    project: str | None
+    explicit_claim: bool
+
+
+def _project_from_cwd(store: ChronosTaskStore, cwd: str) -> str | None:
+    """Доска по cwd — только из доверенных источников маршрутизации."""
+    try:
+        from chronos_mcp.dispatch import resolve_board_with_source
+
+        board, source = resolve_board_with_source(store, cwd)
+    except Exception:
+        return None
+    return board if source in _TRUSTED_ROUTING_SOURCES else None
+
+
+def _parse_context_args(store: ChronosTaskStore, args: dict[str, Any]) -> _ContextArgs:
+    session = str(args["session"]) if args.get("session") else None
+    agent = str(args["agent"]) if args.get("agent") else None
+    task_id = str(args["task_id"]) if args.get("task_id") else None
+    subtask_id = str(args["subtask_id"]) if args.get("subtask_id") else None
+    cwd = str(args.get("cwd") or os.environ.get("TALOS_CWD") or os.getcwd())
     project = str(args["project"]) if args.get("project") else None
-    if not project and cwd_param:
-        try:
-            from chronos_mcp.dispatch import resolve_board_with_source
+    if not project:
+        project = _project_from_cwd(store, cwd)
+    explicit_claim = bool(session or agent or task_id or subtask_id or args.get("claim"))
+    return _ContextArgs(session, agent, task_id, subtask_id, cwd, project, explicit_claim)
 
-            b, src = resolve_board_with_source(store, str(cwd_param))
-            if src in _TRUSTED_ROUTING_SOURCES:
-                project = b
-        except Exception:
-            project = None
 
-    explicit_claim = bool(
-        session_arg or agent or requested_task_id or requested_subtask_id or args.get("claim")
-    )
-    if not explicit_claim:
-        return _read_only_context(store, project, str(cwd_param or "."))
-
-    session = session_arg or f"anon-{uuid4().hex[:8]}"
-    agent = agent or "agent"
-
-    # Протокол LockManager-поведения: оба варианта реализуют
-    # acquire_lock/release_lock/is_locked/get_session_task.
+def _make_lock_manager(store: ChronosTaskStore) -> Any:
+    """LockManager из talos_core, иначе сам store (общий протокол локов)."""
     try:
         from talos_core.lock_manager import LockManager
 
-        lock_manager: LockManager | ChronosTaskStore = LockManager(store=store)
+        return LockManager(store=store)
     except ImportError:
-        lock_manager = (
-            store  # store напрямую реализует acquire_lock/release_lock/is_locked/get_session_task
+        return store
+
+
+def _run_context_reaper(store: ChronosTaskStore, cwd: str) -> None:
+    """Reaper протухших задач: только на claim-пути, окно из talos.yaml."""
+    if not hasattr(store, "reap_stale_tasks"):
+        return
+    try:
+        stale_sec = 3600
+        cfg = resolve_gate_config(cwd or ".")
+        if cfg is not None:
+            stale_sec = int(getattr(cfg.settings, "reaper_stale_seconds", 3600))
+        store.reap_stale_tasks(max_stale_seconds=max(60, stale_sec))
+    except Exception as exc:
+        logger.warning("reaper run failed in get_context: %s", exc)
+
+
+def _find_subtask(task: TaskCard, ref: str) -> Any:
+    return next((s for s in task.subtasks if s.id == ref or s.title == ref), None)
+
+
+def _claim_requested_task(
+    store: ChronosTaskStore,
+    lock_manager: Any,
+    task_id: str | None,
+    subtask_id: str | None,
+    session: str,
+    agent: str,
+) -> tuple[TaskCard | None, str | None]:
+    """Явно запрошенная карточка: lock и промоция в In Progress. (target, error)."""
+    if not task_id:
+        return None, None
+    card = store.get_task(task_id)
+    if card is None:
+        return None, f"Error: task '{task_id}' not found"
+    # ADR-0007: Ready-карточка без подзадач не берётся в работу
+    if card.status in ("Ready", "Todo", "To Do") and not card.subtasks:
+        return None, (
+            f"Error: task '{card.id}' без подзадач не берётся в работу "
+            "(ADR-0007); декомпозируйте карточку"
         )
+    if not subtask_id:
+        ok, reason = lock_manager.acquire_lock(
+            card.id, session_id=session, agent_name=agent, task_meta=card.meta
+        )
+        if not ok:
+            return None, f"Error: task '{card.id}' уже залочена: {reason}"
+    if card.status in ("Ready", "Todo", "To Do"):
+        store.set_task_status(card.id, "In Progress")
+        card = store.get_task(card.id)
+    return card, None
 
-    # Запуск авто-сброса протухших задач (Reaper) — только на claim-пути;
-    # окно staleness настраивается в talos.yaml (settings.reaper_stale_seconds).
-    if hasattr(store, "reap_stale_tasks"):
-        try:
-            stale_sec = 3600
-            cfg = resolve_gate_config(str(cwd_param or "."))
-            if cfg is not None:
-                stale_sec = int(getattr(cfg.settings, "reaper_stale_seconds", 3600))
-            store.reap_stale_tasks(max_stale_seconds=max(60, stale_sec))
-        except Exception as exc:
-            logger.warning("reaper run failed in get_context: %s", exc)
 
-    target = None
-    held = lock_manager.get_session_task(session)
-    if held:
-        target = store.get_task(held.task_id)
-    # Таргетированный lease (Ф7, карточка 590128d0): сессия биндится к
-    # конкретной карточке — active-first семантика перебивала бы её первой
-    # In Progress карточкой борды (факт 2026-10-11: live-гейт aegis-harness
-    # получал чужую In Progress-карточку вместо своей Ready). Только полные
-    # id (fail-closed); Ready-карточка без подзадач отклоняется (ADR-0007).
-    if target is None and requested_task_id:
-        card = store.get_task(requested_task_id)
-        if card is None:
-            return f"Error: task '{requested_task_id}' not found"
-        if card.status in ("Ready", "Todo", "To Do") and not card.subtasks:
-            return (
-                f"Error: task '{card.id}' без подзадач не берётся в работу "
-                "(ADR-0007); декомпозируйте карточку"
-            )
-        requested_subtask_id = str(args["subtask_id"]) if args.get("subtask_id") else None
-        if not requested_subtask_id:
-            ok, reason = lock_manager.acquire_lock(
-                card.id, session_id=session, agent_name=agent, task_meta=card.meta
-            )
-            if not ok:
-                return f"Error: task '{card.id}' уже залочена: {reason}"
-        if card.status in ("Ready", "Todo", "To Do"):
-            store.set_task_status(card.id, "In Progress")
-            card = store.get_task(card.id)
-        target = card
-    # Проверка лимита параллелизма воркеров (Worker Concurrency Throttle)
-    cfg = resolve_gate_config(str(cwd_param or "."))
+def _worker_throttle_error(
+    store: ChronosTaskStore,
+    project: str | None,
+    session: str,
+    cwd: str,
+    *,
+    skip: bool,
+) -> str | None:
+    """Лимит одновременно работающих воркеров (только на автозаборе из очереди)."""
+    cfg = resolve_gate_config(cwd or ".")
     max_workers = (
         cfg.settings.max_parallel_workers
         if (cfg and hasattr(cfg.settings, "max_parallel_workers"))
         else 4
     )
-    if requested_task_id is None and not args.get("subtask_id"):
-        # Если воркер делает автоматический захват из очереди, проверяем лимит одновременно активных задач
-        active_count = len(store.list_tasks(status="In Progress", project=project))
-        if active_count >= max_workers:
-            return f"Достигнут лимит параллелизма ({active_count}/{max_workers} задач в работе). Сессия '{session}' ожидает завершения воркеров."
+    if skip:
+        return None
+    active_count = len(store.list_tasks(status="In Progress", project=project))
+    if active_count >= max_workers:
+        return (
+            f"Достигнут лимит параллелизма ({active_count}/{max_workers} задач в работе). "
+            f"Сессия '{session}' ожидает завершения воркеров."
+        )
+    return None
 
-    if target is None:
-        # 1. Проверяем все In Progress задачи борды: если у задачи есть незалоченные подзадачи (для subtask worker)
-        # или карточка не залочена на сессию — выбираем её
-        in_progress_tasks = store.list_tasks(status="In Progress", project=project)
-        for cand in in_progress_tasks:
-            if not lock_manager.is_locked(cand.id, session_id=session, task_meta=cand.meta):
-                target = cand
-                break
-            # Если задача залочена другой сессией, но вызывающий воркер ищет конкретную подзадачу — проверяем
-            requested_subtask_id = str(args["subtask_id"]) if args.get("subtask_id") else None
-            if requested_subtask_id:
-                sub = next(
-                    (
-                        s
-                        for s in cand.subtasks
-                        if s.id == requested_subtask_id or s.title == requested_subtask_id
-                    ),
-                    None,
-                )
-                if sub is not None:
-                    target = cand
-                    break
 
-    if target is None:
-        for candidate in store.get_ready_candidates(project):
-            if lock_manager.is_locked(candidate.id, session_id=session, task_meta=candidate.meta):
+def _pick_in_progress_target(
+    store: ChronosTaskStore,
+    lock_manager: Any,
+    project: str | None,
+    session: str,
+    subtask_id: str | None,
+) -> TaskCard | None:
+    """Свободная In Progress карточка (или занятая, но с нашей подзадачей)."""
+    for cand in store.list_tasks(status="In Progress", project=project):
+        if not lock_manager.is_locked(cand.id, session_id=session, task_meta=cand.meta):
+            return cand
+        if subtask_id and _find_subtask(cand, subtask_id) is not None:
+            return cand
+    return None
+
+
+def _claim_ready_candidate(
+    store: ChronosTaskStore,
+    lock_manager: Any,
+    project: str | None,
+    session: str,
+    agent: str,
+) -> tuple[TaskCard | None, str | None]:
+    """Захват первой доступной Ready-карточки с guard'ом ADR-0007."""
+    for candidate in store.get_ready_candidates(project):
+        if lock_manager.is_locked(candidate.id, session_id=session, task_meta=candidate.meta):
+            continue
+        ok, _ = lock_manager.acquire_lock(
+            candidate.id, session_id=session, agent_name=agent, task_meta=candidate.meta
+        )
+        if not ok:
+            continue
+        if candidate.status in ("Ready", "Todo", "To Do"):
+            if not candidate.subtasks:
+                # ADR-0007: карточка без подзадач не входит в In Progress
+                lock_manager.release_lock(candidate.id, session_id=session)
                 continue
-            ok, _ = lock_manager.acquire_lock(
-                candidate.id, session_id=session, agent_name=agent, task_meta=candidate.meta
-            )
-            if ok:
-                if candidate.status in ("Ready", "Todo", "To Do"):
-                    if not candidate.subtasks:
-                        # ADR-0007: карточка без подзадач не входит в In Progress
-                        lock_manager.release_lock(candidate.id, session_id=session)
-                        continue
-                    store.set_task_status(candidate.id, "In Progress")
-                    target = store.get_task(candidate.id)
-                else:
-                    target = candidate
-                break
-        if target is None:
-            return f"Все доступные задачи залочены другими сессиями; сессия '{session}' ожидает освобождения."
-    if not target:
-        return "Нет активной задачи в статусе 'In Progress'."
+            store.set_task_status(candidate.id, "In Progress")
+            return store.get_task(candidate.id), None
+        return candidate, None
+    return None, (
+        f"Все доступные задачи залочены другими сессиями; сессия '{session}' ожидает освобождения."
+    )
 
-    requested_subtask_id = str(args["subtask_id"]) if args.get("subtask_id") else None
-    if requested_subtask_id and target:
-        sub = next(
-            (
-                s
-                for s in target.subtasks
-                if s.id == requested_subtask_id or s.title == requested_subtask_id
-            ),
-            None,
-        )
-        if sub is None:
-            return f"Error: subtask '{requested_subtask_id}' not found in task '{target.id}'"
-        branch_name = f"feat/{target.id[:8]}-sub-{sub.id[:8]}"
-        sub_lease = store.acquire_subtask_lease(
-            target.id, sub.id, holder=session, ttl_seconds=300, branch=branch_name
-        )
-        return f"""task_id: '{target.id}'
+
+def _subtask_lease_response(
+    store: ChronosTaskStore,
+    target: TaskCard,
+    subtask_id: str | None,
+    session: str,
+) -> str | None:
+    """Ответ воркеру подзадачи: ветка + sub-lease; None, если подзадача не запрошена."""
+    if not subtask_id:
+        return None
+    sub = _find_subtask(target, subtask_id)
+    if sub is None:
+        return f"Error: subtask '{subtask_id}' not found in task '{target.id}'"
+    branch_name = f"feat/{target.id[:8]}-sub-{sub.id[:8]}"
+    sub_lease = store.acquire_subtask_lease(
+        target.id, sub.id, holder=session, ttl_seconds=300, branch=branch_name
+    )
+    return f"""task_id: '{target.id}'
 subtask_id: '{sub.id}'
 subtask_title: '{sub.title}'
 subtask_status: 'in_progress'
@@ -562,13 +585,15 @@ description: |
   {target.description}
 """
 
-    # Захват lease в SQLite SSOT (ADR-0013)
+
+def _project_claimed_context(
+    store: ChronosTaskStore, target: TaskCard, session: str, cwd: str
+) -> str:
+    """Lease в SSOT + оконная проекция контекста (fallback без talos_core)."""
     lease = store.acquire_lease(target.id, holder=session, ttl_seconds=300)
     lease_gen = lease.generation
-
-    cfg = resolve_gate_config(str(args.get("cwd") or os.environ.get("TALOS_CWD") or "."))
+    cfg = resolve_gate_config(cwd or ".")
     budget = cfg.settings.context_budget_tokens if cfg else None
-
     try:
         from talos_core.projector import WindowedContextProjector
 
@@ -579,12 +604,57 @@ description: |
             res_yaml += f"\nlease_generation: {lease_gen}\n"
         return res_yaml
     except ImportError:
-        # Явная пометка деградации: без talos_core агент видит, что проекция урезана
+        # Явная пометка деградации: агент видит, что проекция урезана
         return (
             _project_context_fallback(target, lease_generation=lease_gen)
-            + "# projector_fallback: talos_core не установлен — оконная проекция недоступна\n"
+            + "# projector_fallback: talos_core не установлен -- оконная проекция недоступна\n"
         )
 
+
+def get_context_handler(store: ChronosTaskStore, args: dict[str, Any]) -> str:
+    """Оконная проекция активной задачи с поддержкой Zero-Trust Task Leases (ADR-0013).
+
+    Claim-семантика: мутации SSOT (лок, промоция In Progress, лиз, reaper)
+    выполняются только при явном claim — наличии session/agent/task_id/subtask_id
+    или claim=true. Чистый вызов без аргументов — read-only проекция без
+    захвата лиза: чтение контекста не должно менять состояние задач.
+    """
+    ctx = _parse_context_args(store, args)
+    if not ctx.explicit_claim:
+        return _read_only_context(store, ctx.project, ctx.cwd or ".")
+
+    session = ctx.session or f"anon-{uuid4().hex[:8]}"
+    agent = ctx.agent or "agent"
+    lock_manager = _make_lock_manager(store)
+    _run_context_reaper(store, ctx.cwd)
+
+    target, error = _claim_requested_task(
+        store, lock_manager, ctx.task_id, ctx.subtask_id, session, agent
+    )
+    if error:
+        return error
+    error = _worker_throttle_error(
+        store, ctx.project, session, ctx.cwd, skip=bool(ctx.task_id or ctx.subtask_id)
+    )
+    if error:
+        return error
+    if target is None:
+        target = _pick_in_progress_target(
+            store, lock_manager, ctx.project, session, ctx.subtask_id
+        )
+    if target is None:
+        target, error = _claim_ready_candidate(
+            store, lock_manager, ctx.project, session, agent
+        )
+        if error:
+            return error
+    if not target:
+        return "Нет активной задачи в статусе 'In Progress'."
+
+    response = _subtask_lease_response(store, target, ctx.subtask_id, session)
+    if response is not None:
+        return response
+    return _project_claimed_context(store, target, session, ctx.cwd)
 
 def format_commit_message_handler(store: ChronosTaskStore, args: dict[str, Any]) -> dict[str, Any]:
     """Обработчик генерации Conventional Commit сообщения по карточке задачи."""
