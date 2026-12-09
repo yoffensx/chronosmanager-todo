@@ -49,3 +49,25 @@ def test_snapshot_creation_and_rotation(tmp_path: Path):
     # Ротация оставляет только max_keep=5
     assert len(db_backups) <= 5
     assert len(json_backups) <= 5
+
+
+def test_snapshot_captures_wal_data(tmp_path: Path):
+    """Регресс: снимок обязан включать данные из -wal (файловая копия main-файла их теряла)."""
+    db_file = tmp_path / "wal.db"
+    writer = sqlite3.connect(db_file)
+    writer.execute("PRAGMA journal_mode=wal")
+    writer.execute("PRAGMA wal_autocheckpoint=0")
+    writer.execute("CREATE TABLE t (id INTEGER PRIMARY KEY, v TEXT)")
+    writer.execute("INSERT INTO t VALUES (1, 'in-wal')")
+    writer.commit()
+    assert (tmp_path / "wal.db-wal").exists()
+    try:
+        res = create_snapshot(str(db_file), tmp_path / "backups", max_keep=5)
+    finally:
+        writer.close()
+    assert res is not None
+    snap = sqlite3.connect(res[0])
+    try:
+        assert snap.execute("SELECT v FROM t WHERE id = 1").fetchone()[0] == "in-wal"
+    finally:
+        snap.close()

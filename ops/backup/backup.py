@@ -11,7 +11,6 @@ import argparse
 import datetime
 import json
 import os
-import shutil
 import sqlite3
 import sys
 from pathlib import Path
@@ -53,8 +52,20 @@ def create_snapshot(db_path: str, backup_dir: Path, max_keep: int = 10) -> tuple
     db_target = backup_dir / f"backup_{dbname}_{ts}.db"
     json_target = backup_dir / f"backup_{dbname}_{ts}.json"
 
-    # 1. Бинарная копия
-    shutil.copy2(db_path, db_target)
+    # 1. Бинарная копия через sqlite backup API, а не copy файла:
+    # при WAL закоммиченные данные могут лежать в -wal, и файловая копия
+    # main-файла их теряет. backup API читает согласованный снимок БД.
+    src_conn = sqlite3.connect(db_path)
+    dst_conn = sqlite3.connect(db_target)
+    try:
+        src_conn.backup(dst_conn)
+    finally:
+        dst_conn.close()
+        src_conn.close()
+
+    if not perform_integrity_check(str(db_target)):
+        db_target.unlink(missing_ok=True)
+        raise RuntimeError(f"Snapshot integrity check failed for {db_target}")
 
     # 2. JSON-дамп
     with sqlite3.connect(db_path) as conn:
