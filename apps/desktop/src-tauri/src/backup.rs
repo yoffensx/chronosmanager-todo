@@ -15,6 +15,45 @@ const BACKUP_PREFIX: &str = "todo-backup-";
 /// Префикс снапшотов перед импортом (ротация раздельная — миграционные
 /// todo-backup-* не трогаются).
 const PREIMPORT_PREFIX: &str = "todo-preimport-";
+/// Периодический авто-снапшот: не чаще раза в 6 часов, хранится 20 копий
+/// (~5 дней истории). Отдельный префикс и ротация от миграционных/преимпортных.
+const AUTO_PREFIX: &str = "todo-auto-";
+const AUTO_INTERVAL_SECS: u64 = 6 * 60 * 60;
+const AUTO_KEEP: usize = 20;
+
+/// Пул sqlx на существующей БД (WAL + busy_timeout), без создания файла.
+async fn open_db_pool(db_path: &Path) -> Result<sqlx::SqlitePool, String> {
+    let url = format!("sqlite:{}", db_path.display());
+    let options = sqlx::sqlite::SqliteConnectOptions::from_str(&url)
+        .map_err(|e| e.to_string())?
+        .create_if_missing(false)
+        .journal_mode(sqlx::sqlite::SqliteJournalMode::Wal)
+        .busy_timeout(std::time::Duration::from_millis(15000));
+    sqlx::sqlite::SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect_with(options)
+        .await
+        .map_err(|e| format!("не удалось открыть {} : {e}", db_path.display()))
+}
+
+/// Новейший epoch-штамп файлов `{prefix}<secs>.db` (0 — ни одного).
+fn newest_stamp(backups_dir: &Path, prefix: &str) -> u64 {
+    let Ok(entries) = std::fs::read_dir(backups_dir) else {
+        return 0;
+    };
+    entries
+        .flatten()
+        .filter_map(|entry| {
+            entry
+                .file_name()
+                .to_string_lossy()
+                .strip_prefix(prefix)
+                .and_then(|rest| rest.strip_suffix(".db"))
+                .and_then(|num| num.parse::<u64>().ok())
+        })
+        .max()
+        .unwrap_or(0)
+}
 
 /// Применённых миграций; None — schema_migrations отсутствует (свежая/легаси БД).
 async fn applied_migrations_count(pool: &sqlx::SqlitePool) -> Result<Option<i64>, String> {
@@ -71,17 +110,7 @@ pub async fn backup_before_migrations(
     if !db_path.exists() {
         return Ok(None);
     }
-    let url = format!("sqlite:{}", db_path.display());
-    let options = sqlx::sqlite::SqliteConnectOptions::from_str(&url)
-        .map_err(|e| e.to_string())?
-        .create_if_missing(false)
-        .journal_mode(sqlx::sqlite::SqliteJournalMode::Wal)
-        .busy_timeout(std::time::Duration::from_millis(15000));
-    let pool = sqlx::sqlite::SqlitePoolOptions::new()
-        .max_connections(1)
-        .connect_with(options)
-        .await
-        .map_err(|e| format!("не удалось открыть {} : {e}", db_path.display()))?;
+    let pool = open_db_pool(db_path).await?;
 
     let result = async {
         let applied = applied_migrations_count(&pool).await?;
@@ -138,17 +167,7 @@ pub async fn snapshot_before_import(
     if !db_path.exists() {
         return Ok(None);
     }
-    let url = format!("sqlite:{}", db_path.display());
-    let options = sqlx::sqlite::SqliteConnectOptions::from_str(&url)
-        .map_err(|e| e.to_string())?
-        .create_if_missing(false)
-        .journal_mode(sqlx::sqlite::SqliteJournalMode::Wal)
-        .busy_timeout(std::time::Duration::from_millis(15000));
-    let pool = sqlx::sqlite::SqlitePoolOptions::new()
-        .max_connections(1)
-        .connect_with(options)
-        .await
-        .map_err(|e| format!("не удалось открыть {} : {e}", db_path.display()))?;
+    let pool = open_db_pool(db_path).await?;
 
     let result = async {
         std::fs::create_dir_all(backups_dir)
@@ -184,9 +203,59 @@ pub async fn snapshot_db_cmd(app: tauri::AppHandle) -> Result<Option<String>, St
     Ok(target.map(|p| p.to_string_lossy().into_owned()))
 }
 
+/// Периодический авто-снапшот: VACUUM INTO `todo-auto-<epoch>.db`, только если
+/// с последнего прошло не меньше `interval_secs`. Ротация `keep` отдельная.
+pub async fn auto_snapshot(
+    db_path: &Path,
+    backups_dir: &Path,
+    interval_secs: u64,
+    keep: usize,
+) -> Result<Option<PathBuf>, String> {
+    if !db_path.exists() {
+        return Ok(None);
+    }
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|e| e.to_string())?
+        .as_secs();
+    if now.saturating_sub(newest_stamp(backups_dir, AUTO_PREFIX)) < interval_secs {
+        return Ok(None);
+    }
+    let pool = open_db_pool(db_path).await?;
+
+    let result = async {
+        std::fs::create_dir_all(backups_dir)
+            .map_err(|e| format!("не удалось создать {}: {e}", backups_dir.display()))?;
+        let target = backups_dir.join(format!("{AUTO_PREFIX}{now}.db"));
+        let escaped = target.to_string_lossy().replace('\'', "''");
+        sqlx::query(&format!("VACUUM INTO '{escaped}'"))
+            .execute(&pool)
+            .await
+            .map_err(|e| format!("VACUUM INTO не удался: {e}"))?;
+        rotate_backups(backups_dir, AUTO_PREFIX, keep)?;
+        Ok::<Option<PathBuf>, String>(Some(target))
+    }
+    .await;
+
+    pool.close().await;
+    result
+}
+
+/// Tauri-команда: периодический авто-снапшот (фронтенд пингует по таймеру).
+#[tauri::command]
+pub async fn auto_snapshot_cmd(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    let db_path = crate::commands::resolve_db_path(&app)?;
+    let backups_dir = db_path
+        .parent()
+        .map(|dir| dir.join("backups"))
+        .ok_or_else(|| "не удалось определить каталог бэкапов".to_string())?;
+    let target = auto_snapshot(&db_path, &backups_dir, AUTO_INTERVAL_SECS, AUTO_KEEP).await?;
+    Ok(target.map(|p| p.to_string_lossy().into_owned()))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{backup_before_migrations, rotate_backups};
+    use super::{auto_snapshot, backup_before_migrations, rotate_backups};
     use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
     use std::path::PathBuf;
     use std::str::FromStr;
@@ -335,6 +404,61 @@ mod tests {
             .collect();
         left.sort_unstable();
         assert_eq!(left, vec![3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "остались новейшие");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn auto_snapshot_respects_interval() {
+        tauri::async_runtime::block_on(async {
+            let dir = temp_dir("auto-interval");
+            let db_path = dir.join("todo.db");
+            make_partial_db(&db_path, 2).await;
+            let backups = dir.join("backups");
+
+            let first = auto_snapshot(&db_path, &backups, 3600, 20)
+                .await
+                .expect("авто-снапшот не упал")
+                .expect("первый снапшот создан");
+            assert!(first.exists());
+
+            let second = auto_snapshot(&db_path, &backups, 3600, 20)
+                .await
+                .expect("авто-снапшот не упал");
+            assert_eq!(second, None, "в пределах интервала снапшот не повторяется");
+
+            std::fs::remove_file(&first).expect("снапшот удалён");
+            let again = auto_snapshot(&db_path, &backups, 3600, 20)
+                .await
+                .expect("авто-снапшот не упал");
+            assert!(again.is_some(), "после удаления последнего снапшот создаётся снова");
+
+            let _ = std::fs::remove_dir_all(&dir);
+        });
+    }
+
+    #[test]
+    fn auto_rotation_is_isolated_from_other_backup_kinds() {
+        let dir = temp_dir("auto-rotation");
+        for stamp in 1..=5u64 {
+            std::fs::write(dir.join(format!("todo-auto-{stamp}.db")), b"x").expect("auto");
+        }
+        std::fs::write(dir.join("todo-backup-1.db"), b"x").expect("миграционный");
+        std::fs::write(dir.join("todo-preimport-1.db"), b"x").expect("преимпортный");
+
+        rotate_backups(&dir, "todo-auto-", 2).expect("ротация не упала");
+
+        let names: Vec<String> = std::fs::read_dir(&dir)
+            .expect("каталог читается")
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        assert!(names.iter().any(|n| n == "todo-backup-1.db"), "миграционный не тронут");
+        assert!(names.iter().any(|n| n == "todo-preimport-1.db"), "преимпортный не тронут");
+        assert_eq!(
+            names.iter().filter(|n| n.starts_with("todo-auto-")).count(),
+            2,
+            "остались два новейших авто-снапшота"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
