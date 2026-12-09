@@ -68,6 +68,7 @@ class SqliteBoardOperations:
         if norm in BOARD_ALIASES:
             norm = BOARD_ALIASES[norm]
         has_del = "deleted_at" in {str(r[1]) for r in con.execute("PRAGMA table_info(boards)")}
+        has_arch = "archived_at" in {str(r[1]) for r in con.execute("PRAGMA table_info(boards)")}
         has_active = "is_active" in {str(r[1]) for r in con.execute("PRAGMA table_info(boards)")}
         if not has_active:
             con.execute("ALTER TABLE boards ADD COLUMN is_active INTEGER NOT NULL DEFAULT 0")
@@ -75,6 +76,8 @@ class SqliteBoardOperations:
         q = "SELECT id, name FROM boards WHERE name = ?"
         if has_del:
             q += " AND deleted_at IS NULL"
+        if has_arch:
+            q += " AND archived_at IS NULL"
         row = con.execute(q, (norm,)).fetchone()
         if not row:
             bid = cls.resolve_board_id(con, norm)
@@ -87,9 +90,12 @@ class SqliteBoardOperations:
     def delete_board(con: sqlite3.Connection, project: str) -> dict[str, Any]:
         norm = normalize_board_name(project)
         has_del = "deleted_at" in {str(r[1]) for r in con.execute("PRAGMA table_info(boards)")}
+        has_arch = "archived_at" in {str(r[1]) for r in con.execute("PRAGMA table_info(boards)")}
         q = "SELECT id, name FROM boards WHERE name = ?"
         if has_del:
             q += " AND deleted_at IS NULL"
+        if has_arch:
+            q += " AND archived_at IS NULL"
         row = con.execute(q, (norm,)).fetchone()
         if not row:
             raise ValueError(f"Доска '{norm}' not found (не найдена)")

@@ -85,6 +85,7 @@ chronosmanager/
    - Один домен — один файл `NNNN_<domain>.sql`. Номера строго возрастают.
    - Изменять уже выпущенные миграции запрещено.
    - Каждая новая миграция регистрируется в двух раннерах (`apps/desktop/src-tauri/src/db.rs` и `apps/desktop/electron/main.ts`), что контролируется тестом `tests/schema-contract.test.cjs`.
+   - Имя живой (неархивной) доски уникально: partial UNIQUE index `idx_boards_name_live` (`0015_boards_name_unique.sql`); архивные дубли имени допустимы.
 3. **Хранилище в GUI (`packages/storage/`):**
    - Выбор адаптера через фабрику: `tauri-sql.ts` → `supabase-sync.ts` / `cloudflare-d1-sync.ts` → `web-fallback.ts`.
    - Серверная часть облачной синхронизации — Edge Functions `services/edge-*` (Deno, вне Vite/tsc-сборки; Biome исключает `services/edge-*`), их конфиг и миграции — `ops/db/supabase/` (ADR-0012).

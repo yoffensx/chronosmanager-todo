@@ -110,6 +110,12 @@ pub(crate) fn migrations() -> Vec<Migration> {
             sql: normalize_sql(include_str!("../../../../packages/db-schema/migrations/0014_task_dependencies.sql")),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 15,
+            description: "unique live board names (archive duplicates, partial unique index)",
+            sql: normalize_sql(include_str!("../../../../packages/db-schema/migrations/0015_boards_name_unique.sql")),
+            kind: MigrationKind::Up,
+        },
     ]
 }
 
@@ -127,7 +133,20 @@ mod tests {
     #[test]
     fn migrations_contiguous_up_and_lf_only() {
         let migrations = migrations();
-        assert_eq!(migrations.len(), 14, "SSOT-каталог: 14 миграций");
+        // Число миграций не хардкодим: сверяем с фактическим каталогом SSOT,
+        // иначе каждая новая миграция роняет тест.
+        let ssot_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../packages/db-schema/migrations");
+        let ssot_count = std::fs::read_dir(&ssot_dir)
+            .expect("SSOT-каталог миграций читается")
+            .filter_map(Result::ok)
+            .filter(|e| e.path().extension().is_some_and(|ext| ext == "sql"))
+            .count();
+        assert_eq!(
+            migrations.len(),
+            ssot_count,
+            "db.rs и SSOT-каталог разошлись по числу миграций"
+        );
         for (idx, migration) in migrations.iter().enumerate() {
             assert_eq!(migration.version, (idx + 1) as i64, "версии подряд с 1");
             assert!(matches!(migration.kind, MigrationKind::Up));
@@ -186,7 +205,11 @@ mod tests {
                 .fetch_one(&pool)
                 .await
                 .expect("_sqlx_migrations доступна");
-            assert_eq!(applied, 14, "в _sqlx_migrations все миграции");
+            assert_eq!(
+                applied,
+                migrations().len() as i64,
+                "в _sqlx_migrations все миграции"
+            );
 
             let tables: Vec<String> =
                 sqlx::query_scalar("SELECT name FROM sqlite_master WHERE type = 'table'")

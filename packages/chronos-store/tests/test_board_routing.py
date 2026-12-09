@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import sqlite3
 from pathlib import Path
 
 import pytest
@@ -493,3 +494,43 @@ def test_mcp_decompose_task(monkeypatch: pytest.MonkeyPatch, store: ChronosTaskS
     )
     assert decomp2["created_count"] == 3
     assert decomp2["subtasks"][0]["title"] == "[core] Шаг 1: Интерфейсы в app.py"
+
+
+# ── Регрессия: уникальность имён живых досок (0015) ─────────────────────────
+
+
+def test_live_board_name_is_unique_archived_duplicates_allowed(store: ChronosTaskStore) -> None:
+    """Частичный UNIQUE-индекс: второе живое имя запрещено, архивный дубль допустим."""
+    store.create_task("ops-meta", "якорь", column="Ready")
+    con = sqlite3.connect(str(store.path))
+    try:
+        with pytest.raises(sqlite3.IntegrityError):
+            con.execute(
+                "INSERT INTO boards (id, name, color, position, created_at) "
+                "VALUES ('dup-live', 'ops-meta', '#000000', 0, '2026-01-01T00:00:00Z')"
+            )
+        con.rollback()
+        con.execute(
+            "INSERT INTO boards (id, name, color, position, created_at, archived_at) "
+            "VALUES ('dup-arch', 'ops-meta', '#000000', 0, '2026-01-01T00:00:00Z', '2026-01-02T00:00:00Z')"
+        )
+        con.commit()
+    finally:
+        con.close()
+
+
+def test_delete_board_prefers_live_board_over_archived_duplicate(
+    store: ChronosTaskStore,
+) -> None:
+    """delete_board не должен удалять архивный дубль, если живая доска с тем же именем занята."""
+    con = sqlite3.connect(str(store.path))
+    con.execute(
+        "INSERT INTO boards (id, name, color, position, created_at, archived_at) "
+        "VALUES ('arch-dup', 'argus-bot', '#000000', 0, '2020-01-01T00:00:00Z', '2021-01-01T00:00:00Z')"
+    )
+    con.commit()
+    con.close()
+
+    store.create_task("argus-bot", "живая карточка", column="Ready")
+    with pytest.raises(ValueError, match="живых задач"):
+        store.delete_board("argus-bot")

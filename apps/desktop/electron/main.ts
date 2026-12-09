@@ -239,6 +239,12 @@ const MIGRATIONS: { version: number; file: string; description: string }[] = [
 		description:
 			"task_dependencies table for graph DAG & explicit blocker relations",
 	},
+	{
+		version: 15,
+		file: "0015_boards_name_unique.sql",
+		description:
+			"unique live board names (archive duplicates, partial unique index)",
+	},
 ];
 
 function migrationsDir(): string {

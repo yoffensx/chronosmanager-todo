@@ -84,6 +84,12 @@
 			"file": "0014_task_dependencies.sql",
 			"description": "task_dependencies table for graph DAG & explicit blocker relations",
 			"sha384": "3db5fbfc75a4e82fb86de821518e6ca607440240e45c38e56b49289c05b688a90506dd49fe5ba02b995bff5f313c4674"
+		},
+		{
+			"version": 15,
+			"file": "0015_boards_name_unique.sql",
+			"description": "unique live board names (archive duplicates, partial unique index)",
+			"sha384": "4ae0db413f3555a6fa0f3243da0c12c6baff03b317c0cccb3310aa0bfda24f13456d5a42a62bdcf9353956ffd9e1fee3"
 		}
 	]
 }

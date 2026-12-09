@@ -97,7 +97,7 @@ Chronosmanager поддерживает несколько бэкендов хр
 
 ## 4. Жизненный цикл миграций
 
-Миграции располагаются в `packages/db-schema/migrations/` (SSOT схемы, ADR-0008; `0001_core_kanban.sql` .. `0013_task_leases.sql`), декларативный реестр — `packages/db-schema/manifest.json`.
+Миграции располагаются в `packages/db-schema/migrations/` (SSOT схемы, ADR-0008; `0001_core_kanban.sql` .. `0015_boards_name_unique.sql`), декларативный реестр — `packages/db-schema/manifest.json`.
 
 ### Таблица миграций (SSOT manifest.json):
 | Версия | Файл | Описание |
@@ -116,6 +116,7 @@ Chronosmanager поддерживает несколько бэкендов хр
 | 12 | `0012_boards_is_active.sql` | board is_active marker + unique index (активная рабочая доска) |
 | 13 | `0013_task_leases.sql` | task_leases & idempotency_keys (Zero-Trust Leases, Fencing & Durable Execution, ADR-0013) |
 | 14 | `0014_task_dependencies.sql` | task_dependencies для реляционного графа задач (DAG) |
+| 15 | `0015_boards_name_unique.sql` | уникальность имён живых досок (архив дублей + partial UNIQUE index) |
 
 ### Правила добавления миграций:
 1. **Строго последовательная нумерация:** Новые миграции именуются как `NNNN_<домен>.sql`.
