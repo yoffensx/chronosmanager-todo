@@ -57,7 +57,7 @@
 - [x] **Серверный контур Aegis (ops-meta, [ADR-0011] aegis-platform):** схема `16_chronos.sql` (роль `chronos_app`, аудит, seeds `aegis-platform`), домен `chronos` в `aegis_event_bus`, NATS-пользователь, compose-профиль `chronos`, Caddy `/chronos/*`, реестры и наблюдаемость — закоммичено в aegis-platform (bc15cac). Скелет `services/chronos-api` (/healthz, /metrics, MCP streamable-HTTP — E2E проверен) — здесь.
 - [x] **chronos-api (поставлен как v0.3, см. CHANGELOG):** PG-адаптер `ChronosPgTaskStore` (`chronos_store/chronos_pg.py` + `pg_leases.py`, 6/6 unittest против реального PostgreSQL 17), издатель/потребитель шины (`chronos_api/bus.py` — transactional outbox → NATS JetStream, Materializer), REST `/api/*` (`chronos_api/rest.py`), `Containerfile` для сборки образа. Публикация образа в registry — ops-контур aegis-platform.
 - [ ] **CLI/TUI:** `aegis task ls/add/move/done` с `--aggregate`, `link_commit_task` на карточках chronos, канбан-вкладка в TUI. REST-бэкенд для `aegis task` готов (`chronos_api/rest.py`); сами CLI/TUI/хук — контур aegis-platform.
-- [ ] **Миграция второго писателя:** `athena-brain/chronos-client.ts` (прямой `node:sqlite` в `todo.db`) → `chronos-sdk`.
+- [x] **Миграция второго писателя:** прямой `node:sqlite` в `todo.db` из athena-brain убран — `apps/telegram-bot/src/clients/chronos-client.ts` работает через REST `/api/*`, `services/hermes/apps/hermes-cli/src/mentor.ts` переведён на REST `chronos-api` (2026-12-09, чек-лист шагов — в описании карточки). Единый `chronos-sdk` как разделяемый пакет остаётся будущим шагом; пока канон — REST-контракт ADR-0011.
 
 ---
 
