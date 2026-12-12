@@ -94,7 +94,7 @@
 - [x] **CSP единый:**
   - [x] CSP SSOT в `tauri.conf.json` (`app.security.csp`) + контракт ключевых директив (`tests/csp-contract.test.mjs`: default-src/connect-src 'self', object-src 'none').
   - [x] CSP-meta в `apps/desktop/index.html` из SSOT (web-превью; Tauri инжектит заголовок в webview) + тест байт-в-байт равенства meta ↔ SSOT (пересечение политик — расхождение сломало бы один из режимов).
-- [ ] **OAuth-токен:** Windows Credential Manager (`secure-store`/DPAPI), миграция из localStorage, запрет `localStorage.*token` тестом.
+- [x] **OAuth-токен:** Windows Credential Manager (`secure-store`/DPAPI через keyring-команды Tauri), миграция из localStorage с удалением legacy, запрет `localStorage.*token` тестом (задача `618a6d41`).
 - [x] **Снапшоты БД:** ротация 10, `integrity_check` после restore (задачи `3712a96c`/`180e78a3`).
 
 ---

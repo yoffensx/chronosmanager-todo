@@ -54,7 +54,10 @@ pub fn run() {
             commands::open_backup_file,
             backup::backup_before_migrations_cmd,
             backup::snapshot_db_cmd,
-            backup::auto_snapshot_cmd
+            backup::auto_snapshot_cmd,
+            commands::secure_set,
+            commands::secure_get,
+            commands::secure_remove
         ])
         .setup(setup::init)
         .on_window_event(setup::handle_window_event)

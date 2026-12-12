@@ -1,18 +1,18 @@
 ---
-id: 9e28c199-a050-4cd1-b50d-546835392527
+id: 618a6d41-ba90-4fcc-b775-3f6c1f171623
 board: chronosmanager-todo
-title: '[feat] Quick Capture Win+Alt+N: глобальный хоткей и окно быстрого захвата'
+title: '[feat] OAuth-токен в Credential Manager (Tauri secure-store)'
 status: done
 type: feat
 priority: medium
 ---
 
-# [feat] Quick Capture Win+Alt+N: глобальный хоткей и окно быстрого захвата
+# [feat] OAuth-токен в Credential Manager (Tauri secure-store)
 
 ## 🎯 Цель
-Цель: глобальный хоткей Win+Alt+N открывает окно быстрого захвата задачи (Tauri global-shortcut + второе окно + трей-пункт). Файлы: apps/desktop/src-tauri (Cargo.toml, lib.rs, tray.rs, tauri.conf.json, capabilities), apps/desktop/src (main.tsx, quick-capture.tsx, quick-capture-target.ts), локали, тесты. DoD: cargo clippy + typecheck + pnpm test зелёные.
+Цель: Google OAuth-токен в Windows Credential Manager (keyring/DPAPI) вместо plaintext localStorage на Tauri; legacy-токен удаляется после миграции. Файлы: apps/desktop/src-tauri (Cargo.toml, commands/mod.rs, lib.rs), packages/store/src/lib/secure-store.ts, тесты. DoD: cargo clippy + typecheck + pnpm test зелёные.
 
 ## ✅ Чеклист (DoD)
-- [x] Rust: tauri-plugin-global-shortcut + окно quick-capture + пункт трея
-- [x] Frontend: компонент захвата и ветка окна в main.tsx
-- [x] Тесты таргета, локали, docs; гейты зелёные
+- [x] Rust: keyring-команды secure_set/get/remove + регистрация
+- [x] TS: Tauri-ветка secure-store + удаление legacy localStorage
+- [x] Тесты token-storage + гейты + docs

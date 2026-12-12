@@ -26,6 +26,9 @@ serde_json = "1"
 # тот же крейт, что внутри tauri-plugin-dialog; одна зависимость вместо
 # связки плагинов dialog+fs ради двух операций.
 rfd = "0.15"
+# Secure-store секретов (OAuth-токен): Windows Credential Manager (DPAPI)
+# через keyring; на macOS — Keychain, на Linux — Secret Service.
+keyring = "3"
 # Прямая зависимость для commands::sql_batch: тот же sqlx, что и у
 # tauri-plugin-sql, чтобы версии и фичи унифицировались в одном крейте.
 sqlx = { version = "0.8", default-features = false, features = ["sqlite", "json", "runtime-tokio-rustls"] }

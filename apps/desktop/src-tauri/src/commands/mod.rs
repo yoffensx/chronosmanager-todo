@@ -71,6 +71,39 @@ pub async fn open_backup_file() -> Result<String, String> {
     String::from_utf8(bytes).map_err(|e| format!("файл не является UTF-8: {e}"))
 }
 
+/// Secure-store команды: секреты (OAuth-токен) в OS keyring (Windows
+/// Credential Manager/DPAPI, macOS Keychain, Linux Secret Service) вместо
+/// plaintext localStorage. Сервис — bundle id приложения; ключ снаружи
+/// уже с префиксом "secure:" (контракт secure-store.ts).
+fn secure_entry(key: &str) -> Result<keyring::Entry, String> {
+    keyring::Entry::new("com.kanbantodo.app", key).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn secure_set(key: String, value: String) -> Result<(), String> {
+    secure_entry(&key)?
+        .set_password(&value)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn secure_get(key: String) -> Result<Option<String>, String> {
+    match secure_entry(&key)?.get_password() {
+        Ok(value) => Ok(Some(value)),
+        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+#[tauri::command]
+pub fn secure_remove(key: String) -> Result<(), String> {
+    match secure_entry(&key)?.delete_credential() {
+        Ok(()) => Ok(()),
+        Err(keyring::Error::NoEntry) => Ok(()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
 static WRITE_POOL: OnceLock<sqlx::SqlitePool> = OnceLock::new();
 static READ_POOL: OnceLock<sqlx::SqlitePool> = OnceLock::new();
 
