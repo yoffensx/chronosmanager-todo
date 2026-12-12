@@ -45,6 +45,8 @@ export const dict = {
 	backupCancelled: "Abgebrochen",
 	backupDesktopOnly: "Export/Import ist im SQLite-Modus (Desktop) verfügbar",
 	backupImportFailed: "Import fehlgeschlagen",
+	backupDryRun: "Trockenlauf (nur Vorschau)",
+	backupDryRunDone: "Trockenlauf: nichts wurde geschrieben, zu importierende Zeilen",
 	sampleDesc:
 		"So sehen Karten und Schaltflächen mit den aktuellen Einstellungen aus.",
 	primaryButton: "Schaltfläche",

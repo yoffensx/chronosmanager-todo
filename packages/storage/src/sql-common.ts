@@ -16,7 +16,13 @@ import type {
 	Template,
 } from "@chronos/core/types";
 import { uid } from "@chronos/core/uid";
-import { buildBackupJson, exportSelectStatements, generateImportStatements } from "./export-import-sql";
+import {
+	buildBackupJson,
+	exportSelectStatements,
+	generateImportStatements,
+	type ImportDryRunReport,
+	planImportDryRun,
+} from "./export-import-sql";
 import { buildSeed } from "./seed";
 import type {
 	CreateTaskInput,
@@ -1095,7 +1101,15 @@ export abstract class BaseSqlStorage implements Storage {
 		return buildBackupJson(rowsByTable);
 	}
 
-	async importBackupJson(json: string): Promise<void> {
+	async importBackupJson(
+		json: string,
+		options?: { dryRun?: boolean },
+	): Promise<ImportDryRunReport | undefined> {
+		// Сухой прогон: валидация + план по таблицам без единого SQL к БД
+		// (ни BEGIN, ни DELETE/INSERT, ни quick_check) — только отчёт для UI.
+		if (options?.dryRun) {
+			return planImportDryRun(json);
+		}
 		const { truncates, inserts } = generateImportStatements(json);
 		// Атомарность обеспечивает tx(): в Tauri-адаптере BEGIN..COMMIT буферизуются
 		// и выполняются одним sql_batch (одна транзакция в Rust, rollback при ошибке).

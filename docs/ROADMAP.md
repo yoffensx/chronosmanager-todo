@@ -88,7 +88,7 @@
 
 ## 📦 Веха 2.7: Chronos Desktop Product + Token Security (Волна 5, независима)
 
-- [x] **Export/Import:** JSON full-backup + Markdown-экспорт, import, round-trip тесты (задачи `e22d2f16`/`c87a71da`/`1c42d996`; dry-run импорта отдельным пунктом не делался — есть fail-closed валидация до BEGIN).
+- [x] **Export/Import:** JSON full-backup + Markdown-экспорт, import, round-trip тесты (задачи `e22d2f16`/`c87a71da`/`1c42d996`); dry-run импорта (preview-план без COMMIT + UI-чекбокс) — задача `99ae32a9`.
 - [ ] **Quick Capture:** `Win+Alt+N` <200мс, фолбэк трей-меню.
 - [ ] **Подпись и обновления:** Authenticode MSI/NSIS, Tauri Updater staged 10%→100%.
 - [x] **CSP единый:**

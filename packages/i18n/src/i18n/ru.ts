@@ -44,6 +44,8 @@ export const dict = {
 	backupCancelled: "Отменено",
 	backupDesktopOnly: "Экспорт/импорт доступен в режиме SQLite (десктоп)",
 	backupImportFailed: "Импорт не выполнен",
+	backupDryRun: "Сухой прогон (без записи)",
+	backupDryRunDone: "Сухой прогон: данные не записаны, строк к импорту",
 	sampleDesc: "Так выглядят карточки и кнопки с текущими настройками.",
 	primaryButton: "Кнопка",
 	hotkeys: "Горячие клавиши",

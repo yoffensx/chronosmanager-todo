@@ -16,7 +16,10 @@ import { useState } from "react";
 
 type BackupMethods = {
 	exportBackupJson?: () => Promise<string>;
-	importBackupJson?: (json: string) => Promise<void>;
+	importBackupJson?: (
+		json: string,
+		options?: { dryRun?: boolean },
+	) => Promise<{ totalRows: number; tables: Array<{ table: string; rows: number }> } | undefined>;
 };
 
 type Status =
@@ -44,6 +47,7 @@ async function backupMethods(): Promise<BackupMethods | null> {
 export function BackupSection({ variants }: { variants?: Variants }) {
 	const { t } = useI18n();
 	const [status, setStatus] = useState<Status>({ kind: "idle" });
+	const [dryRun, setDryRun] = useState(false);
 
 	async function handleExport() {
 		setStatus({ kind: "busy" });
@@ -103,6 +107,19 @@ export function BackupSection({ variants }: { variants?: Variants }) {
 				setStatus({ kind: "done", message: t("backupCancelled") });
 				return;
 			}
+			// Сухой прогон: только валидация + план по таблицам, без снапшота,
+			// без записей и без перезагрузки.
+			if (dryRun) {
+				const report = await methods.importBackupJson?.(opened.json, { dryRun: true });
+				const summary = report
+					? report.tables.map((part) => `${part.table}: ${part.rows}`).join(", ")
+					: "";
+				setStatus({
+					kind: "done",
+					message: `${t("backupDryRunDone")} (${report?.totalRows ?? 0})${summary ? ` — ${summary}` : ""}`,
+				});
+				return;
+			}
 			// Pre-import снапшот (Tauri): импорт заменяет ВСЕ данные — прежнее
 			// состояние восстанавливаемо из backups/todo-preimport-*.db.
 			// Сбой снапшота не блокирует импорт.
@@ -146,6 +163,15 @@ export function BackupSection({ variants }: { variants?: Variants }) {
 					{t("backupExportMd")}
 				</Button>
 			</div>
+			<label className="flex items-center gap-2 text-sm text-muted-foreground">
+				<input
+					type="checkbox"
+					checked={dryRun}
+					onChange={(e) => setDryRun(e.target.checked)}
+					disabled={status.kind === "busy"}
+				/>
+				{t("backupDryRun")}
+			</label>
 			{status.kind === "done" && (
 				<p className="flex items-center gap-1.5 text-sm text-emerald-500">
 					<Check className="h-3.5 w-3.5" />

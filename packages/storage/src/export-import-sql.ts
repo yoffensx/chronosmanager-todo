@@ -89,6 +89,34 @@ export function generateImportStatements(json: string): {
 	return { truncates, inserts };
 }
 
+/** Отчёт сухого прогона импорта: что БЫЛО БЫ записано, без единого SQL к БД. */
+export interface ImportDryRunReport {
+	dryRun: true;
+	tables: Array<{ table: string; rows: number }>;
+	totalRows: number;
+}
+
+/**
+ * Dry-run импорта: та же fail-closed валидация, что у реального импорта
+ * (parseBackup: формат/версия/таблицы/колонки), плюс план строк по таблицам.
+ * Ни один statement не выполняется и не строится.
+ */
+export function planImportDryRun(json: string): ImportDryRunReport {
+	const parsed = BackupService.parseBackup(json);
+	if (!parsed.ok) {
+		throw new Error(`backup rejected: ${parsed.error}`);
+	}
+	const tables = BackupService.importPlan(parsed.payload).map((part) => ({
+		table: part.table as string,
+		rows: part.rows.length,
+	}));
+	return {
+		dryRun: true,
+		tables,
+		totalRows: tables.reduce((sum, t) => sum + t.rows, 0),
+	};
+}
+
 /** Маркер формата/версии — для UI-диалогов импорта (fail-closed проверка на входе). */
 export function backupFormatIdentity(): { format: string; version: number } {
 	return { format: BACKUP_FORMAT, version: BACKUP_VERSION };

@@ -1,20 +1,18 @@
 ---
-id: d7344343-40a5-489a-9ac2-9692d845954a
+id: 99ae32a9-ddc4-49e1-b032-f5d85b5866f2
 board: chronosmanager-todo
-title: '[fix] chronos-store: централизованный резолв БД (CHRONOS_DB_PATH → AEGIS_DATA)'
+title: '[feat] Import dry-run: preview импорта без выполнения'
 status: done
 type: feat
 priority: medium
 ---
 
-# [fix] chronos-store: централизованный резолв БД (CHRONOS_DB_PATH → AEGIS_DATA)
+# [feat] Import dry-run: preview импорта без выполнения
 
 ## 🎯 Цель
-Пункт 3 списка улучшений chronosmanager: store дефолтится в GUI-тень без env.
+Цель: dry-run импорта chronos-backup v1 (валидация+план без COMMIT) в storage-слое и UI-предпросмотр. Файлы: packages/storage/src/export-import-sql.ts, sql-common.ts, packages/features/settings/components/backup-section.tsx, tests/. DoD: тесты dry-run зелёные, pnpm typecheck+test зелёные. Ограничения: diff < 250 строк.
 
 ## ✅ Чеклист (DoD)
-- [x] Выполнить реализацию задачи
-- [x] Доска chronosmanager → каноническая chronosmanager-todo, placeholder удалён
-- [x] GUI-тень todo.db архивирована (SSOT через CHRONOS_DB_PATH)
-- [x] chronos-store: резолв БД CHRONOS_DB_PATH → AEGIS_DATA → GUI
-- [x] Изоляция board_routing теста от живого .talos/task.md
+- [x] Storage API: planImportDryRun + importBackupJson({dryRun})
+- [x] UI: чекбокс сухого прогона в backup-section
+- [x] Тесты: dry-run без записей транспорта, невалидный бэкап, round-trip

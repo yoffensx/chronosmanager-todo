@@ -45,6 +45,8 @@ export const dict = {
 	backupCancelled: "Cancelado",
 	backupDesktopOnly: "Exportar/importar está disponible en modo SQLite (escritorio)",
 	backupImportFailed: "La importación falló",
+	backupDryRun: "Simulación (solo vista previa)",
+	backupDryRunDone: "Simulación: no se escribió nada, filas a importar",
 	sampleDesc:
 		"Así se ven las tarjetas y los botones con la configuración actual.",
 	primaryButton: "Botón",

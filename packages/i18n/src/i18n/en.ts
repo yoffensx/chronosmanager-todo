@@ -44,6 +44,8 @@ export const dict = {
 	backupCancelled: "Cancelled",
 	backupDesktopOnly: "Export/import is available in SQLite mode (desktop)",
 	backupImportFailed: "Import failed",
+	backupDryRun: "Dry run (preview only)",
+	backupDryRunDone: "Dry run: nothing was written, rows to import",
 	sampleDesc: "This is how cards and buttons look with current settings.",
 	primaryButton: "Button",
 	hotkeys: "Keyboard shortcuts",
