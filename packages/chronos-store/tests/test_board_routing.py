@@ -245,11 +245,15 @@ def test_mcp_create_subtask_title_validation(
 
 
 def test_active_board_lifecycle_and_mcp_routing(
-    monkeypatch: pytest.MonkeyPatch, store: ChronosTaskStore
+    monkeypatch: pytest.MonkeyPatch, store: ChronosTaskStore, tmp_path: Path
 ) -> None:
     """Проверка установки активной доски и приоритетного роутинга через MCP."""
     from chronos_mcp.server import dispatch_tool
 
+    # Изоляция от живого .talos/task.md репозитория: board_resolver ставит
+    # cwd-task.md выше активной доски, и тест на cwd=корень репо ловит
+    # реальную доску chronosmanager вместо фикстурной (регрессия rollout).
+    monkeypatch.chdir(tmp_path)
     monkeypatch.setattr("chronos_mcp.server._store", lambda: store)
 
     store.create_task("argus-bot", "якорь 1", column="Ready")

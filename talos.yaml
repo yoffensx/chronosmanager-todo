@@ -4,7 +4,7 @@
 version: "1.0"
 name: chronos-only
 description: "File+Chronos task sync only; quality gates are not configured"
-board: "chronosmanager"
+board: "chronosmanager-todo"
 
 settings:
   workspace_root: "."

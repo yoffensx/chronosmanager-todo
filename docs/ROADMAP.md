@@ -78,24 +78,24 @@
   - Outbox-события `chronos.card_moved.v1` в NATS JetStream для бессерверного запуска workflow.
   - Обязательная проверка PASS-квитанции `VerificationStore` перед переводом в Done (`finalize_task`).
 - [ ] **Устранение расхождений миграций и раннеров (Волна 0):**
-  - [x] Единая переменная `CHRONOS_MIGRATIONS_DIR` + манифест-паритет `manifest.json` (файлы+sha384) в `ops/tools/schema-check.py`; тест установки из wheel в чистом venv — открыт.
+  - [x] Единая переменная `CHRONOS_MIGRATIONS_DIR` + манифест-паритет `manifest.json` (файлы+sha384) в `ops/tools/schema-check.py`; wheel-тест в чистом venv сделан (`ops/tools/check-wheel-install.py`, задача `9e813c5f`, в CI).
   - [x] Паритет 3 раннеров (Rust/Node/Python) по sha384 (`tests/schema-contract.test.cjs` + `ops/tools/schema-check.py`); депрекация и удаление легаси Electron-мигратора (`apps/desktop/electron`, контрактный раннер) — открыто.
   - [x] Автоматическая генерация снапшота инструментов: `ops/tools/generate-tools-snapshot.py` (`--check` в CI) → `apps/chronos-mcp/tools.snapshot.json`.
-  - [x] Снапшоты `todo.db` перед накатом (`ops/backup/backup.py`, `VACUUM INTO`) + тест целостности/отката (`test_db_snapshots_and_integrity.py`); integrity-проверка после restore из UI-импорта (`PRAGMA quick_check` после COMMIT, задача `180e78a3`); генерация CSP-meta — открыта (веха 2.7).
+  - [x] Снапшоты `todo.db` перед накатом (`ops/backup/backup.py`, `VACUUM INTO`) + тест целостности/отката (`test_db_snapshots_and_integrity.py`); integrity-проверка после restore из UI-импорта (`PRAGMA quick_check` после COMMIT, задача `180e78a3`); CSP-meta в web-превью с байт-тестом равенства SSOT — сделано (задача `6a5c8eb0`, веха 2.7 ниже).
 - [ ] **Детализация Wave 1–4 (улучшение 2026-10-09):** heartbeat каждые TTL/3, lease-reaper, outbox `chronos.card_moved.v1`, методика M1 по `x-worker-id` + ABAB, O-минус file-checkpoint до Temporal, очереди/лимиты/mTLS/codec/SLO, кэш-формат `talos-gate-json/v1` — см. карточки `aegis-harness` (Волны 0–4 + desktop).
 
 ---
 
 ## 📦 Веха 2.7: Chronos Desktop Product + Token Security (Волна 5, независима)
 
-- [ ] **Export/Import:** JSON full-backup + Markdown-экспорт, import с dry-run, round-trip тесты.
+- [x] **Export/Import:** JSON full-backup + Markdown-экспорт, import, round-trip тесты (задачи `e22d2f16`/`c87a71da`/`1c42d996`; dry-run импорта отдельным пунктом не делался — есть fail-closed валидация до BEGIN).
 - [ ] **Quick Capture:** `Win+Alt+N` <200мс, фолбэк трей-меню.
 - [ ] **Подпись и обновления:** Authenticode MSI/NSIS, Tauri Updater staged 10%→100%.
 - [x] **CSP единый:**
   - [x] CSP SSOT в `tauri.conf.json` (`app.security.csp`) + контракт ключевых директив (`tests/csp-contract.test.mjs`: default-src/connect-src 'self', object-src 'none').
   - [x] CSP-meta в `apps/desktop/index.html` из SSOT (web-превью; Tauri инжектит заголовок в webview) + тест байт-в-байт равенства meta ↔ SSOT (пересечение политик — расхождение сломало бы один из режимов).
 - [ ] **OAuth-токен:** Windows Credential Manager (`secure-store`/DPAPI), миграция из localStorage, запрет `localStorage.*token` тестом.
-- [ ] **Снапшоты БД:** ротация 10, `integrity_check` после restore.
+- [x] **Снапшоты БД:** ротация 10, `integrity_check` после restore (задачи `3712a96c`/`180e78a3`).
 
 ---
 

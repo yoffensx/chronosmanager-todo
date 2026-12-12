@@ -78,9 +78,10 @@ chronosmanager/
 
 ## 3. Правила работы с базой данных
 
-1. **Расположение активной базы данных:**
-   - Дефолт Windows: `%APPDATA%\com.kanbantodo.app\todo.db`.
-   - Переопределение: переменная `CHRONOS_DB_PATH`.
+1. **Расположение активной базы данных** (резолв `default_chronos_db_path()` в chronos-store):
+   - Приоритет 1: переменная `CHRONOS_DB_PATH`.
+   - Приоритет 2: `$AEGIS_DATA/chronos/chronos.db`, если файл существует (SSOT платформы aegis-data).
+   - Дефолт Windows: `%APPDATA%\com.kanbantodo.app\todo.db` (GUI-тень; последний фолбэк).
 2. **Иммутабельные миграции (`packages/db-schema/migrations/`):**
    - Один домен — один файл `NNNN_<domain>.sql`. Номера строго возрастают.
    - Изменять уже выпущенные миграции запрещено.

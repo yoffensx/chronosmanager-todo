@@ -8,7 +8,20 @@ from pathlib import Path
 
 
 def default_chronos_db_path() -> Path | None:
-    """Дефолтный путь к todo.db приложения chronosmanager."""
+    """Резолв пути к todo.db: CHRONOS_DB_PATH → $AEGIS_DATA/chronos/chronos.db → GUI-дефолты.
+
+    SSOT платформы живёт в aegis-data (<root>/chronos/chronos.db); GUI-тень
+    (%APPDATA%) — последний фолбэк. Без env-порядка потребители стора без
+    явного db_path молча писали в теневую базу, невидимую MCP/серверу.
+    """
+    env_path = os.environ.get("CHRONOS_DB_PATH")
+    if env_path:
+        return Path(env_path)
+    aegis_data = os.environ.get("AEGIS_DATA")
+    if aegis_data:
+        ssot = Path(aegis_data) / "chronos" / "chronos.db"
+        if ssot.is_file():
+            return ssot
     appdata = os.environ.get("APPDATA")
     if appdata:
         p = Path(appdata) / "com.kanbantodo.app" / "todo.db"
