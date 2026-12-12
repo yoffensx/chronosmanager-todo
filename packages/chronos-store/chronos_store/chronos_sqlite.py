@@ -100,6 +100,7 @@ class ChronosTaskStore(BaseTaskStore):
         with self._thread_conn() as con:
             if not self._schema_is_current(con):
                 self._reject_legacy_v1(con)
+                self._ensure_legacy_columns(con)
                 self._apply_migrations(con)
                 self._ensure_dependency_ids_column(con)
                 self._ensure_spec_json_column(con)
@@ -211,6 +212,33 @@ class ChronosTaskStore(BaseTaskStore):
             cols = {str(r[1]) for r in con.execute("PRAGMA table_info(tasks)")}
             if "position" not in cols:
                 raise SystemExit("CHRONOS — legacy schema-v1. Мигрируйте БД.")
+
+    @staticmethod
+    def _ensure_legacy_columns(con: sqlite3.Connection) -> None:
+        """Legacy-shim (перенос из удалённого Electron-раннера): БД, созданные
+        до введения миграций, не имеют updated_at, на который ссылаются
+        триггеры из 0001/0004/0005. SQL-миграцией это не выразить (ALTER TABLE
+        ADD COLUMN без IF NOT EXISTS), поэтому колонку добавляет раннер по
+        факту наличия; fresh-БД получают её из CREATE TABLE миграций."""
+        legacy = (
+            ("boards", "created_at"),
+            ("tasks", "created_at"),
+            ("calendars", None),
+            ("templates", "created_at"),
+        )
+        for table, backfill in legacy:
+            exists = con.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)
+            ).fetchone()
+            if not exists:
+                continue
+            cols = {str(r[1]) for r in con.execute(f"PRAGMA table_info({table})")}
+            if "updated_at" not in cols:
+                con.execute(f"ALTER TABLE {table} ADD COLUMN updated_at TEXT")
+                if backfill:
+                    con.execute(
+                        f"UPDATE {table} SET updated_at = {backfill} WHERE updated_at IS NULL"
+                    )
 
     def _apply_migrations(self, con: sqlite3.Connection) -> None:
         con.execute(SCHEMA_MIGRATIONS_DDL)

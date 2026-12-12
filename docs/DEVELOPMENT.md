@@ -67,7 +67,7 @@ chronosmanager/
 | Уровень | Команда | Назначение |
 | :--- | :--- | :--- |
 | **TypeScript** | `pnpm typecheck` | Статическая верификация строгой типизации (`tsc --noEmit`) |
-| **Контракт схемы** | `node --test tests/schema-contract.test.cjs` | Проверка паритета зарегистрированных миграций в Tauri и Electron |
+| **Контракт схемы** | `node --test tests/schema-contract.test.cjs` | Проверка паритета зарегистрированных миграций (Rust-раннер, паритет с Python — `test_migration_parity.py`) |
 | **Доменная логика** | `pnpm exec tsx --test tests/domain.test.ts ...` | Тестирование расчета повторений, WIP-лимитов, зависимостей |
 | **UI-компоненты** | `pnpm exec vitest run` | Тестирование компонентов, стора Zustand, истории отмен (Undo) |
 | **Единый прогон** | `pnpm test` | Последовательный запуск всех тестовых наборов (Node + TSX + Vitest) |
@@ -85,9 +85,7 @@ pnpm typecheck && pnpm test && cargo clippy --manifest-path apps/desktop/src-tau
 
 1. Любые изменения таблиц производятся **только** через создание нового файла миграции в `packages/db-schema/migrations/NNNN_<name>.sql`.
 2. Изменять существующие миграции после коммита строго запрещено (инвариант иммутабельности).
-3. Новая миграция регистрируется в массивах миграций:
-   - `src-tauri/src/db.rs`
-   - `electron/main.ts`
+3. Новая миграция регистрируется в раннере `src-tauri/src/db.rs` (паритет с Python-стором держит `test_migration_parity.py`).
 4. Схема проверяется тестом `tests/schema-contract.test.cjs`.
 
 ---

@@ -4,15 +4,22 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 // Characterization: chronos-schema v0 (legacy todo.db) обязана иметь доменные таблицы,
-// а оба раннера (src-tauri/src/db.rs и electron/main.ts) — одинаковый список миграций.
+// а раннер src-tauri/src/db.rs — одинаковый список миграций (паритет с
+// Python-стором держит packages/chronos-store/tests/test_migration_parity.py).
 const root = path.join(__dirname, "..");
 const migrationsDir = path.join(root, "packages", "db-schema", "migrations");
 const dbRs = fs.readFileSync(
 	path.join(root, "apps", "desktop", "src-tauri", "src", "db.rs"),
 	"utf-8",
 );
-const mainTs = fs.readFileSync(
-	path.join(root, "apps", "desktop", "electron", "main.ts"),
+const pyStore = fs.readFileSync(
+	path.join(
+		root,
+		"packages",
+		"chronos-store",
+		"chronos_store",
+		"chronos_sqlite.py",
+	),
 	"utf-8",
 );
 
@@ -58,30 +65,27 @@ test("contract: db.rs подключает каждый файл, версии =
 	);
 });
 
-test("contract: electron/main.ts MIGRATIONS синхронен файлам", () => {
-	const wired = [
-		...mainTs.matchAll(/version:\s*(\d+),\s*file:\s*"([^"]+)"/g),
-	].map((m) => [Number(m[1]), m[2]]);
-	assert.deepStrictEqual(
-		wired,
-		files.map((f, i) => [i + 1, f]),
-		"MIGRATIONS в electron/main.ts не совпадает со списком файлов миграций",
-	);
-});
-
-test("contract: electron/main.ts держит legacy-shim updated_at", () => {
+test("contract: db.rs и Python-стор держат legacy-shim updated_at", () => {
 	// Удаление шима ломает существующие БД, созданные до введения миграций
 	// (триггеры ссылаются на updated_at, которого в legacy-схеме нет).
+	// Shim жил в Electron-раннере; при его удалении перенесён в оба
+	// оставшихся раннера — Rust (db.rs) и Python (chronos_sqlite.py).
+	assert.match(dbRs, /ensure_legacy_columns/, "legacy-shim удалён из db.rs");
 	assert.match(
-		mainTs,
-		/ensureLegacyColumns/,
-		"legacy-shim удалён из electron/main.ts",
+		pyStore,
+		/_ensure_legacy_columns/,
+		"legacy-shim удалён из chronos_sqlite.py",
 	);
-	for (const table of ["boards", "tasks", "calendars", "templates"]) {
-		assert.ok(
-			mainTs.includes(`table: "${table}"`),
-			`legacy-shim не покрывает ${table}`,
-		);
+	for (const [src, name] of [
+		[dbRs, "db.rs"],
+		[pyStore, "chronos_sqlite.py"],
+	]) {
+		for (const table of ["boards", "tasks", "calendars", "templates"]) {
+			assert.ok(
+				src.includes(`"${table}"`),
+				`legacy-shim в ${name} не покрывает ${table}`,
+			);
+		}
 	}
 });
 

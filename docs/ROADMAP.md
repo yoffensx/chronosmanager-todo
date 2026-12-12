@@ -77,9 +77,9 @@
   - Поддержка связки с workflow-рантаймом Temporal (`SolveTaskWorkflow` / `CoordinatorWorkflow` в `aegis-harness`, ADR-0009).
   - Outbox-события `chronos.card_moved.v1` в NATS JetStream для бессерверного запуска workflow.
   - Обязательная проверка PASS-квитанции `VerificationStore` перед переводом в Done (`finalize_task`).
-- [ ] **Устранение расхождений миграций и раннеров (Волна 0):**
+- [x] **Устранение расхождений миграций и раннеров (Волна 0):**
   - [x] Единая переменная `CHRONOS_MIGRATIONS_DIR` + манифест-паритет `manifest.json` (файлы+sha384) в `ops/tools/schema-check.py`; wheel-тест в чистом venv сделан (`ops/tools/check-wheel-install.py`, задача `9e813c5f`, в CI).
-  - [x] Паритет 3 раннеров (Rust/Node/Python) по sha384 (`tests/schema-contract.test.cjs` + `ops/tools/schema-check.py`); депрекация и удаление легаси Electron-мигратора (`apps/desktop/electron`, контрактный раннер) — открыто.
+  - [x] Паритет раннеров (Rust/Python) по sha384 (`tests/schema-contract.test.cjs` + `ops/tools/schema-check.py`); легаси Electron-мигратор удалён (`apps/desktop/electron`, задача `a7e1bb3d`), legacy-shim перенесён в `db.rs` и Python-стор.
   - [x] Автоматическая генерация снапшота инструментов: `ops/tools/generate-tools-snapshot.py` (`--check` в CI) → `apps/chronos-mcp/tools.snapshot.json`.
   - [x] Снапшоты `todo.db` перед накатом (`ops/backup/backup.py`, `VACUUM INTO`) + тест целостности/отката (`test_db_snapshots_and_integrity.py`); integrity-проверка после restore из UI-импорта (`PRAGMA quick_check` после COMMIT, задача `180e78a3`); CSP-meta в web-превью с байт-тестом равенства SSOT — сделано (задача `6a5c8eb0`, веха 2.7 ниже).
 - [ ] **Детализация Wave 1–4 (улучшение 2026-10-09):** heartbeat каждые TTL/3, lease-reaper, outbox `chronos.card_moved.v1`, методика M1 по `x-worker-id` + ABAB, O-минус file-checkpoint до Temporal, очереди/лимиты/mTLS/codec/SLO, кэш-формат `talos-gate-json/v1` — см. карточки `aegis-harness` (Волны 0–4 + desktop).

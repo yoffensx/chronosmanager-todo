@@ -2,7 +2,7 @@
 	"name": "@chronos/desktop",
 	"version": "0.1.0",
 	"private": true,
-	"description": "Десктопное приложение Chronosmanager (Tauri 2): src-tauri (Rust), electron (контрактный раннер миграций), src (entrypoint React). Запуск — tauri CLI из корня: pnpm dev / pnpm build:win.",
+	"description": "Десктопное приложение Chronosmanager (Tauri 2): src-tauri (Rust), src (entrypoint React). Запуск — tauri CLI из корня: pnpm dev / pnpm build:win.",
 	"license": "MIT",
 	"scripts": {
 		"dev": "tauri dev",

@@ -7,26 +7,13 @@ import { Checkbox } from "@chronos/ui/primitives/checkbox";
 import { Rocket } from "lucide-react";
 import { useEffect, useState } from "react";
 
-function isElectron(): boolean {
-	return (
-		typeof window !== "undefined" && typeof window.electronAPI !== "undefined"
-	);
-}
-
 /**
- * Autostart toggle — only rendered inside the Tauri/Electron desktop app.
+ * Autostart toggle — only rendered inside the Tauri desktop app.
  */
 export function AutostartToggle() {
 	const [enabled, setEnabled] = useState<boolean | null>(null);
 
 	useEffect(() => {
-		if (isElectron()) {
-			window.electronAPI
-				?.getAutostart()
-				.then(setEnabled)
-				.catch(() => setEnabled(null));
-			return;
-		}
 		if (!isTauri()) return;
 		import("@tauri-apps/plugin-autostart")
 			.then((m) => m.isEnabled())
@@ -34,16 +21,10 @@ export function AutostartToggle() {
 			.catch(() => setEnabled(null));
 	}, []);
 
-	if ((!isTauri() && !isElectron()) || enabled === null) return null;
+	if (!isTauri() || enabled === null) return null;
 
 	const toggle = () => {
 		guard(async () => {
-			if (isElectron()) {
-				const next = !enabled;
-				const success = await window.electronAPI?.setAutostart(next);
-				if (success) setEnabled(next);
-				return;
-			}
 			const m = await import("@tauri-apps/plugin-autostart");
 			if (enabled) {
 				await m.disable();

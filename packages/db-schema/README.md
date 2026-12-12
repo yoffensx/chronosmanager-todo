@@ -11,24 +11,26 @@
    Внутри файла — не только таблицы, но и его индексы/триггеры (ко-локация домена).
 2. **Иммутабельность:** применённая миграция после релиза не редактируется.
    Ошибка в схеме чинится новой миграцией (`0006_fix_...sql`), а не правкой старой.
-3. **Новая миграция добавляется синхронно в два раннера:**
-   - `src-tauri/src/db.rs` — `Migration { version: NNNN, ..., sql: include_str!(...) }` (Tauri, трекинг `_sqlx_migrations` от sqlx);
-   - `electron/main.ts` — массив `MIGRATIONS` (Electron, трекинг `schema_migrations`).
-   Рассинхрон ловит `tests/schema-contract.test.cjs` (`pnpm test`).
-4. **`IF NOT EXISTS` в файлах — осознанно:** Electron-раннер обязан уметь сойтись на
+3. **Новая миграция добавляется в раннер `src-tauri/src/db.rs`** —
+   `Migration { version: NNNN, ..., sql: include_str!(...) }` (Tauri, трекинг
+   `_sqlx_migrations` от sqlx). Паритет с Python-стором (`schema_migrations`)
+   держит `packages/chronos-store/tests/test_migration_parity.py`, реестр —
+   `tests/schema-contract.test.cjs` (`pnpm test`).
+4. **`IF NOT EXISTS` в файлах — осознанно:** раннер обязан уметь сойтись на
    БД, созданной до введения трекинга (таблицы уже есть — миграции пройдут как no-op
    и зафиксируются). Иммутабельность от этого не отменяется (правило 2).
 5. **`PRAGMA foreign_keys` в миграциях не пишется** — внутри транзакции миграции это
-   no-op. FK включается на соединении: sqlx-пул — по умолчанию `ON`, Electron —
-   `db.pragma("foreign_keys = ON")` в `electron/main.ts`.
+   no-op. FK включается на соединении: sqlx-пул — по умолчанию `ON`,
+   Python-стор — `PRAGMA foreign_keys = ON` в `_thread_conn`.
 
-## Legacy-shim (`electron/main.ts`)
+## Legacy-shim (`db.rs` + `chronos_sqlite.py`)
 
 БД, созданные до введения миграций, не имели колонок `updated_at` (на них ссылаются
 триггеры из миграций 1/4/5). Выразить добавление колонки SQL-миграцией нельзя:
 `ALTER TABLE ADD COLUMN` в SQLite не поддерживает `IF NOT EXISTS`, а
-`DEFAULT CURRENT_TIMESTAMP` в `ALTER` запрещён. Поэтому раннер Electron перед
-миграциями добавляет отсутствующие `updated_at` по факту наличия
+`DEFAULT CURRENT_TIMESTAMP` в `ALTER` запрещён. Поэтому раннеры (Rust
+`ensure_legacy_columns`, Python `_ensure_legacy_columns`) перед
+миграциями добавляют отсутствующие `updated_at` по факту наличия
 (`ensureLegacyColumns`) с бэкфиллом из `created_at`. Fresh-БД пропускают шим —
 колонка уже есть в `CREATE TABLE`. Удалять шим можно только вместе с выпиленным
 окном совместимости (после релиза, когда legacy-БД гарантированно мигрированы).

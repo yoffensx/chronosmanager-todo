@@ -1,9 +1,8 @@
-// Хранилище секретов рантайма. Electron — safeStorage main-процесса (DPAPI/
-// Keychain); Tauri — команды secure_set/get/remove (OS keyring: Windows
-// Credential Manager/DPAPI, macOS Keychain, Linux Secret Service). В обоих
-// случаях открытый текст не сохраняется и вытесняет старый plaintext-аналог
-// в localStorage. Остаётся осознанный fallback на localStorage только в
-// web/headless рантаймах без безопасного бэкенда.
+// Хранилище секретов рантайма. Tauri — команды secure_set/get/remove
+// (OS keyring: Windows Credential Manager/DPAPI, macOS Keychain, Linux
+// Secret Service): открытый текст не сохраняется и вытесняет старый
+// plaintext-аналог в localStorage. Остаётся осознанный fallback на
+// localStorage только в web/headless рантаймах без безопасного бэкенда.
 const FILE_KEY_PREFIX = "secure:";
 
 type TauriInvoke = (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
@@ -16,12 +15,6 @@ function tauriInvoke(): TauriInvoke | null {
 }
 
 export async function secureSet(key: string, value: string): Promise<void> {
-	const api = window.electronAPI;
-	if (api?.secureSet && (await api.secureSet(FILE_KEY_PREFIX + key, value))) {
-		// Миграция: убрать возможный старый открытый аналог.
-		localStorage.removeItem(key);
-		return;
-	}
 	const invoke = tauriInvoke();
 	if (invoke) {
 		try {
@@ -36,11 +29,6 @@ export async function secureSet(key: string, value: string): Promise<void> {
 }
 
 export async function secureGet(key: string): Promise<string | null> {
-	const api = window.electronAPI;
-	if (api?.secureGet) {
-		const v = await api.secureGet(FILE_KEY_PREFIX + key);
-		if (v !== null) return v;
-	}
 	const invoke = tauriInvoke();
 	if (invoke) {
 		try {
@@ -54,8 +42,6 @@ export async function secureGet(key: string): Promise<string | null> {
 }
 
 export async function secureRemove(key: string): Promise<void> {
-	const api = window.electronAPI;
-	if (api?.secureRemove) await api.secureRemove(FILE_KEY_PREFIX + key);
 	const invoke = tauriInvoke();
 	if (invoke) {
 		try {

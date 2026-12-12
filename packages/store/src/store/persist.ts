@@ -10,7 +10,7 @@ export type PersistFn = (
  * Fire-and-forget persistence helper: on failure it reverts state and alerts.
  * Snapshot/rollback semantics are identical to the former inline `persist`
  * closure. Optimistic-concurrency (`revision`) enforcement lives on the
- * privileged side (Electron `chronos-op` / Chronos SQLite v1); GUI task types
+ * privileged side (Chronos SQLite v1); GUI task types
  * carry no revision yet, so rollback here restores the last rendered snapshot.
  */
 export function makePersist(set: StoreSet, get: StoreGet): PersistFn {

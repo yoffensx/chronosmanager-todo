@@ -1,4 +1,4 @@
-// Общий слой SQLite-адаптеров (electron-sql.ts / tauri-sql.ts): row-типы,
+// Общий слой SQLite-адаптера (tauri-sql.ts): row-типы,
 // парсеры, маппинг строк в домен, билдер UPDATE, seed, replaceAll и все
 // операции Storage. Адаптеры различаются только транспортом (SqlTransport)
 // и способом подключения; логика схемы — здесь, в одном месте.
@@ -31,11 +31,11 @@ import type {
 	UpdateTaskInput,
 } from "./types";
 
-/** Транспорт к SQLite: плейсхолдеры $N (Electron транслирует их в ? сам). */
+/** Транспорт к SQLite: плейсхолдеры $N (Tauri-адаптер транслирует их в ? сам). */
 export interface SqlTransport {
 	select<T = unknown>(sql: string, params?: unknown[]): Promise<T>;
 	execute(sql: string, params?: unknown[]): Promise<void>;
-	/** Батч-выборка всех запросов одним IPC-хопом (Electron); опционально. */
+	/** Батч-выборка всех запросов одним IPC-хопом (Tauri); опционально. */
 	selectAll?(queries: string[]): Promise<unknown[][]>;
 }
 

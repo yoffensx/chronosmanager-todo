@@ -11,7 +11,6 @@
 | Потребитель шины (`Materializer`) + издатель outbox | `services/chronos-api/src/chronos_api/{bus,pg_store}` внутри chronos-api | JetStream + transactional outbox |
 | Edge Functions (Supabase) | `services/edge-agent-api`, `services/edge-ai-breakdown`, `services/edge-cloudflare-d1-proxy` | Deno, деплой Supabase CLI |
 | Desktop native-слой (Tauri/Rust) | `apps/desktop/src-tauri` | embedded в приложение |
-| Desktop Electron-раннер (контракт миграций) | `apps/desktop/electron` | второй раннер, вне прод-сборки |
 | SSOT-стор (Python: SQLite + PG) | `packages/chronos-store` | библиотека (`chronos-store[pg]` — extra) |
 | SSOT-стор (TypeScript) | `packages/storage` | библиотека |
 | SSOT миграций и правил схемы | `packages/db-schema` (+ `manifest.json`) | данные, потребители — Rust/Node/Python |

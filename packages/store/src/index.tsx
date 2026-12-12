@@ -110,7 +110,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
 		// Реактивность для всех хранилищ:
 		// Supabase использует редкий polling (30c) как страховку к realtime WebSocket.
-		// Локальный SQLite (Tauri/Electron) поллится каждые 5с для мгновенного отражения внешних изменений (ИИ/CLI/MCP).
+		// Локальный SQLite (Tauri) поллится каждые 5с для мгновенного отражения внешних изменений (ИИ/CLI/MCP).
 		const setupPolling = (s: Storage) => {
 			currentStorage = s;
 			if (pollInterval) {
@@ -158,7 +158,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 						}
 					} catch {}
 
-					// Повторно нативный адаптер (Electron/Tauri) не создаём: его сбой
+					// Повторно нативный адаптер (Tauri) не создаём: его сбой
 					// детерминирован (ABI native-модуля, IPC, миграции), и прежний
 					// «fallback» гарантированно падал вторым кругом. Тихо уходим в
 					// localStorage-фолбэк, чтобы приложение оставалось рабочим;

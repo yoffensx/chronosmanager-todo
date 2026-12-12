@@ -5,13 +5,11 @@ import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 
 // Дефолтный десктоп-рантайм — Tauri (`pnpm dev` = tauri dev, `pnpm build:win`).
-// Electron выведен из пайплайна сборки: исходники electron/ сохранены в репо
-// (контракт миграций tests/schema-contract.test.cjs читает electron/main.ts),
-// но main/preload больше не бандлятся vite-плагином.
+// Легаси Electron-раннер удалён (миграции — только Rust sqlx + Python паритет).
 
 // Копия миграций в dist/database: Tauri вшивает их компиляцией из
 // packages/db-schema/migrations (ADR-0008), копия оставлена для полной
-// портативности dist (packaged electron-раннер).
+// портативности dist.
 function copyDatabaseMigrations(): Plugin {
 	return {
 		name: "chronos-copy-database-migrations",

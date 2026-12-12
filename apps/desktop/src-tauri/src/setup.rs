@@ -7,6 +7,26 @@ pub fn init(app: &mut App) -> std::result::Result<(), Box<dyn std::error::Error>
     #[cfg(target_os = "windows")]
     apply_windows_taskbar_icon(app);
 
+    // Legacy-shim до первого Database.load фронтенда (плагин мигрирует
+    // лениво при первом подключении — setup выполняется раньше).
+    if let Ok(db_path) = crate::commands::resolve_db_path(app.handle()) {
+        let shim = tauri::async_runtime::block_on(async {
+            let options = sqlx::sqlite::SqliteConnectOptions::new()
+                .filename(&db_path)
+                .create_if_missing(true);
+            let pool = sqlx::sqlite::SqlitePoolOptions::new()
+                .max_connections(1)
+                .connect_with(options)
+                .await?;
+            let result = crate::db::ensure_legacy_columns(&pool).await;
+            pool.close().await;
+            result
+        });
+        if let Err(e) = shim {
+            eprintln!("[chronos] ensure_legacy_columns: {e}");
+        }
+    }
+
     crate::tray::show_main_window(app.handle());
 
     Ok(())

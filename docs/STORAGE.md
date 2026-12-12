@@ -14,7 +14,6 @@ Chronosmanager поддерживает несколько бэкендов хр
 | **Supabase Sync** | `supabase-sync.ts` | Заданы ключи Supabase и пользователь авторизован | Удаленная репликация в PostgreSQL. Полный охват домена: `boards`/`columns`/`labels`/`tasks`/`task_labels`/`subtasks`, а также `calendars`/`calendar_events`/`templates` (с non-blocking fallback на localStorage-aux при ошибке или пустом ответе). Двусторонняя синхронизация через Supabase Realtime WebSocket-подписки. |
 | **Cloudflare D1** | `cloudflare-d1-sync.ts` | Флаг `VITE_USE_CLOUDFLARE_D1=true` | Работа с распределенной бессерверной SQLite БД Cloudflare D1 через HTTPS Edge API. |
 | **Web Fallback** | `web-fallback.ts` | Браузерное превью (`pnpm dev:vite`) | Автономная работа без десктоп-рантайма. Данные сериализуются в `localStorage` браузера. |
-| **Electron SQLite** | `electron-sql.ts` | Исторический Electron-раннер (вне сборки) | Сохранен для обеспечения контракта схемы миграций `tests/schema-contract.test.cjs`. |
 
 Выбор адаптера происходит автоматически в `gui/shared/storage/index.ts` по цепочке приоритетов:
 `Tauri Runtime → Supabase Session → Cloudflare D1 Flag → Web LocalStorage`.

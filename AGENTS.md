@@ -43,7 +43,6 @@ chronosmanager/
 ├── apps/                       # Продукты с собственной точкой входа (ADR-0008)
 │   ├── desktop/                # @chronos/desktop — десктопное приложение (Tauri 2)
 │   │   ├── src-tauri/          # Rust-бэкенд: конфиг, Rust-код (миграции вшиваются из packages/db-schema)
-│   │   ├── electron/           # Контрактный раннер миграций (второй раннер, вне прод-сборки)
 │   │   └── src/                # Entrypoint React (App, роутинг, глобальные стили)
 │   └── chronos-mcp/            # Python Chronos MCP (25 инструментов chronos__*, ex talos/apps/chronos-mcp)
 ├── packages/                   # Переиспользуемые библиотеки (ADR-0008)
@@ -85,7 +84,7 @@ chronosmanager/
 2. **Иммутабельные миграции (`packages/db-schema/migrations/`):**
    - Один домен — один файл `NNNN_<domain>.sql`. Номера строго возрастают.
    - Изменять уже выпущенные миграции запрещено.
-   - Каждая новая миграция регистрируется в двух раннерах (`apps/desktop/src-tauri/src/db.rs` и `apps/desktop/electron/main.ts`), что контролируется тестом `tests/schema-contract.test.cjs`.
+   - Каждая новая миграция регистрируется в раннере `apps/desktop/src-tauri/src/db.rs` (паритет с Python-стором — `test_migration_parity.py`), что контролируется тестом `tests/schema-contract.test.cjs`.
    - Имя живой (неархивной) доски уникально: partial UNIQUE index `idx_boards_name_live` (`0015_boards_name_unique.sql`); архивные дубли имени допустимы.
 3. **Хранилище в GUI (`packages/storage/`):**
    - Выбор адаптера через фабрику: `tauri-sql.ts` → `supabase-sync.ts` / `cloudflare-d1-sync.ts` → `web-fallback.ts`.

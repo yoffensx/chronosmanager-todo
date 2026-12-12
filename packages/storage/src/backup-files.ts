@@ -1,7 +1,7 @@
 /**
  * Файловый I/O бэкапов (chronos-backup v1, веха 1).
  * Tauri — нативные диалоги rfd (commands::save/open_backup_file);
- * web/electron-webview — blob-download и file input без плагинов.
+ * web — blob-download и file input без плагинов.
  */
 
 import { isTauri } from "./index";

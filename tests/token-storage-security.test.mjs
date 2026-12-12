@@ -4,7 +4,7 @@ import path from "node:path";
 import test from "node:test";
 
 // Веха 2.7: OAuth-токен НЕ в plaintext localStorage на прод-рантаймах.
-// Tauri — keyring-команды (Credential Manager/DPAPI), Electron — safeStorage;
+// Tauri — keyring-команды (Credential Manager/DPAPI);
 // localStorage остаётся только web-фолбэком внутри самого secure-store.
 
 const root = process.cwd();
@@ -23,7 +23,7 @@ test("secure-store: успешная запись в бэкенд удаляет
 	// После каждой успешной secure-записи старый открытый аналог сносится.
 	assert.ok(
 		(src.match(/localStorage\.removeItem\(key\)/g) ?? []).length >= 2,
-		"ожидалась чистка legacy в Electron- и Tauri-ветках",
+		"ожидалась чистка legacy в Tauri-ветке secureSet и в secureRemove",
 	);
 });
 

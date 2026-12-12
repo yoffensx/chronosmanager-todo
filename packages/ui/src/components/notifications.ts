@@ -10,15 +10,9 @@ import { useShallow } from "zustand/react/shallow";
 
 const isTauri =
 	typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
-const isElectron =
-	typeof window !== "undefined" && typeof window.electronAPI !== "undefined";
 
 /** Unified notify across Tauri (native OS) and web (Notification API). */
 export async function notify(title: string, body: string): Promise<void> {
-	if (isElectron) {
-		await window.electronAPI?.showNotification(title, body);
-		return;
-	}
 	if (isTauri) {
 		const { isPermissionGranted, requestPermission, sendNotification } =
 			await import("@tauri-apps/plugin-notification");

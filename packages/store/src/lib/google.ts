@@ -23,7 +23,7 @@ interface StoredToken {
 	expiresAt: number;
 }
 
-// Токен хранится через secure-store (Electron: safeStorage), а в памяти держится
+// Токен хранится через secure-store (Tauri: keyring/DPAPI), а в памяти держится
 // кэш, чтобы сохранить синхронные сигнатуры для компонентов.
 let tokenCache: StoredToken | null = null;
 let hydration: Promise<void> | null = null;

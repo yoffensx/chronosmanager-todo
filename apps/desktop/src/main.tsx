@@ -71,7 +71,7 @@ function lazyRoute(Page: ComponentType) {
 	);
 }
 
-// Hash routing is needed when the app loads from file:// (Tauri, Electron packaged build).
+// Hash routing is needed when the app loads from file:// (Tauri packaged build).
 // BrowserRouter requires a real HTTP server and doesn't work with local file paths.
 // file:// detection is the most reliable: Tauri custom protocol also uses file-like loading.
 const isTauri =
@@ -79,7 +79,7 @@ const isTauri =
 	("__TAURI_INTERNALS__" in window ||
 		"__TAURI__" in window ||
 		Boolean((window as unknown as { isTauri?: boolean }).isTauri));
-const isElectron = typeof window !== "undefined" && "electronAPI" in window;
+
 // Окно быстрого захвата (Win+Alt+N) — отдельный webview с минимальным UI.
 const isQuickCaptureWindow = isTauri && getCurrentWindow().label === "quick-capture";
 const isFileProtocol =
@@ -88,14 +88,11 @@ console.debug("ROUTING DETECTED:", {
 	href: typeof window !== "undefined" ? window.location.href : "",
 	protocol: typeof window !== "undefined" ? window.location.protocol : "",
 	isTauri,
-	isElectron,
 	isFileProtocol,
 	userAgent: typeof navigator !== "undefined" ? navigator.userAgent : "",
 });
 const createRouter =
-	isTauri || isElectron || isFileProtocol
-		? createHashRouter
-		: createBrowserRouter;
+	isTauri || isFileProtocol ? createHashRouter : createBrowserRouter;
 
 const router = createRouter([
 	{

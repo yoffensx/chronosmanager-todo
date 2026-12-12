@@ -13,18 +13,11 @@ export function isTauri(): boolean {
 	);
 }
 
-/** True when running inside the native Electron runtime. */
-export function isElectron(): boolean {
-	return (
-		typeof window !== "undefined" && typeof window.electronAPI !== "undefined"
-	);
-}
-
 let storagePromise: Promise<Storage> | null = null;
 
 /**
  * Returns the appropriate storage backend:
- *  1. Electron/Tauri SQLite — when running as a desktop app
+ *  1. Tauri SQLite — when running as a desktop app
  *  2. SupabaseSyncStorage — when a Supabase user session is active
  *  3. WebFallbackStorage  — anonymous / offline / preview fallback
  *
@@ -74,9 +67,6 @@ export function getStorage(forceReset = false): Promise<Storage> {
 			if (hasSupabaseUser) {
 				const { SupabaseSyncStorage } = await import("./supabase-sync");
 				instance = new SupabaseSyncStorage();
-			} else if (isElectron()) {
-				const { ElectronSqlStorage } = await import("./electron-sql");
-				instance = new ElectronSqlStorage();
 			} else if (isTauri()) {
 				const { TauriSqlStorage } = await import("./tauri-sql");
 				instance = new TauriSqlStorage();
@@ -95,10 +85,7 @@ export function getStorage(forceReset = false): Promise<Storage> {
 export async function getLocalSnapshot(): Promise<StorageSnapshot | null> {
 	try {
 		let instance: Storage;
-		if (isElectron()) {
-			const { ElectronSqlStorage } = await import("./electron-sql");
-			instance = new ElectronSqlStorage();
-		} else if (isTauri()) {
+		if (isTauri()) {
 			const { TauriSqlStorage } = await import("./tauri-sql");
 			instance = new TauriSqlStorage();
 		} else {

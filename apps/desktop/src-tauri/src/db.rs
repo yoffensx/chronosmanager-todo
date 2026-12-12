@@ -1,8 +1,56 @@
 use tauri_plugin_sql::{Migration, MigrationKind};
 
-/// Миграции Chronos (SQLite): один файл — один домен; применяется один раз
-/// и после релиза не изменяется (правила — packages/db-schema/README.md).
-/// Список синхронен electron/main.ts (MIGRATIONS); контракт — tests/schema-contract.test.cjs.
+// Миграции Chronos (SQLite): один файл — один домен; применяется один раз
+// и после релиза не изменяется (правила — packages/db-schema/README.md).
+// Единственный раннер миграций — этот файл (Electron-раннер удалён);
+// паритет с Python-стором держит tests/schema-contract.test.cjs.
+
+/// Legacy-shim (перенос из удалённого Electron-раннера): БД, созданные до
+/// введения миграций, не имеют updated_at, на который ссылаются триггеры
+/// из 0001/0004/0005. SQL-миграцией это не выразить (ALTER TABLE ADD COLUMN
+/// без IF NOT EXISTS), поэтому колонку добавляет раннер по факту наличия;
+/// fresh-БД получают её сразу из CREATE TABLE миграций.
+pub(crate) async fn ensure_legacy_columns(
+    pool: &sqlx::SqlitePool,
+) -> Result<(), sqlx::Error> {
+    use sqlx::Row;
+    const LEGACY: &[(&str, Option<&str>)] = &[
+        ("boards", Some("created_at")),
+        ("tasks", Some("created_at")),
+        ("calendars", None),
+        ("templates", Some("created_at")),
+    ];
+    for (table, backfill) in LEGACY {
+        let exists: Option<i64> = sqlx::query_scalar(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+        )
+        .bind(table)
+        .fetch_optional(pool)
+        .await?;
+        if exists.is_none() {
+            continue;
+        }
+        let cols: Vec<String> = sqlx::query(&format!("PRAGMA table_info({table})"))
+            .fetch_all(pool)
+            .await?
+            .iter()
+            .map(|row| row.get::<String, _>("name"))
+            .collect();
+        if !cols.iter().any(|c| c == "updated_at") {
+            sqlx::query(&format!("ALTER TABLE {table} ADD COLUMN updated_at TEXT"))
+                .execute(pool)
+                .await?;
+            if let Some(src) = backfill {
+                sqlx::query(&format!(
+                    "UPDATE {table} SET updated_at = {src} WHERE updated_at IS NULL"
+                ))
+                .execute(pool)
+                .await?;
+            }
+        }
+    }
+    Ok(())
+}
 /// SSOT каталога — packages/db-schema/migrations/ (ADR-0008), include_str!
 /// вшивает файлы на этапе компиляции.
 /// Нормализация перевода строк к LF (\n): на Windows git может чекаутить
@@ -240,6 +288,74 @@ mod tests {
             // доскам, а доски не сеются миграциями вовсе (`INSERT INTO boards`
             // отсутствует в SSOT) — дефолтную доску создаёт пользователь через
             // GUI. На свежей БД columns закономерно пуста.
+
+            pool.close().await;
+        });
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Legacy-shim: таблица без updated_at получает колонку + бэкфилл из
+    /// created_at; calendars (без источника) — просто колонку с NULL.
+    #[test]
+    fn legacy_shim_adds_updated_at() {
+        use super::ensure_legacy_columns;
+        use std::str::FromStr;
+
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("system clock")
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!(
+            "chronos-legacy-shim-test-{}-{}",
+            std::process::id(),
+            nanos
+        ));
+        std::fs::create_dir_all(&dir).expect("temp dir создан");
+        let db_path = dir.join("todo.db");
+
+        tauri::async_runtime::block_on(async {
+            let url = format!("sqlite:{}", db_path.display());
+            let options = SqliteConnectOptions::from_str(&url)
+                .expect("валидный sqlite url")
+                .create_if_missing(true);
+            let pool = SqlitePoolOptions::new()
+                .max_connections(1)
+                .connect_with(options)
+                .await
+                .expect("temp sqlite pool");
+            sqlx::query(
+                "CREATE TABLE boards (id TEXT PRIMARY KEY, name TEXT, created_at TEXT)",
+            )
+            .execute(&pool)
+            .await
+            .expect("legacy boards создана");
+            sqlx::query(
+                "INSERT INTO boards (id, name, created_at) VALUES ('b1', 'Legacy', '2024-01-01T00:00:00Z')",
+            )
+            .execute(&pool)
+            .await
+            .expect("legacy строка вставлена");
+            sqlx::query("CREATE TABLE calendars (id TEXT PRIMARY KEY, name TEXT)")
+                .execute(&pool)
+                .await
+                .expect("legacy calendars создана");
+
+            ensure_legacy_columns(&pool).await.expect("legacy-shim выполнен");
+
+            let updated_at: Option<String> =
+                sqlx::query_scalar("SELECT updated_at FROM boards WHERE id = 'b1'")
+                    .fetch_one(&pool)
+                    .await
+                    .expect("boards.updated_at читается");
+            assert_eq!(updated_at.as_deref(), Some("2024-01-01T00:00:00Z"));
+
+            let cal_updated: Option<String> =
+                sqlx::query_scalar("SELECT updated_at FROM calendars")
+                    .fetch_optional(&pool)
+                    .await
+                    .expect("calendars.updated_at существует");
+            assert_eq!(cal_updated, None);
 
             pool.close().await;
         });
