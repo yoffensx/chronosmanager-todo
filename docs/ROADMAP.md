@@ -89,7 +89,7 @@
 ## 📦 Веха 2.7: Chronos Desktop Product + Token Security (Волна 5, независима)
 
 - [x] **Export/Import:** JSON full-backup + Markdown-экспорт, import, round-trip тесты (задачи `e22d2f16`/`c87a71da`/`1c42d996`); dry-run импорта (preview-план без COMMIT + UI-чекбокс) — задача `99ae32a9`.
-- [ ] **Quick Capture:** `Win+Alt+N` <200мс, фолбэк трей-меню.
+- [x] **Quick Capture:** `Win+Alt+N` (`Super+Alt+N`, tauri-plugin-global-shortcut), отдельное окно быстрого захвата + пункт трей-меню (задача `9e28c199`).
 - [ ] **Подпись и обновления:** Authenticode MSI/NSIS, Tauri Updater staged 10%→100%.
 - [x] **CSP единый:**
   - [x] CSP SSOT в `tauri.conf.json` (`app.security.csp`) + контракт ключевых директив (`tests/csp-contract.test.mjs`: default-src/connect-src 'self', object-src 'none').

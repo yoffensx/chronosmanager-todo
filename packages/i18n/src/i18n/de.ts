@@ -47,6 +47,10 @@ export const dict = {
 	backupImportFailed: "Import fehlgeschlagen",
 	backupDryRun: "Trockenlauf (nur Vorschau)",
 	backupDryRunDone: "Trockenlauf: nichts wurde geschrieben, zu importierende Zeilen",
+	quickCaptureBoard: "Board",
+	quickCapturePlaceholder: "Neue Aufgabe…",
+	quickCaptureAdd: "Hinzufügen",
+	quickCaptureFailed: "Aufgabe konnte nicht erstellt werden",
 	sampleDesc:
 		"So sehen Karten und Schaltflächen mit den aktuellen Einstellungen aus.",
 	primaryButton: "Schaltfläche",

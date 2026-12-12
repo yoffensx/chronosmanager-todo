@@ -27,6 +27,24 @@ pub fn run() {
         ));
     }
 
+    // Quick Capture: глобальный хоткей Super+Alt+N (Win+Alt+N) показывает/
+    // прячет окно быстрого захвата задачи из любого места системы.
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        use tauri_plugin_global_shortcut::ShortcutState;
+        builder = builder.plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, _shortcut, event| {
+                    if event.state() == ShortcutState::Pressed {
+                        crate::tray::toggle_quick_window(app);
+                    }
+                })
+                .with_shortcuts(["Super+Alt+N"])
+                .expect("invalid quick-capture shortcut Super+Alt+N")
+                .build(),
+        );
+    }
+
     builder
         .invoke_handler(tauri::generate_handler![
             commands::sql_batch,

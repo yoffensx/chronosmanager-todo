@@ -47,6 +47,10 @@ export const dict = {
 	backupImportFailed: "La importación falló",
 	backupDryRun: "Simulación (solo vista previa)",
 	backupDryRunDone: "Simulación: no se escribió nada, filas a importar",
+	quickCaptureBoard: "Tablero",
+	quickCapturePlaceholder: "Nueva tarea…",
+	quickCaptureAdd: "Añadir",
+	quickCaptureFailed: "No se pudo crear la tarea",
 	sampleDesc:
 		"Así se ven las tarjetas y los botones con la configuración actual.",
 	primaryButton: "Botón",

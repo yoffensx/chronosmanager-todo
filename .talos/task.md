@@ -1,18 +1,18 @@
 ---
-id: d42674de-5ca6-47b7-b124-60d0a7336418
+id: 9e28c199-a050-4cd1-b50d-546835392527
 board: chronosmanager-todo
-title: '[fix] chronos-mcp: resilient startup (tools/list без стора, crash-лог, timeouts)'
+title: '[feat] Quick Capture Win+Alt+N: глобальный хоткей и окно быстрого захвата'
 status: done
 type: feat
-priority: high
+priority: medium
 ---
 
-# [fix] chronos-mcp: resilient startup (tools/list без стора, crash-лог, timeouts)
+# [feat] Quick Capture Win+Alt+N: глобальный хоткей и окно быстрого захвата
 
 ## 🎯 Цель
-Цель: chronos-mcp не умирает от недоступного стора на tools/list, падения логируются, клиентские таймауты в opencode.json. Файлы: apps/chronos-mcp/chronos_mcp/server.py + тесты. DoD: тесты зелёные, stdio-проба с битой БД отвечает tools/list.
+Цель: глобальный хоткей Win+Alt+N открывает окно быстрого захвата задачи (Tauri global-shortcut + второе окно + трей-пункт). Файлы: apps/desktop/src-tauri (Cargo.toml, lib.rs, tray.rs, tauri.conf.json, capabilities), apps/desktop/src (main.tsx, quick-capture.tsx, quick-capture-target.ts), локали, тесты. DoD: cargo clippy + typecheck + pnpm test зелёные.
 
 ## ✅ Чеклист (DoD)
-- [x] list_tools не требует инициализированного стора
-- [x] Падения тулов и main логируются warning/exception
-- [x] Timeouts chronos в opencode.json + stdio-проба с битой БД
+- [x] Rust: tauri-plugin-global-shortcut + окно quick-capture + пункт трея
+- [x] Frontend: компонент захвата и ветка окна в main.tsx
+- [x] Тесты таргета, локали, docs; гейты зелёные

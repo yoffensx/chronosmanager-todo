@@ -13,7 +13,9 @@ import { reportError } from "@chronos/store/lib/errors";
 import { hydrateGoogleToken } from "@chronos/store/lib/google";
 import { HotkeysProvider } from "@chronos/ui/hooks/hotkeys";
 import { getStoredLocale, ThemeProvider } from "@chronos/ui/theme";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { App } from "./App";
+import { QuickCapture } from "./quick-capture";
 import { ErrorBoundary } from "./error-boundary";
 
 // Прогреваем гидрацию Google-токена из safeStorage параллельно с первым рендером.
@@ -78,6 +80,8 @@ const isTauri =
 		"__TAURI__" in window ||
 		Boolean((window as unknown as { isTauri?: boolean }).isTauri));
 const isElectron = typeof window !== "undefined" && "electronAPI" in window;
+// Окно быстрого захвата (Win+Alt+N) — отдельный webview с минимальным UI.
+const isQuickCaptureWindow = isTauri && getCurrentWindow().label === "quick-capture";
 const isFileProtocol =
 	typeof window !== "undefined" && window.location.protocol === "file:";
 console.debug("ROUTING DETECTED:", {
@@ -140,7 +144,15 @@ if (typeof window !== "undefined" && "requestIdleCallback" in window) {
 	setTimeout(prefetchRoutes, 1500);
 }
 
-createRoot(document.getElementById("root")!).render(
+const appRoot = isQuickCaptureWindow ? (
+	<StrictMode>
+		<ErrorBoundary>
+			<ThemeProvider>
+				<QuickCapture />
+			</ThemeProvider>
+		</ErrorBoundary>
+	</StrictMode>
+) : (
 	<StrictMode>
 		<ErrorBoundary>
 			<ThemeProvider>
@@ -151,5 +163,7 @@ createRoot(document.getElementById("root")!).render(
 				</HotkeysProvider>
 			</ThemeProvider>
 		</ErrorBoundary>
-	</StrictMode>,
+	</StrictMode>
 );
+
+createRoot(document.getElementById("root")!).render(appRoot);

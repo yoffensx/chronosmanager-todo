@@ -22,6 +22,23 @@
 				"fullscreen": false,
 				"decorations": false,
 				"visible": true
+			},
+			{
+				"label": "quick-capture",
+				"title": "Быстрый захват",
+				"width": 460,
+				"height": 190,
+				"minWidth": 460,
+				"minHeight": 190,
+				"maxWidth": 460,
+				"maxHeight": 190,
+				"resizable": false,
+				"fullscreen": false,
+				"decorations": false,
+				"alwaysOnTop": true,
+				"skipTaskbar": true,
+				"center": true,
+				"visible": false
 			}
 		],
 		"security": {
