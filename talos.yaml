@@ -1,0 +1,15 @@
+# ===========================================================================
+# TALOS Manifest — Preset: chronos (только синк задач, без гейтов, ADR-0042)
+# ===========================================================================
+version: "1.0"
+name: chronos-only
+description: "File+Chronos task sync only; quality gates are not configured"
+board: "chronosmanager"
+
+settings:
+  workspace_root: "."
+  stop_on_gate_failure: true
+  task_store: "file+chronos"
+
+gates: {}
+

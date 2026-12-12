@@ -77,3 +77,4 @@ __pycache__/
 
 .pytest_tmp*/
 .talos/audit-progress.log
+.talos/bridge-state.json
