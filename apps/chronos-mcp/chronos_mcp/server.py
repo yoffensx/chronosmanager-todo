@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 import queue
 import uuid as _uuid
@@ -21,6 +22,7 @@ from chronos_mcp.schemas import TOOLS
 
 _STORE_CACHE: ChronosTaskStore | None = None
 _STORE_DB_PATH: str | None = None
+logger = logging.getLogger("chronos.server")
 
 try:
     from mcp.server import Server
@@ -157,10 +159,16 @@ def dispatch_tool(
 
 
 async def list_tools(ctx: Any, params: Any) -> Any:
-    """tools/list: каталог TOOLS с типизированными Tool и аннотациями."""
+    """tools/list: каталог TOOLS с типизированными Tool и аннотациями.
+
+    Стор здесь не нужен и не вызывается вовсе (get_phase_tools отдаёт
+    статический каталог): инициализация стора на каталоге давала медленные
+    коннекты (миграции при первом открытии БД) и риск зависания каталога
+    при недоступной БД — клиент помечал сервер мёртвым на всю сессию.
+    """
     if ListToolsResult is None:  # pragma: no cover
         raise RuntimeError("MCP package not installed")
-    return ListToolsResult(tools=[_as_tool(t) for t in get_phase_tools(_store())])
+    return ListToolsResult(tools=[_as_tool(t) for t in get_phase_tools(None)])
 
 
 async def call_tool(ctx: Any, params: Any) -> Any:
@@ -201,6 +209,7 @@ async def call_tool(ctx: Any, params: Any) -> Any:
             else res
         )
     except asyncio.TimeoutError:
+        logger.warning("tool %s timed out after %.0fs (worker may still be running)", name, timeout_sec)
         text = (
             f"Error: Tool '{name}' timed out after {timeout_sec:.0f}s; "
             "the operation may still be running in the background — "
@@ -215,8 +224,10 @@ async def call_tool(ctx: Any, params: Any) -> Any:
             arguments=arguments,
         )
     except PermissionError as exc:
+        logger.warning("tool %s permission denied: %s", name, exc)
         text = f"Error: {exc}"
     except Exception as exc:
+        logger.warning("tool %s failed", name, exc_info=True)
         text = f"Error: {exc}"
     finally:
         unbind_progress_events()
@@ -282,4 +293,9 @@ async def main():
 if __name__ == "__main__":
     import asyncio
 
-    asyncio.run(main())
+    try:
+        asyncio.run(main())
+    except Exception:
+        _configure_logging()
+        logger.exception("chronos MCP server crashed")
+        raise SystemExit(1) from None

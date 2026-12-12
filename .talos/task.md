@@ -1,18 +1,18 @@
 ---
-id: 99ae32a9-ddc4-49e1-b032-f5d85b5866f2
+id: d42674de-5ca6-47b7-b124-60d0a7336418
 board: chronosmanager-todo
-title: '[feat] Import dry-run: preview импорта без выполнения'
+title: '[fix] chronos-mcp: resilient startup (tools/list без стора, crash-лог, timeouts)'
 status: done
 type: feat
-priority: medium
+priority: high
 ---
 
-# [feat] Import dry-run: preview импорта без выполнения
+# [fix] chronos-mcp: resilient startup (tools/list без стора, crash-лог, timeouts)
 
 ## 🎯 Цель
-Цель: dry-run импорта chronos-backup v1 (валидация+план без COMMIT) в storage-слое и UI-предпросмотр. Файлы: packages/storage/src/export-import-sql.ts, sql-common.ts, packages/features/settings/components/backup-section.tsx, tests/. DoD: тесты dry-run зелёные, pnpm typecheck+test зелёные. Ограничения: diff < 250 строк.
+Цель: chronos-mcp не умирает от недоступного стора на tools/list, падения логируются, клиентские таймауты в opencode.json. Файлы: apps/chronos-mcp/chronos_mcp/server.py + тесты. DoD: тесты зелёные, stdio-проба с битой БД отвечает tools/list.
 
 ## ✅ Чеклист (DoD)
-- [x] Storage API: planImportDryRun + importBackupJson({dryRun})
-- [x] UI: чекбокс сухого прогона в backup-section
-- [x] Тесты: dry-run без записей транспорта, невалидный бэкап, round-trip
+- [x] list_tools не требует инициализированного стора
+- [x] Падения тулов и main логируются warning/exception
+- [x] Timeouts chronos в opencode.json + stdio-проба с битой БД
