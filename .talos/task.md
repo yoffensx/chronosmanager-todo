@@ -1,18 +1,18 @@
 ---
-id: a7e1bb3d-028f-4ad3-b268-5f43fc4a875a
+id: 01871aa9-57f7-47c8-a471-b3cbaac1fd2b
 board: chronosmanager-todo
-title: '[chore] Удалить легаси Electron-мигратор и Electron-ветки рантаймов'
+title: '[feat] chronos-sdk: TS-клиент REST-контракта ADR-0011'
 status: done
 type: feat
 priority: medium
 ---
 
-# [chore] Удалить легаси Electron-мигратор и Electron-ветки рантаймов
+# [feat] chronos-sdk: TS-клиент REST-контракта ADR-0011
 
 ## 🎯 Цель
-Цель: убрать легаси Electron-контрактный раннер и Electron-ветки из рантаймов (Tauri — единственный десктопный рантайм по ADR-0001): apps/desktop/electron, electron-sql адаптер, electronAPI-ветки, schema-contract паритет Rust+Python. Файлы: apps/desktop, packages/storage, packages/store, packages/ui, tests. DoD: typecheck+pnpm test+clippy зелёные.
+Цель: пакет @chronos/sdk — типизированный TS-клиент REST-контракта ADR-0011 (chronos-api /api/*): tasks CRUD-операции, move/done/note, summary, ChronosApiError; fetch инжектится. Файлы: packages/chronos-sdk (новый), tests/chronos-sdk.test.ts, tsconfig aliases. DoD: typecheck + pnpm test зелёные.
 
 ## ✅ Чеклист (DoD)
-- [x] Удалить apps/desktop/electron и electron-sql адаптер, electronAPI-ветки
-- [x] Обновить schema-contract паритет (Rust+Python) и token-storage тест
-- [x] Доки/ROADMAP/AGENTS актуализировать; гейты зелёные
+- [x] Пакет @chronos/sdk: клиент, типы, ошибки (src/client.ts, types.ts)
+- [x] Тесты на mock-fetch: URLs, методы, ошибки 404/409
+- [x] README пакета, CHANGELOG/ROADMAP, гейты

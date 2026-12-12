@@ -26,6 +26,8 @@
 			"@chronos/store": ["./packages/store/src/index.tsx"],
 			"@chronos/storage/*": ["./packages/storage/src/*"],
 			"@chronos/storage": ["./packages/storage/src/index.ts"],
+			"@chronos/sdk/*": ["./packages/chronos-sdk/src/*"],
+			"@chronos/sdk": ["./packages/chronos-sdk/src/index.ts"],
 			"@chronos/features/*": ["./packages/features/*"]
 		}
 	},

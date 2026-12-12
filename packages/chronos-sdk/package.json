@@ -1,0 +1,7 @@
+{
+	"name": "@chronos/sdk",
+	"version": "0.0.0",
+	"private": true,
+	"description": "Типизированный TS-клиент REST-контракта Chronos (ADR-0011): chronos-api /api/* + /healthz, fetch инжектится. Потребители: athena-brain (telegram-bot, hermes), aegis CLI/TUI.",
+	"license": "MIT"
+}
