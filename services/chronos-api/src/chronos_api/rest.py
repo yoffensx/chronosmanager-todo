@@ -26,6 +26,9 @@ def _card_out(card) -> dict[str, Any]:
         "title": card.title,
         "status": card.status,
         "priority": card.priority,
+        # Доска карточки: нужна потребителям для фильтрации (aegis task ls --board);
+        # у старых сторов поле может отсутствовать — getattr с дефолтом.
+        "board": getattr(card, "board", ""),
         "description": card.description,
         "subtasks": [{"id": s.id, "title": s.title, "done": s.done} for s in card.subtasks],
     }

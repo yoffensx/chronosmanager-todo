@@ -12,6 +12,8 @@ export interface ChronosCard {
 	title: string;
 	status: string;
 	priority: string;
+	/** Доска карточки (REST `_card_out`); пусто у старых серверов без поля. */
+	board?: string;
 	description: string;
 	subtasks: ChronosSubtask[];
 }

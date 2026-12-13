@@ -24,12 +24,13 @@ function fakeFetch(handler: (url: string, init?: RequestInit) => Response) {
 }
 
 test("listTasks: status в query, хвостовой слэш baseUrl срезан", async () => {
-	const { calls, fetchFn } = fakeFetch(() => jsonResponse([{ id: "t1" }]));
+	const { calls, fetchFn } = fakeFetch(() => jsonResponse([{ id: "t1", board: "ops-meta" }]));
 	const sdk = new ChronosSdk({ baseUrl: "http://chronos.test:8000/", fetchFn });
 
 	const cards = await sdk.listTasks({ status: "In Progress" });
 
 	assert.equal(cards.length, 1);
+	assert.equal(cards[0]?.board, "ops-meta");
 	assert.equal(calls[0]?.url, "http://chronos.test:8000/api/tasks?status=In%20Progress");
 	assert.equal(calls[0]?.init?.method, undefined);
 });
