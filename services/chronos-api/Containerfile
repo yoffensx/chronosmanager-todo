@@ -28,6 +28,10 @@ COPY apps/chronos-mcp/pyproject.toml apps/chronos-mcp/pyproject.toml
 COPY packages/chronos-store/chronos_store packages/chronos-store/chronos_store
 COPY packages/chronos-store/pyproject.toml packages/chronos-store/pyproject.toml
 COPY packages/db-schema/migrations packages/db-schema/migrations
+# Резолвер chronos-store ищет manifest.json рядом с migrations (option 3):
+# без него образ падает на импорте (db-schema не найден) — регрессия вскрыта
+# пересборкой 2026-12-13 под поле board в REST.
+COPY packages/db-schema/manifest.json packages/db-schema/manifest.json
 RUN uv sync --frozen --package chronos-api
 
 VOLUME ["/data"]
