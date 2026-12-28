@@ -9,7 +9,7 @@ import sqlite3
 import threading
 import time
 import uuid
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -895,6 +895,30 @@ class ChronosTaskStore(BaseTaskStore):
                 logger.debug("card_finalized event not published for %s: %s", task_id, exc)
 
             return result
+
+    def finalize_task_conditional(
+        self, request: Any
+    ) -> dict[str, Any]:
+        """Single transactional finalize with frozen evidence and exact receipt.
+
+        Accepts a :class:`FinalizeRequest` or a plain mapping. Rejections are
+        returned as dictionaries and never partially write lifecycle state.
+        """
+        from chronos_store.conditional_finalize import FinalizeRequest, run_conditional_finalize
+
+        if isinstance(request, Mapping):
+            parsed = FinalizeRequest.from_mapping(request)
+        elif isinstance(request, FinalizeRequest):
+            parsed = request
+        else:
+            raise TypeError("finalize_task_conditional expects FinalizeRequest or mapping")
+        return run_conditional_finalize(self, parsed)
+
+    def get_finalize_receipt(self, key: str) -> Mapping[str, object] | None:
+        """Return the stored conditional-finalize receipt for an exact key."""
+        from chronos_store.conditional_finalize import get_receipt_by_key
+
+        return get_receipt_by_key(self, key)
 
     def _parse_dep_ids(self, raw: Any) -> list[str]:
         return SqliteLifecycle.parse_dep_ids(raw)
